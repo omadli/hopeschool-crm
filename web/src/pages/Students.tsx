@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Badge, Button, Collapse, CopyButton, FileButton, Grid, Group as Row, Menu, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
-import { IconArchive, IconArrowBackUp, IconBrandTelegram, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconFileSpreadsheet, IconKey, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
+import { IconArchive, IconArrowBackUp, IconBrandTelegram, IconChecklist, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconFileSpreadsheet, IconKey, IconNote, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
 import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -182,7 +182,7 @@ export default function Students() {
 function Marks({ id }: { id: number }) {
   const list = useStudentMarks(id); const { of } = useMyGroups(); const pct = share(list.data ?? []);
   return (
-    <Card title="Davomat va baholar" hint="Oxirgi 3 oy" right={pct != null && <Badge size="lg" variant="light" tt="none" color={pct < 70 ? 'red' : pct < 85 ? 'yellow' : 'green'}>{pct}% kelgan</Badge>}>
+    <Card icon={IconChecklist} title="Davomat va baholar" hint="Oxirgi 3 oy" right={pct != null && <Badge size="lg" variant="light" tt="none" color={pct < 70 ? 'red' : pct < 85 ? 'yellow' : 'green'}>{pct}% kelgan</Badge>}>
       <Load of={list}>{(all) => { const rows = all.filter((m) => m.came || m.grade || m.remark).slice(0, 12); return rows.length ? rows.map((m) => <Line key={`${m.enroll_id}${m.day}`} left={<MarkIcon m={m} />} title={dayText(m.day)} sub={<>{of(m.group_id)?.name}{m.reason && `, sababi: ${m.reason}`}{m.remark && <><br />Izoh: {m.remark}</>}</>} right={m.grade && <span className={`grade g${m.grade}`}>{m.grade}</span>} />) : <Empty>Hali belgi yo'q</Empty>; }}</Load>
     </Card>
   );
@@ -251,11 +251,11 @@ export function StudentPage() {
               {can('davomat') && s.enrolls.length > 0 && <Marks id={s.id} />}
             </Stack></Grid.Col>
             <Grid.Col span={{ base: 12, md: 5, lg: 4 }}><Stack>
-              <Card title="Aloqa"><Stack gap="md">
+              <Card icon={IconPhone} title="Aloqa"><Stack gap="md">
                 {phones ? <>{contact("O'quvchi", s.phone, s.bot)}{contact(s.parent_name || 'Ota-onasi', s.parent_phone, s.parent_bot)}</> : <><Text size="sm">{s.parent_name ? `Ota-onasi: ${s.parent_name}` : 'Ota-onasi kiritilmagan'}</Text><Text size="sm" c="dimmed">Raqamlarni ko'rishga ruxsat yo'q</Text></>}
                 {edits && phones && !me.teacher && <Button variant="default" leftSection={<IconKey size={17} />} onClick={() => setOpen('cabinet')}>Kabinetga kirish</Button>}
               </Stack></Card>
-              <Card title="Izohlar"><Stack gap="sm">
+              <Card icon={IconNote} title="Izohlar"><Stack gap="sm">
                 {!s.notes.length && <Text size="sm" c="dimmed">Izoh yo'q</Text>}
                 {s.notes.map((n) => <div key={n.id}><Text size="sm" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{n.text}</Text><Text size="xs" c="dimmed">{n.who}, {when(n.at)}</Text></div>)}
                 {edits && <><Textarea placeholder="Izoh yozing" aria-label="Izoh" autosize minRows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.currentTarget.value)} /><Button variant="default" disabled={!note.trim()} loading={save.busy} onClick={() => save.run(() => addNote(s.id, { text: note }), undefined, () => setNote(''))}>Izoh qo'shish</Button></>}

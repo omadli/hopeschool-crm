@@ -1908,10 +1908,10 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     );
     let (text, keys) = press(501, "📅 Dars jadvali").await;
     assert!(
-        text.contains("👤 Nodira") && text.contains("20:00–21:00, Oila"),
+        text.contains("Nodira") && text.contains("20:00–21:00, Oila"),
         "{text}"
     );
-    assert!(text.contains("👤 Sarvar") && !text.contains("Begona") && keys.contains("Davomat"));
+    assert!(text.contains("Sarvar") && !text.contains("Begona") && keys.contains("Davomat"));
     // Izoh ota-onaga ko'rinadi, o'quvchining o'ziga yo'q.
     let (text, _) = press(501, "⭐ Baholar").await;
     assert!(
@@ -2015,7 +2015,9 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     assert_eq!(to(&got), [501, 502, 504], "{got:?}");
     assert!(got[0].2.contains("Nodira darsga keldi") && !got[0].2.contains("Tuzatildi"));
     assert!(
-        got[2].2.contains("Begona darsga kelmadi\nSababi: kasal"),
+        got[2]
+            .2
+            .contains("Begona darsga kelmadi</b>\nSababi: kasal"),
         "{got:?}"
     );
     after(3).await.unwrap();
@@ -2145,6 +2147,21 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let got = remind(day(2), "21:01").await;
     assert_eq!(to(&got), [501, 502, 503], "{got:?}");
     assert!(got[0].2.contains("21:30"), "{got:?}");
+    // Davomat belgilanmasa, dars tugagach o'qituvchiga bir marta eslatiladi.
+    let unmarked = async |day: NaiveDate, time: &str| {
+        notice::unmarked(db, &bot, at(day, time)).await.unwrap();
+        let mut got = sent();
+        got.retain(|m| m.2.contains("Oila"));
+        got
+    };
+    assert_eq!(unmarked(day(1), "21:05").await, []);
+    let got = unmarked(day(1), "21:10").await;
+    assert_eq!(to(&got), [506], "{got:?}");
+    assert!(got[0].2.contains("belgilanmagan"), "{got:?}");
+    assert_eq!(unmarked(day(1), "21:11").await, []);
+    // Bot uzoq o'chib tursa, eskisini eslatmaydi. Belgilangan darsga ham bormaydi.
+    assert_eq!(unmarked(day(2), "23:31").await, []);
+    assert_eq!(unmarked(today, "21:15").await, []);
     // Bayramda dars yo'q.
     let body = json!({"name": "Sinov bayrami", "from": day(3), "to": day(3)});
     let (status, holiday) = owner.send("POST", "/api/holidays", body).await;
@@ -2170,7 +2187,8 @@ async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
     use crm::{bot::Bot, entity::login};
     use hmac::{Hmac, KeyInit, Mac};
     type Sign = Hmac<sha2::Sha256>;
-    let mut bot = Bot::new("http://127.0.0.1:1", "TOKEN", None).unwrap();
+    let (fake, url) = Fake::start().await;
+    let mut bot = Bot::new(&url, "TOKEN", None).unwrap();
     bot.site = Some("https://sinov.example".into());
     let app = router(AppState {
         db: db.clone(),
@@ -2273,7 +2291,7 @@ async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
     };
     let got = write(json!({"contact": {"phone_number": "998955550077", "user_id": 507}})).await;
     assert!(
-        got["text"].as_str().unwrap().starts_with("Siz kimsiz?"),
+        got["text"].as_str().unwrap().contains("Siz kimsiz?"),
         "{got}"
     );
     let got = write(json!({"text": "👪 Ota-onasiman"})).await;
@@ -2286,6 +2304,33 @@ async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
     );
     let (_, page) = owner.get("/api/students?q=Nodira").await;
     assert_eq!(page["rows"][0]["parent_phone"], "955550077", "{page}");
+    // Davomat va baho chizma bo'lib boradi. Telegram uni olmasa, oddiy xabar boradi.
+    let sent = async |method: &str| {
+        for _ in 0..100 {
+            let got = fake.take(method);
+            if !got.is_empty() {
+                return got;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("{method} ketmadi");
+    };
+    for button in ["Davomat", "Baholar"] {
+        assert_eq!(write(json!({"text": button})).await, Value::Null);
+        let got = sent("sendWidget").await;
+        assert!(
+            got.len() == 1 && got[0].contains("<h3>Nodira</h3>"),
+            "{got:?}"
+        );
+        assert!(got[0].contains("https://sinov.example/"), "{got:?}");
+    }
+    *fake.next.lock().unwrap() = Some(json!({"ok": false, "description": "Bad Request"}));
+    write(json!({"text": "Baholar"})).await;
+    let got = sent("sendMessage").await;
+    assert!(
+        got[0].contains("Nodira</b>") && got[0].contains("Oila"),
+        "{got:?}"
+    );
     // Ota-ona raqami bor bo'lsa, so'ramaydi ham, o'zgartirmaydi ham.
     let sql = "UPDATE student SET parent_phone = '955550009' WHERE name = 'Nodira'";
     db.execute_unprepared(sql).await.unwrap();

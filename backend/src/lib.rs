@@ -5,6 +5,7 @@ pub mod entity;
 pub mod family;
 pub mod groups;
 pub mod journal;
+pub mod look;
 pub mod migration;
 pub mod notice;
 pub mod panel;

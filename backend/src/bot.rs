@@ -20,17 +20,19 @@ use sha2::Sha256;
 
 use crate::auth::TELEGRAM;
 use crate::entity::{audit, bot_state, lesson, login, photo, staff, study_group};
+use crate::look::{blue, html, key};
 
-const PEOPLE: Topic = Topic("odamlar", "🆕 Yangi odamlar");
-const STUDY: Topic = Topic("oquv", "📚 O'quv ishlari");
-const OFFICE: Topic = Topic("boshqaruv", "⚙️ Xodimlar va sozlamalar");
-const LOGINS: Topic = Topic("kirish", "🔐 Kirishlar");
-const PHOTOS: Topic = Topic("rasm", "🖼 Vazifa rasmlari");
-const ERRORS: Topic = Topic("xato", "🚨 Xatolar");
+// Kaliti, nomi va Telegram'ning tayyor animatsion ikoni (getForumTopicIconStickers).
+const PEOPLE: Topic = Topic("odamlar", "Yangi odamlar", "5386435923204382258");
+const STUDY: Topic = Topic("oquv", "O'quv ishlari", "5350481781306958339");
+const OFFICE: Topic = Topic("boshqaruv", "Xodimlar va sozlamalar", "5348227245599105972");
+const LOGINS: Topic = Topic("kirish", "Kirishlar", "5418115271267197333");
+const PHOTOS: Topic = Topic("rasm", "Vazifa rasmlari", "5310039132297242441");
+const ERRORS: Topic = Topic("xato", "Xatolar", "5377498341074542641");
 const TOPICS: [Topic; 6] = [PEOPLE, STUDY, OFFICE, LOGINS, PHOTOS, ERRORS];
 
 #[derive(Clone, Copy, PartialEq)]
-struct Topic(&'static str, &'static str);
+struct Topic(&'static str, &'static str, &'static str);
 impl Topic {
     fn of(a: &audit::Model) -> Self {
         let starts = |list: &[&str]| list.iter().any(|x| a.what.starts_with(x));
@@ -86,7 +88,11 @@ impl Bot {
     /// Telegram ichida kabinetni ochadigan tugma.
     pub fn open(&self, text: &str, path: &str) -> Option<Value> {
         let url = format!("{}{path}", self.site.as_ref()?);
-        Some(json!({"inline_keyboard": [[{"text": text, "web_app": {"url": url}}]]}))
+        Some({
+            let mut open = blue(key('🏠', text));
+            open["web_app"] = json!({"url": url});
+            json!({"inline_keyboard": [[open]]})
+        })
     }
     /// Kabinet Telegram ichida ochilganda beriladigan imzoli ma'lumot. To'g'ri bo'lsa, odamning Telegram raqami.
     /// Imzo faqat bot tokeni bilan yasaladi, bir soatdan keyin eskiradi.
@@ -165,7 +171,8 @@ impl Bot {
     }
     async fn say(&self, db: &DatabaseConnection, t: Topic, text: String) -> Result<(), Fail> {
         let form = Form::new()
-            .text("text", text)
+            .text("text", html(&text))
+            .text("parse_mode", "HTML")
             .text("link_preview_options", r#"{"is_disabled":true}"#);
         self.send(db, t, "sendMessage", form).await.map(|_| ())
     }
@@ -178,7 +185,8 @@ impl Bot {
             }
             let form = Form::new()
                 .text("chat_id", self.group.unwrap_or(0).to_string())
-                .text("name", t.1);
+                .text("name", t.1)
+                .text("icon_custom_emoji_id", t.2);
             let thread = match self.call("createForumTopic", form).await {
                 Ok(v) => v["message_thread_id"].as_i64().unwrap_or(0),
                 // Guruhda topic yoqilmagan yoki botga ruxsat yo'q: umumiy oqimga yozadi, dastur qayta ishga tushganda yana urinadi.
@@ -225,8 +233,8 @@ impl Bot {
         for a in rows.iter().filter(|a| Topic::of(a) == t) {
             let sign = match a.kind.as_str() {
                 "add" => "➕",
-                "archive" => "🗄",
-                "restore" => "↩️",
+                "archive" => "🗂",
+                "restore" => "🔄",
                 _ => "✏️",
             };
             let mut one = format!("{sign} {}\n", a.what);

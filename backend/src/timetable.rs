@@ -29,6 +29,10 @@ const MONTHS: [&str; 12] = [
 pub fn day_text(d: NaiveDate) -> String {
     format!("{}-{}", d.day(), MONTHS[d.month0() as usize])
 }
+/// "yanvar 2026"
+pub fn month_text(d: NaiveDate) -> String {
+    format!("{} {}", MONTHS[d.month0() as usize], d.year())
+}
 fn minutes(time: &str) -> i32 {
     let (h, m) = time.split_once(':').unwrap_or_default();
     h.parse().unwrap_or(0) * 60 + m.parse().unwrap_or(0)

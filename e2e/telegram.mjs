@@ -1,7 +1,8 @@
 // Soxta Telegram: har so'rovning nomini yozadi, yuklangan rasmni qaytarib beradi. Ishga tushirish: node telegram.mjs [port]
 import { createServer } from "node:http";
+import { deflateSync } from "node:zlib";
 let n = 0, hook = "";
-const photos = new Map();
+const photos = new Map(), widgets = [];
 const answers = {
   getMe: () => ({ id: 1, is_bot: true, username: "sinov_bot" }),
   getUpdates: () => [{ update_id: 1, message: { chat: { id: -1001234567890, title: "Hope School hodisalar", type: "supergroup" } } }],
@@ -16,6 +17,13 @@ const answers = {
     photos.set(id, body.subarray(body.indexOf("ffd8ff", 0, "hex"), body.lastIndexOf("ffd9", undefined, "hex") + 2));
     return { photo: [{ file_id: id }] };
   },
+  // Telegram'dagi chegara: zlib bilan siqilganda 4096 bayt. Oxirgisini brauzerda ko'rish: /widget/1, /widget/2 ...
+  sendWidget: (body) => {
+    const widget = /name="html"[^]*?\r\n\r\n([^]*?)\r\n--/.exec(body.toString())[1];
+    widgets.push(widget);
+    if (deflateSync(widget, { level: 9 }).length > 4096) throw new Error("widget juda katta");
+    return {};
+  },
   getFile: (body) => ({ file_path: /rasm-\d+/.exec(body.toString())?.[0] }),
 };
 createServer(async (req, res) => {
@@ -24,6 +32,11 @@ createServer(async (req, res) => {
   if (req.method === "GET" && req.url.startsWith("/file/")) {
     const photo = photos.get(method);
     res.writeHead(photo ? 200 : 404).end(photo);
+    return;
+  }
+  if (req.url.startsWith("/widget/")) {
+    res.setHeader("content-type", "text/html; charset=utf-8");
+    res.end(widgets.at(-Number(method)));
     return;
   }
   console.log(method);

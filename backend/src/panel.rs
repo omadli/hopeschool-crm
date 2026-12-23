@@ -9,19 +9,21 @@ use crate::{
     auth::{Area, parse_can},
     entity::{account, branch, course, mark::Came, role, staff, student},
     family::{self, Family, Kid},
-    groups, settings,
+    groups,
+    look::{self, BOLD, Widget, blue, key, quote},
+    settings,
     timetable::{day_text, today},
 };
 
-const PLAN: &str = "📅 Dars jadvali";
-const VISITS: &str = "✅ Davomat";
-const GRADES: &str = "⭐ Baholar";
-const TASKS: &str = "📝 Uyga vazifa";
-const LESSONS: &str = "📋 Bugungi darslar";
-const CABINET: &str = "🔐 Kabinet";
-const PARENT: &str = "👪 Ota-onasiman";
-const PUPIL: &str = "🎓 O'zim o'qiyman";
-const ABOUT: &str = "ℹ️ Markaz haqida";
+const PLAN: &str = "Dars jadvali";
+const VISITS: &str = "Davomat";
+const GRADES: &str = "Baholar";
+const TASKS: &str = "Uyga vazifa";
+const LESSONS: &str = "Bugungi darslar";
+const CABINET: &str = "Kabinet";
+const PARENT: &str = "Ota-onasiman";
+const PUPIL: &str = "O'zim o'qiyman";
+const ABOUT: &str = "Markaz haqida";
 
 type Write = fn(&Family) -> String;
 
@@ -68,23 +70,23 @@ impl Person {
     pub fn menu(&self) -> Value {
         let mut rows = vec![];
         if !self.kids.is_empty() {
-            rows.push(vec![PLAN, VISITS]);
-            rows.push(vec![GRADES, TASKS]);
+            rows.push(vec![key('📆', PLAN), key('✅', VISITS)]);
+            rows.push(vec![key('⭐', GRADES), key('📝', TASKS)]);
         }
         if self.schedule().is_some() {
-            rows.push(vec![LESSONS]);
+            rows.push(vec![key('📚', LESSONS)]);
         }
-        rows.push(vec![CABINET, ABOUT]);
+        rows.push(vec![blue(key('🔐', CABINET)), key('ℹ', ABOUT)]);
         json!({"keyboard": rows, "resize_keyboard": true, "is_persistent": true})
     }
     /// Bolaning o'z telefoni yo'q bo'lsa, uning raqami deb onasiniki yoziladi. Kimligini o'zidan so'raymiz.
     pub fn ask_who(&self) -> Option<(String, Value)> {
         let names = self.alone();
         let text = format!(
-            "Siz kimsiz?\n\nBu raqam markazda o'quvchining raqami deb yozilgan: {}",
+            "{BOLD}👋 Siz kimsiz?\n\nBu raqam markazda o'quvchining raqami deb yozilgan: {}",
             names.join(", ")
         );
-        let keys = json!({"keyboard": [[PARENT, PUPIL]], "resize_keyboard": true});
+        let keys = json!({"keyboard": [[blue(key('👤', PARENT)), key('🎓', PUPIL)]], "resize_keyboard": true});
         (!names.is_empty()).then_some((text, keys))
     }
     fn alone(&self) -> Vec<&str> {
@@ -120,15 +122,41 @@ impl Person {
         let (children, own) = (list(true), list(false));
         if !children.is_empty() {
             format!(
-                "✅ Ulandi. Farzandingiz: {children}\n\nDavomat, baho va uyga vazifa shu yerga keladi."
+                "{BOLD}✅ Ulandi\n\nFarzandingiz: {children}\n\nDavomat, baho va uyga vazifa shu yerga keladi."
             )
         } else if !own.is_empty() {
-            format!("✅ Ulandi. {own}, baho va uyga vazifa shu yerga keladi.")
+            format!("{BOLD}✅ Ulandi\n\n{own}, baho va uyga vazifa shu yerga keladi.")
         } else if let Some((w, _)) = &self.worker {
-            format!("✅ Ulandi. Assalomu alaykum, {}!", w.name)
+            format!("{BOLD}✅ Ulandi\n\nAssalomu alaykum, {}!", w.name)
         } else {
             "Raqamingiz saqlandi, lekin markaz ro'yxatida topilmadi. Markazga shu raqamingizni ayting, qo'shilgach xabarlar o'zi kela boshlaydi.".into()
         }
+    }
+    /// Davomat va baholar chizma bo'lib boradi, har farzandga alohida.
+    pub async fn widgets<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        button: &str,
+    ) -> Result<Vec<Widget>, DbErr> {
+        let draw = if is(button, VISITS) {
+            look::month
+        } else if is(button, GRADES) {
+            look::grades
+        } else {
+            return Ok(vec![]);
+        };
+        let mut list = vec![];
+        for kid in &self.kids {
+            let f = family::view(db, kid).await?;
+            let write = if is(button, VISITS) { visits } else { grades };
+            let text = short(&format!("{BOLD}👤 {}\n\n{}", kid.name, write(&f)), 3900);
+            // Chizadigan narsa bo'lmasa, oddiy javob boradi.
+            let Some(w) = draw(&kid.name, &f, text) else {
+                return Ok(vec![]);
+            };
+            list.push(w);
+        }
+        Ok(list)
     }
     /// Tugma bosilgan bo'lsa, javobi. Boshqa gap bo'lsa yoki tugma unga tegishli bo'lmasa, yo'q.
     pub async fn answer<C: ConnectionTrait>(
@@ -151,18 +179,14 @@ impl Person {
         let mut parts = vec![];
         for kid in &self.kids {
             let f = family::view(db, kid).await?;
-            parts.push(format!("👤 {}\n\n{}", kid.name, write(&f)));
+            parts.push(format!("{BOLD}👤 {}\n\n{}", kid.name, write(&f)));
         }
         Ok((!parts.is_empty()).then(|| short(&parts.join("\n\n──────\n\n"), 3900)))
     }
 }
-/// Belgisi emas, so'zi solishtiriladi: ayrim telefonlar belgini boshqacha qaytaradi.
+/// Eski tugmalarda matn oldida belgisi ham bor edi.
 fn is(text: &str, button: &str) -> bool {
-    let words = |t: &str| {
-        t.trim_start_matches(|c: char| !c.is_alphabetic())
-            .to_owned()
-    };
-    words(text) == words(button)
+    text.trim().ends_with(button)
 }
 pub fn is_about(text: &str) -> bool {
     is(text, ABOUT)
@@ -174,8 +198,10 @@ pub fn is_parent(text: &str) -> bool {
     is(text, PARENT)
 }
 pub fn guest() -> Value {
+    let mut contact = blue(key('📱', "Raqamimni yuborish"));
+    contact["request_contact"] = json!(true);
     json!({
-        "keyboard": [[{"text": "📱 Raqamimni yuborish", "request_contact": true}], [ABOUT]],
+        "keyboard": [[contact], [key('ℹ', ABOUT)]],
         "resize_keyboard": true,
     })
 }
@@ -208,7 +234,7 @@ fn plan(f: &Family) -> String {
             format!("{name}, {}", day_text(c.day))
         };
         let place = group(f, c.group_id);
-        format!("{day}: {}–{}, {place}, {}", c.start, c.end, c.room)
+        format!("⏰ {day}: {}–{}, {place}, {}", c.start, c.end, c.room)
     });
     or(lines.collect(), "Yaqin 7 kunda dars yo'q")
 }
@@ -255,10 +281,10 @@ fn grades(f: &Family) -> String {
         let note = if m.mark.remark.is_empty() {
             String::new()
         } else {
-            format!("\n    {}", m.mark.remark)
+            format!("\n{}", quote(&m.mark.remark))
         };
         format!(
-            "{}: {grade}, {}{note}",
+            "⭐ {}: {grade}, {}{note}",
             day_text(m.mark.day),
             group(f, m.group_id)
         )
@@ -267,9 +293,9 @@ fn grades(f: &Family) -> String {
 }
 fn tasks(f: &Family) -> String {
     let lines = f.tasks.iter().take(5).map(|t| {
-        let mut text = format!("{}, {}", day_text(t.day), group(f, t.group_id));
+        let mut text = format!("{BOLD}📝 {}, {}", day_text(t.day), group(f, t.group_id));
         if !t.text.is_empty() {
-            text += &format!("\n{}", short(&t.text, 400));
+            text += &format!("\n{}", quote(&short(&t.text, 400)));
         }
         if !t.photos.is_empty() {
             text += &format!(
@@ -313,33 +339,36 @@ async fn lessons<C: ConnectionTrait>(
             format!(", {}", names.get(&c.teacher_id).map_or("", String::as_str))
         };
         let room = rooms.get(&s.room_id).map_or("", String::as_str);
-        let sign = if t.held.contains_key(&(c.id, day)) {
+        let sign = if t.held.get(&(c.id, day)).is_some_and(|h| h.marked) {
             "✅"
         } else {
-            "▫️"
+            "⏳"
         };
         format!("{sign} {}–{} {}, {room}{who}", s.start, s.end, c.name)
     });
     let text = or(lines.collect(), "Bugun dars yo'q");
-    Ok(short(&format!("{}\n\n{text}", day_text(day)), 3900))
+    Ok(short(
+        &format!("{BOLD}📚 {}\n\n{text}", day_text(day)),
+        3900,
+    ))
 }
 
 pub async fn about<C: ConnectionTrait>(db: &C) -> Result<String, DbErr> {
     let c = settings::load_center(db).await?;
-    let mut text = c.name;
+    let mut text = format!("{BOLD}🎓 {}", c.name);
     let mut line = |sign: &str, what: &str| {
         if !what.is_empty() {
             text += &format!("\n{sign} {what}");
         }
     };
-    line("🕘", &c.hours);
+    line("⏰", &c.hours);
     for p in [&c.phone, &c.phone2] {
         if !p.is_empty() {
             line("📞", &format!("+998{p}"));
         }
     }
     line("🌐", &c.site);
-    line("📢 Kanal:", &c.channel);
+    line("📣 Kanal:", &c.channel);
     line("💬 Guruh:", &c.group);
     let branches = branch::Entity::find()
         .filter(branch::Column::ArchivedAt.is_null())
