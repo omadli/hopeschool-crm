@@ -77,3 +77,23 @@ jobs:
           context: deploy/backup
           push: ${{ github.ref == 'refs/heads/main' }}
           tags: ghcr.io/${{ github.repository }}:${{ github.sha }}-backup
+
+  # Asosiy kodga qo'shilgan commit serverga o'zi chiqadi. DEPLOY_HOST kiritilmaguncha o'tkazib yuboriladi.
+  deploy:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Serverni yangilash
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          umask 077
+          echo "$KEY" > key
+          echo "$HOST $HOST_KEY" > known
+          ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=known -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 "hopeschool@$HOST" "$GITHUB_SHA"
+      - name: Sayt ochiladimi
+        run: curl -fsS --retry 5 --retry-all-errors "https://${{ vars.DEPLOY_HOST }}/api/health/ready"
