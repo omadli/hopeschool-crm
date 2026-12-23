@@ -64,7 +64,6 @@ struct Found {
     missed: Vec<String>,
 }
 async fn find<C: ConnectionTrait>(db: &C, me: &Me, to: &Target) -> Result<Found, ApiError> {
-    me.need(Area::Xabarlar, 1)?;
     if to.scope != Scope::Hamma && (to.ids.is_empty() || to.ids.len() > 500) {
         return Err(ApiError::Invalid("Kimga yuborishni tanlang"));
     }
@@ -150,6 +149,7 @@ pub async fn letter_reach(
     me: Me,
     Json(to): Json<Target>,
 ) -> Result<Json<Reach>, ApiError> {
+    me.need(Area::Xabarlar, 1)?;
     let f = find(&s.db, &me, &to).await?;
     Ok(Json(Reach {
         people: f.chats.len(),
@@ -163,6 +163,7 @@ pub async fn send_letter(
     me: Me,
     Json(form): Json<LetterForm>,
 ) -> Result<(), ApiError> {
+    me.need(Area::Xabarlar, 1)?;
     // Boshqaruv belgilari bot matnida qalin va iqtibosni bildiradi.
     let text = form.text.replace("\r\n", "\n");
     let text = text.replace(|c: char| c.is_control() && c != '\n', "");
@@ -188,6 +189,13 @@ pub async fn send_letter(
     if twin.one(&txn).await?.is_some() {
         return Err(ApiError::Conflict("Bu xabar hozirgina yuborildi"));
     }
+    let what = format!("Xabar yuborildi: {}, {} kishiga", f.title, f.chats.len());
+    save(&txn, &me, text, f).await?;
+    audit::write(&txn, Some(&me), Kind::Add, what, vec![text.to_owned()]).await?;
+    Ok(txn.commit().await?)
+}
+
+async fn save<C: ConnectionTrait>(db: &C, me: &Me, text: &str, f: Found) -> Result<(), DbErr> {
     let row = letter::ActiveModel {
         staff_id: Set(me.staff_id),
         branch_id: Set(me.branch_id),
@@ -195,11 +203,10 @@ pub async fn send_letter(
         title: Set(f.title.clone()),
         text: Set(text.to_owned()),
         missed: Set(i32::try_from(f.missed.len()).unwrap_or(i32::MAX)),
-        at: Set(now),
+        at: Set(Utc::now()),
         ..Default::default()
     };
-    let id = row.insert(&txn).await?.id;
-    let people = f.chats.len();
+    let id = row.insert(db).await?.id;
     let rows = f
         .chats
         .into_iter()
@@ -215,12 +222,43 @@ pub async fn send_letter(
     // Bitta so'rovda o'zgaruvchilar soni cheklangan.
     for part in rows.collect::<Vec<_>>().chunks(500) {
         letter_to::Entity::insert_many(part.to_vec())
-            .exec_without_returning(&txn)
+            .exec_without_returning(db)
             .await?;
     }
-    let what = format!("Xabar yuborildi: {}, {people} kishiga", f.title);
-    audit::write(&txn, Some(&me), Kind::Add, what, vec![text.to_owned()]).await?;
-    Ok(txn.commit().await?)
+    Ok(())
+}
+/// Jadval o'zgarganini guruhdagilarga, ota-onasiga va o'qituvchisiga aytadi. O'zgarish bilan bitta tranzaksiyada.
+pub async fn announce<C: ConnectionTrait>(
+    db: &C,
+    me: &Me,
+    (group, teacher): (i64, i64),
+    head: String,
+    mut lines: Vec<String>,
+) -> Result<(), ApiError> {
+    let to = Target {
+        scope: Scope::Guruhlar,
+        ids: vec![group],
+        side: Side::Ikkalasi,
+    };
+    let mut f = find(db, me, &to).await?;
+    if teacher != me.staff_id {
+        for chat in notice::staff_chats(db, teacher).await? {
+            let row = f.chats.entry(chat).or_default();
+            if row.0.is_empty() {
+                row.0.push("O'qituvchi".into());
+            }
+        }
+    }
+    if f.chats.is_empty() && f.missed.is_empty() {
+        return Ok(());
+    }
+    // Telegram xabari 4096 belgidan oshmaydi.
+    if lines.len() > 20 {
+        let more = lines.split_off(20).len();
+        lines.push(format!("va yana {more} ta dars, jadvali kabinetda"));
+    }
+    let text = format!("{head}\n\n{}", lines.join("\n"));
+    Ok(save(db, me, &text, f).await?)
 }
 
 #[derive(Deserialize, IntoParams)]

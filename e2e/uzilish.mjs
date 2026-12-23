@@ -2,13 +2,13 @@
 // node uzilish.mjs <manzil> <buyruq> [argumentlar]: buyruq tugaguncha o'lchaydi. Chiqish kodi: buyruqniki, uzilish bo'lsa 3
 import { spawn } from 'node:child_process';
 const [url, cmd, ...args] = process.argv.slice(2);
-let ok = 0, slow = 0, going = true; const bad = [];
+let ok = 0, going = true; const bad = [], took = [];
 const one = async () => {
   const t = Date.now();
   try {
     const r = await fetch(`${url}/api/health/ready`, { signal: AbortSignal.timeout(5000) }); await r.text();
     if (!r.ok) throw Error(r.status);
-    ok++; slow = Math.max(slow, Date.now() - t);
+    ok++; took.push([Date.now() - t, t]);
   } catch (e) { bad.push(String(e.cause?.code ?? e.message)); }
 };
 const child = spawn(cmd, args, { stdio: 'inherit' });
@@ -16,6 +16,8 @@ const code = new Promise((r) => { child.on('exit', (c) => r(c ?? 1)); child.on('
 code.then(() => { going = false; });
 const all = [];
 while (going) { all.push(one()); await new Promise((r) => setTimeout(r, 100)); }
-await Promise.all(all);
-console.log(`Yangilash paytida: ${ok} javob, ${bad.length} xato, eng sekini ${slow} ms`, [...new Set(bad)].join(', '));
+await Promise.all(all); took.sort((a, b) => b[0] - a[0]);
+console.log(`Yangilash paytida: ${ok} javob, ${bad.length} xato, eng sekini ${took[0]?.[0] ?? 0} ms`, [...new Set(bad)].join(', '));
+// Vaqti buyruq jurnali bilan solishtiriladi: qaysi qadam sekinlashtirgani bilinadi.
+console.log('Eng sekin beshtasi:', took.slice(0, 5).map(([ms, t]) => `${new Date(t).toISOString().slice(11, 23)} ${ms} ms`).join(', '));
 process.exit((await code) || (bad.length || !ok ? 3 : 0));

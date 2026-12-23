@@ -23,6 +23,7 @@ use crate::{
         branch, course, enroll, group_plan, holiday, lesson, lesson_move, mark, photo, role, room,
         setting, staff, student, study_group,
     },
+    letter,
     timetable::{
         Busy, Class, Held, MoveError, Plan, Slot, Table, WEEK, day_text, plus, tashkent, today,
         valid_time,
@@ -728,6 +729,11 @@ async fn change_plan(
     }
     let rooms = room_names(txn).await?;
     let before = before.map_or(String::new(), |p| plan_text(&p, &rooms));
+    if let Some(c) = t.class(id) {
+        let title = format!("Dars jadvali o'zgardi: {}", c.name);
+        let news = format!("{}dan: {}", day_text(from), plan_text(&plan, &rooms));
+        letter::announce(txn, me, (id, c.teacher_id), title, vec![news]).await?;
+    }
     Ok(format!(
         "Jadval {}dan: {before} → {}",
         day_text(from),
@@ -1071,7 +1077,7 @@ pub async fn move_lessons(
     let rooms = room_names(&txn).await?;
     let mut t = load(&txn).await?;
     let c = t.class(id).ok_or(ApiError::NotFound)?.clone();
-    let (mut checks, mut changes) = (vec![], vec![]);
+    let (mut checks, mut changes, mut news) = (vec![], vec![], vec![]);
     for item in &form.items {
         let to = &item.to;
         let error = if check_time(&to.start, &to.end).is_err() {
@@ -1092,6 +1098,12 @@ pub async fn move_lessons(
                 format!("{} {}, {room}", day_text(s.day), s.start)
             };
             changes.push(format!("Dars: {} → {}", text(&was), text(to)));
+            news.push(format!(
+                "{} {} o'rniga {}",
+                day_text(was.day),
+                was.start,
+                text(to)
+            ));
             apply(&txn, &me, &mut t, &c, item, &reason, form.dry).await?;
         }
         checks.push(MoveCheck { error, kids });
@@ -1103,6 +1115,7 @@ pub async fn move_lessons(
         changes.push(format!("Sababi: {reason}"));
     }
     let what = format!("Dars ko'chirildi: {}", g.name);
+    letter::announce(&txn, &me, (id, g.teacher_id), what.clone(), news).await?;
     audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
     txn.commit().await?;
     Ok(Json(checks))
@@ -1191,6 +1204,10 @@ pub async fn undo_move(
         day_text(m.to_day),
         day_text(m.from_day)
     );
+    let start = class.plan_on(m.from_day).map_or("", |p| p.start.as_str());
+    let news = format!("{} {start} da bo'ladi", day_text(m.from_day));
+    let title = format!("Dars o'z vaqtiga qaytdi: {}", g.name);
+    letter::announce(&txn, &me, (g.id, g.teacher_id), title, vec![news]).await?;
     let what = format!("Dars ko'chirildi: {}", g.name);
     audit::write(&txn, Some(&me), Kind::Edit, what, vec![change]).await?;
     Ok(txn.commit().await?)
