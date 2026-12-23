@@ -14,6 +14,7 @@ use crate::{
     ApiError, AppState,
     audit::{self, Kind},
     auth::parse_phone,
+    bot::Bot,
     entity::{bot_state, chat},
     family,
     panel::{self, Person},
@@ -112,7 +113,7 @@ pub async fn webhook(
                 .await?;
         }
     } else if let Some(m) = update.message {
-        answer = message(&txn, m).await?;
+        answer = message(&txn, s.bot.as_deref(), m).await?;
     }
     txn.commit().await?;
     Ok(answer.map_or_else(|| ().into_response(), |a| Json(a).into_response()))
@@ -122,7 +123,11 @@ fn say(chat: i64, text: &str, keyboard: &Value) -> Option<Value> {
     Some(json!({"method": "sendMessage", "chat_id": chat, "text": text, "reply_markup": keyboard}))
 }
 
-async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>, ApiError> {
+async fn message<C: ConnectionTrait>(
+    db: &C,
+    bot: Option<&Bot>,
+    m: Message,
+) -> Result<Option<Value>, ApiError> {
     let id = m.chat.id;
     let text = m.text.unwrap_or_default();
     if m.chat.r#type != "private" {
@@ -142,7 +147,20 @@ async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>
         };
         // Yozayotgan bo'lsa, botni qayta yoqqan.
         switch(db, id, true).await?;
-        let who = Person::find(db, &known.phone).await?;
+        let mut who = Person::find(db, &known.phone).await?;
+        if panel::is_parent(&text) {
+            who.become_parent(db, &known.phone).await?;
+            who = Person::find(db, &known.phone).await?;
+        } else if text.starts_with("/start")
+            && let Some((ask, keys)) = who.ask_who()
+        {
+            return Ok(say(id, &ask, &keys));
+        }
+        if panel::is_cabinet(&text)
+            && let Some(button) = bot.and_then(|b| b.open("Kabinetni ochish", "/"))
+        {
+            return Ok(say(id, "Kabinet shu yerda, parolsiz ochiladi.", &button));
+        }
         let answer = if panel::is_about(&text) {
             Some(panel::about(db).await?)
         } else {
@@ -190,6 +208,9 @@ async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>
         audit::write(db, None, Kind::Add, format!("Botga ulandi: {who}"), vec![]).await?;
     }
     let who = Person::find(db, &phone).await?;
+    if let Some((ask, keys)) = who.ask_who() {
+        return Ok(say(id, &ask, &keys));
+    }
     Ok(say(id, &who.hello(), &who.menu()))
 }
 

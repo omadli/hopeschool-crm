@@ -42,7 +42,9 @@ fn bot() -> Result<Option<Arc<Bot>>, Error> {
         Err(_) => None,
     };
     let api = env("TELEGRAM_API").unwrap_or_else(|_| "https://api.telegram.org".into());
-    Ok(Some(Arc::new(Bot::new(&api, &token, group)?)))
+    let mut bot = Bot::new(&api, &token, group)?;
+    bot.site = env("SITE_URL").ok();
+    Ok(Some(Arc::new(bot)))
 }
 
 async fn api() -> Result<(), Error> {
@@ -60,8 +62,8 @@ async fn api() -> Result<(), Error> {
     };
     if let Some(bot) = state.bot.clone() {
         tokio::spawn(crm::bot::run(state.db.clone(), bot.clone()));
-        let (site, secret) = (env("SITE_URL").ok(), state.webhook_secret.clone());
-        tokio::spawn(crm::notice::run(state.db.clone(), bot, site, secret));
+        let secret = state.webhook_secret.clone();
+        tokio::spawn(crm::notice::run(state.db.clone(), bot, secret));
     }
     let addr = std::env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;

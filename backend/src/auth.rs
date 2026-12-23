@@ -15,7 +15,7 @@ use axum::{
 use chrono::{DateTime, Duration, Utc};
 use sea_orm::{
     ActiveValue::Set, DatabaseConnection, ExprTrait, FromQueryResult, Iterable, QueryOrder,
-    QuerySelect, TransactionTrait, entity::prelude::*,
+    QuerySelect, TransactionTrait, entity::prelude::*, sea_query::OnConflict,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -24,7 +24,7 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppState, audit,
-    entity::{account, login, role, session, staff},
+    entity::{account, chat, login, role, session, staff},
     family,
 };
 
@@ -122,6 +122,8 @@ pub struct Signed {
     pub session_id: i64,
     pub phone: String,
     pub must_change: bool,
+    /// Paroli bor. Faqat bot orqali kiradigan ota-onada yo'q
+    pub password: bool,
     pub me: Option<Me>,
     pub kids: Vec<family::Kid>,
 }
@@ -245,6 +247,8 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, Db
         account_id: i64,
         phone: String,
         must_change: bool,
+        password_hash: Option<String>,
+        how: String,
         staff_id: Option<i64>,
         staff_name: Option<String>,
         branch_id: Option<i64>,
@@ -258,7 +262,12 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, Db
         .column_as(session::Column::Id, "session_id")
         .column(session::Column::SeenAt)
         .column(session::Column::AccountId)
-        .columns([account::Column::Phone, account::Column::MustChange])
+        .columns([
+            account::Column::Phone,
+            account::Column::MustChange,
+            account::Column::PasswordHash,
+        ])
+        .column(login::Column::How)
         .column_as(staff::Column::Id, "staff_id")
         .column_as(staff::Column::Name, "staff_name")
         .column(staff::Column::BranchId)
@@ -271,6 +280,11 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, Db
         .inner_join(
             account::Entity,
             owner.clone().equals((account::Entity, account::Column::Id)),
+        )
+        .inner_join(
+            login::Entity,
+            Expr::col((session::Entity, session::Column::LoginId))
+                .equals((login::Entity, login::Column::Id)),
         )
         .left_join(
             staff::Entity,
@@ -298,6 +312,8 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, Db
             .exec(db)
             .await?;
     }
+    // Telegram orqali kirgan odam vaqtinchalik parolni bilmaydi ham. Parol bilan kirsa, almashtiradi.
+    let must_change = row.must_change && row.how != TELEGRAM;
     let staff = row.staff_id.zip(row.staff_name).zip(row.role);
     Ok(Some(Signed {
         me: staff.map(|((staff_id, name), role)| Me {
@@ -309,12 +325,13 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, Db
             can: parse_can(&role.can),
             role,
             branch_id: row.branch_id,
-            must_change: row.must_change,
+            must_change,
         }),
         account_id: row.account_id,
         session_id: row.session_id,
         phone: row.phone,
-        must_change: row.must_change,
+        must_change,
+        password: row.password_hash.is_some(),
         kids: vec![],
     }))
 }
@@ -422,6 +439,8 @@ pub struct Profile {
     pub can: Can,
     pub branch_id: Option<i64>,
     pub must_change: bool,
+    /// Paroli bor. Yo'q bo'lsa, faqat bot orqali kiradi
+    pub password: bool,
     /// Shu raqam ota-onasi yoki o'zi deb yozilgan o'quvchilar
     pub kids: Vec<family::Kid>,
 }
@@ -442,6 +461,7 @@ impl From<Signed> for Profile {
             branch_id: me.and_then(|m| m.branch_id),
             phone: who.phone,
             must_change: who.must_change,
+            password: who.password,
             kids: who.kids,
         }
     }
@@ -511,9 +531,6 @@ pub async fn sign_in(
         return Err(ApiError::BadLogin);
     };
 
-    let mut secret = [0u8; 32];
-    getrandom::fill(&mut secret).expect("tasodifiy son manbai");
-    let secret: String = secret.iter().map(|b| format!("{b:02x}")).collect();
     let before = login::Entity::find()
         .filter(login::Column::AccountId.eq(account.id))
         .filter(login::Column::Ok.eq(true));
@@ -521,16 +538,7 @@ pub async fn sign_in(
     let new_device = before.count(&s.db).await? > 0 && known.count(&s.db).await? == 0;
 
     let txn = s.db.begin().await?;
-    session::Entity::insert(session::ActiveModel {
-        account_id: Set(account.id),
-        login_id: Set(entry),
-        token_hash: Set(digest(&secret)),
-        seen_at: Set(now),
-        expires_at: Set(now + Duration::days(DAYS)),
-        ..Default::default()
-    })
-    .exec_without_returning(&txn)
-    .await?;
+    let secret = open_session(&txn, account.id, entry, now).await?;
     login::Entity::update_many()
         .col_expr(login::Column::Ok, Expr::value(true))
         .col_expr(login::Column::AccountId, Expr::value(account.id))
@@ -540,19 +548,151 @@ pub async fn sign_in(
         .await?;
     // Arxivdagi xodim yoki farzandi qolmagan ota-ona: xato parol bilan bir xil javob oladi.
     let kids = family::kids(&txn, &phone).await?;
-    let person = staff::Entity::find()
-        .filter(staff::Column::AccountId.eq(account.id))
-        .filter(staff::Column::ArchivedAt.is_null())
-        .count(&txn)
-        .await?;
-    if person == 0 && kids.is_empty() {
+    if kids.is_empty() && !works(&txn, account.id).await? {
         return Err(ApiError::BadLogin);
     }
     txn.commit().await?;
-    let mut me = load(&s.db, &secret).await?.ok_or(ApiError::BadLogin)?;
+    entered(&s.db, &secret, kids).await
+}
+async fn works<C: ConnectionTrait>(db: &C, account_id: i64) -> Result<bool, DbErr> {
+    let own = staff::Entity::find()
+        .filter(staff::Column::AccountId.eq(account_id))
+        .filter(staff::Column::ArchivedAt.is_null());
+    Ok(own.count(db).await? > 0)
+}
+async fn open_session<C: ConnectionTrait>(
+    db: &C,
+    account_id: i64,
+    login_id: i64,
+    now: DateTime<Utc>,
+) -> Result<String, DbErr> {
+    let mut secret = [0u8; 32];
+    getrandom::fill(&mut secret).expect("tasodifiy son manbai");
+    let secret: String = secret.iter().map(|b| format!("{b:02x}")).collect();
+    session::Entity::insert(session::ActiveModel {
+        account_id: Set(account_id),
+        login_id: Set(login_id),
+        token_hash: Set(digest(&secret)),
+        seen_at: Set(now),
+        expires_at: Set(now + Duration::days(DAYS)),
+        ..Default::default()
+    })
+    .exec_without_returning(db)
+    .await?;
+    Ok(secret)
+}
+async fn entered(
+    db: &DatabaseConnection,
+    secret: &str,
+    kids: Vec<family::Kid>,
+) -> Result<Response, ApiError> {
+    let mut me = load(db, secret).await?.ok_or(ApiError::BadLogin)?;
     me.kids = kids;
-    let headers = [(header::SET_COOKIE, cookie(&secret, DAYS * 86_400))];
+    let headers = [(header::SET_COOKIE, cookie(secret, DAYS * 86_400))];
     Ok((headers, Json(Profile::from(me))).into_response())
+}
+
+/// `login.how`: bot ichida, parolsiz kirgan.
+pub const TELEGRAM: &str = "telegram";
+
+#[derive(Deserialize, ToSchema)]
+pub struct TelegramForm {
+    /// Telegram bergan imzoli ma'lumot, o'zgartirilmagan
+    pub data: String,
+}
+/// Botga raqamini ulagan odam parolsiz kiradi: raqamni ham, imzoni ham Telegram tasdiqlagan.
+#[utoipa::path(post, path = "/api/login/telegram", request_body = TelegramForm, responses(
+    (status = 200, description = "Bajarildi", body = Profile), (status = 409, description = "Xato", body = crate::ErrorBody)))]
+pub async fn telegram_in(
+    State(s): State<AppState>,
+    client: Client,
+    headers: HeaderMap,
+    Json(form): Json<TelegramForm>,
+) -> Result<Response, ApiError> {
+    let now = Utc::now();
+    let id = s.bot.as_ref().and_then(|b| b.signed(&form.data, now));
+    let id = id.ok_or(ApiError::Conflict(
+        "Muddati o'tgan. Kabinetni botdan qaytadan oching",
+    ))?;
+    let own = chat::Entity::find_by_id(id).one(&s.db).await?;
+    let phone = match own {
+        // Raqam keyin boshqa Telegram'ga o'tgan bo'lsa, eskisi kira olmaydi.
+        Some(c) => chat::Entity::find()
+            .filter(chat::Column::Phone.eq(&c.phone))
+            .order_by_desc(chat::Column::LinkedAt)
+            .one(&s.db)
+            .await?
+            .filter(|last| last.telegram_id == id)
+            .map(|c| c.phone),
+        None => None,
+    };
+    let phone = phone.ok_or(ApiError::Conflict(
+        "Avval botda \"Raqamimni yuborish\" tugmasini bosing",
+    ))?;
+    let stranger = || ApiError::Conflict("Raqamingiz markaz ro'yxatida yo'q");
+    let find = || account::Entity::find().filter(account::Column::Phone.eq(&phone));
+
+    let txn = s.db.begin().await?;
+    let kids = family::kids(&txn, &phone).await?;
+    let mut account = find().one(&txn).await?;
+    if account.is_none() && !kids.is_empty() {
+        // Parol olmagan ota-ona: akkaunti birinchi kirishda ochiladi.
+        account::Entity::insert(account::ActiveModel {
+            phone: Set(phone.clone()),
+            password_hash: Set(None),
+            must_change: Set(false),
+            created_at: Set(now),
+            ..Default::default()
+        })
+        .on_conflict(
+            OnConflict::column(account::Column::Phone)
+                .do_nothing()
+                .to_owned(),
+        )
+        .exec_without_returning(&txn)
+        .await?;
+        account = find().one(&txn).await?;
+    }
+    let account = account.ok_or_else(stranger)?;
+    if kids.is_empty() && !works(&txn, account.id).await? {
+        return Err(stranger());
+    }
+    // Kabinet har ochilganda shu yerga keladi: o'z kirishi ochiq bo'lsa, yangisi yozilmaydi.
+    let before = match token(&headers) {
+        Some(t) => load(&s.db, t).await?,
+        None => None,
+    };
+    if let Some(mut me) = before {
+        if me.account_id == account.id && !me.must_change {
+            txn.commit().await?;
+            me.kids = kids;
+            return Ok(Json(Profile::from(me)).into_response());
+        }
+        // Shu telefonda boshqa Telegram akkaunt ochildi.
+        session::Entity::update_many()
+            .col_expr(session::Column::EndedAt, Expr::value(now))
+            .filter(session::Column::Id.eq(me.session_id))
+            .exec(&txn)
+            .await?;
+    }
+    let entry = login::Entity::insert(login::ActiveModel {
+        at: Set(now),
+        phone: Set(phone),
+        account_id: Set(Some(account.id)),
+        ok: Set(true),
+        how: Set(TELEGRAM.into()),
+        ip: Set(client.ip),
+        agent: Set(client.agent),
+        device: Set(None),
+        new_device: Set(false),
+        ..Default::default()
+    })
+    .exec(&txn)
+    .await?
+    .last_insert_id;
+    let secret = open_session(&txn, account.id, entry, now).await?;
+    txn.commit().await?;
+    entered(&s.db, &secret, kids).await
 }
 
 #[utoipa::path(get, path = "/api/me", responses((status = 200, description = "Bajarildi", body = Profile), (status = 401, description = "Xato", body = crate::ErrorBody)))]

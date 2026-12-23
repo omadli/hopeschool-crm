@@ -621,6 +621,8 @@ pub struct LoginRow {
     pub ok: bool,
     /// Urinishlar tugagani uchun rad etilgan
     pub limited: bool,
+    /// Parolsiz, bot orqali kirgan
+    pub telegram: bool,
     pub ip: String,
     pub agent: String,
     pub device: Option<String>,
@@ -719,6 +721,7 @@ pub async fn logins(
             at: l.at,
             ok: l.ok,
             limited: l.how == "cheklov",
+            telegram: l.how == crate::auth::TELEGRAM,
             ip: l.ip,
             agent: l.agent,
             device: l.device,

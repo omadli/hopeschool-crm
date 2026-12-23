@@ -1,15 +1,5 @@
 import { expect, must, school, test, today } from './umumiy';
-
-/** Telegram o'rniga webhook'ka yozadi, botning javobini qaytaradi. */
-async function write(chat: number, more: object) {
-  const res = await fetch(`${process.env.URL ?? 'http://127.0.0.1:8092'}/api/telegram/webhook`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': process.env.TELEGRAM_WEBHOOK_SECRET ?? 'mashq' },
-    body: JSON.stringify({ update_id: Date.now(), message: { chat: { id: chat, type: 'private' }, from: { id: chat }, ...more } }),
-  });
-  expect(res.status).toBe(200);
-  return (await res.json()).text as string;
-}
+import { write } from './bot';
 
 test('ota-ona botga ulanadi va CRM\'da ko\'rinadi', async ({ page }) => {
   const s = await school(page); const [kid] = s.pupils; const chat = Date.now();

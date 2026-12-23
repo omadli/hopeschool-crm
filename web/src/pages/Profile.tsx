@@ -14,7 +14,7 @@ export function Profile() {
       <SimpleGrid cols={{ base: 1, lg: 2 }} style={{ alignItems: 'start' }}>
         <Card title="Men">
           <Line left={<Face name={me.name} size={48} />} title={me.name} sub={<>{me.role}<br />{phoneText(me.phone)}</>} />
-          <Button variant="default" mt="md" onClick={() => setChange(true)}>Parolni almashtirish</Button>
+          {me.password ? <Button variant="default" mt="md" onClick={() => setChange(true)}>Parolni almashtirish</Button> : <Text size="sm" c="dimmed" mt="md">Telegram bot orqali parolsiz kirasiz</Text>}
         </Card>
         <Card title="Qayerdan kirganman" hint="Tanimagan qurilma bo'lsa, darrov chiqaring va parolni almashtiring">
           <Fail text={save.error} />

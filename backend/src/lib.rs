@@ -57,6 +57,7 @@ fn public() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(ready))
         .routes(routes!(auth::sign_in))
+        .routes(routes!(auth::telegram_in))
         .routes(routes!(settings::center))
 }
 

@@ -78,7 +78,7 @@ export function StudentAdd({ groupId, onClose }: { groupId?: number; onClose: ()
           <Button variant="default" onClick={() => setFresh(true)}>Boshqa o'quvchi, yangi qo'shaman</Button>
         </>}
         {creating && <>
-          <div><Text size="sm" fw={500} mb={6}>Bu kimning raqami</Text><SegmentedControl fullWidth aria-label="Bu kimning raqami" value={whose} onChange={setWhose} data={[{ value: 'self', label: "O'quvchining o'zi" }, { value: 'parent', label: 'Ota-onasi' }]} /></div>
+          <div><Text size="sm" fw={500} mb={6}>Bu kimning raqami</Text><SegmentedControl fullWidth aria-label="Bu kimning raqami" value={whose} onChange={setWhose} data={[{ value: 'self', label: "O'quvchining o'zi" }, { value: 'parent', label: 'Ota-onasi' }]} />{whose === 'self' && <Text size="xs" c="dimmed" mt={6}>Bolaning o'z telefoni bo'lmasa, «Ota-onasi»ni tanlang. Shunda davomat xabarlari ham keladi</Text>}</div>
           <TextInput label="Ism-familiya" placeholder="Masalan: Madina Karimova" withAsterisk value={v.name} onChange={(e) => setV({ ...v, name: e.currentTarget.value })} />
           {where}
           <Button variant="subtle" color="gray" px={0} justify="flex-start" rightSection={<IconChevronDown size={16} />} aria-expanded={more} onClick={() => setMore(!more)}>Qo'shimcha ma'lumot (ixtiyoriy)</Button>
