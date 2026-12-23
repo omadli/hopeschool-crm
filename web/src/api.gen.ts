@@ -746,6 +746,16 @@ export interface Reach {
   people: number;
 }
 
+export type Repeat = typeof Repeat[keyof typeof Repeat];
+
+
+export const Repeat = {
+  bir: 'bir',
+  kun: 'kun',
+  hafta: 'hafta',
+  oy: 'oy',
+} as const;
+
 export interface Risk {
   contact?: Contact | null;
   enroll_id: number;
@@ -903,6 +913,45 @@ export interface TeacherRow {
 export interface TelegramForm {
   /** Telegram bergan imzoli ma'lumot, o'zgartirilmagan */
   data: string;
+}
+
+export interface TodoForm {
+  day: string;
+  repeat: Repeat;
+  /**
+     * Kimga. Bo'sh: o'ziga
+     * @nullable
+     */
+  staff_id?: number | null;
+  text: string;
+  time: string;
+}
+
+export interface TodoPerson {
+  id: number;
+  name: string;
+}
+
+export interface TodoRow {
+  day: string;
+  done: boolean;
+  /** Vaqti kelgan, bajarilishini kutmoqda */
+  due: boolean;
+  id: number;
+  repeat: Repeat;
+  staff_id: number;
+  text: string;
+  time: string;
+  /** O'zinikida kim bergani, berganida kimga. O'zi o'ziga qo'ygan bo'lsa bo'sh */
+  who: string;
+}
+
+export interface Todos {
+  /** Boshqalarga berganlari */
+  given: TodoRow[];
+  mine: TodoRow[];
+  /** Kimlarga bera oladi */
+  people: TodoPerson[];
 }
 
 export type ActionsParams = {
@@ -7131,3 +7180,381 @@ export function useTeachers<TData = Awaited<ReturnType<typeof teachers>>, TError
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+
+
+
+
+
+
+export const getTodosUrl = () => {
+
+
+
+
+  return `/api/todos`
+}
+
+export const todos = async ( options?: Parameters<typeof http>[1]): Promise<Todos> => {
+
+  return http<Todos>(getTodosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getTodosQueryKey = () => {
+    const queryKey = [
+    `/api/todos`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof todos>>, ErrorType<unknown>>;
+    }
+
+
+export const getTodosQueryOptions = <TData = Awaited<ReturnType<typeof todos>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof todos>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTodosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof todos>>> = ({ signal }) => todos({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof todos>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof todos>>, TError> }
+}
+
+export type TodosQueryResult = NonNullable<Awaited<ReturnType<typeof todos>>>
+export type TodosQueryError = ErrorType<unknown>
+
+
+export function useTodos<TData = Awaited<ReturnType<typeof todos>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof todos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof todos>>,
+          TError,
+          Awaited<ReturnType<typeof todos>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof todos>>, TError> }
+export function useTodos<TData = Awaited<ReturnType<typeof todos>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof todos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof todos>>,
+          TError,
+          Awaited<ReturnType<typeof todos>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof todos>>, TError> }
+export function useTodos<TData = Awaited<ReturnType<typeof todos>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof todos>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof todos>>, TError> }
+export function useTodos<TData = Awaited<ReturnType<typeof todos>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof todos>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof todos>>, TError> } {
+
+  const queryOptions = getTodosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof todos>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateTodoUrl = () => {
+
+
+
+
+  return `/api/todos`
+}
+
+export const createTodo = async (todoForm: TodoForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getCreateTodoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(todoForm)
+  }
+);}
+
+
+
+
+
+export const getCreateTodoMutationKey = () => ['createTodo'] as const;
+
+export const getCreateTodoMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTodo>>, TError,CreateTodoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof createTodo>>, TError,CreateTodoMutationVariables, TContext> => {
+
+const mutationKey = getCreateTodoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTodo>>, CreateTodoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createTodo(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateTodoMutationResult = NonNullable<Awaited<ReturnType<typeof createTodo>>>
+    export type CreateTodoMutationBody = TodoForm
+    export type CreateTodoMutationError = ErrorType<ErrorBody>
+    export type CreateTodoMutationVariables = {data: TodoForm}
+
+    export const useCreateTodo = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTodo>>, TError,CreateTodoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createTodo>>,
+        TError,
+        CreateTodoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateTodoMutationOptions(options), queryClient);
+    }
+
+export const getUpdateTodoUrl = (id: number,) => {
+
+
+
+
+  return `/api/todos/${id}`
+}
+
+export const updateTodo = async (id: number,
+    todoForm: TodoForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getUpdateTodoUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(todoForm)
+  }
+);}
+
+
+
+
+
+export const getUpdateTodoMutationKey = () => ['updateTodo'] as const;
+
+export const getUpdateTodoMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTodo>>, TError,UpdateTodoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateTodo>>, TError,UpdateTodoMutationVariables, TContext> => {
+
+const mutationKey = getUpdateTodoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTodo>>, UpdateTodoMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateTodo(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateTodoMutationResult = NonNullable<Awaited<ReturnType<typeof updateTodo>>>
+    export type UpdateTodoMutationBody = TodoForm
+    export type UpdateTodoMutationError = ErrorType<ErrorBody>
+    export type UpdateTodoMutationVariables = {id: number;data: TodoForm}
+
+    export const useUpdateTodo = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTodo>>, TError,UpdateTodoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateTodo>>,
+        TError,
+        UpdateTodoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateTodoMutationOptions(options), queryClient);
+    }
+
+export const getFinishTodoUrl = (id: number,) => {
+
+
+
+
+  return `/api/todos/${id}/done`
+}
+
+/**
+ * @summary Bir martalik yopiladi, takrorlanadigani keyingi navbatini kutadi.
+ */
+export const finishTodo = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getFinishTodoUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getFinishTodoMutationKey = () => ['finishTodo'] as const;
+
+export const getFinishTodoMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof finishTodo>>, TError,FinishTodoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof finishTodo>>, TError,FinishTodoMutationVariables, TContext> => {
+
+const mutationKey = getFinishTodoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof finishTodo>>, FinishTodoMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  finishTodo(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FinishTodoMutationResult = NonNullable<Awaited<ReturnType<typeof finishTodo>>>
+
+    export type FinishTodoMutationError = ErrorType<ErrorBody>
+    export type FinishTodoMutationVariables = {id: number}
+
+    /** @summary Bir martalik yopiladi, takrorlanadigani keyingi navbatini kutadi. */
+export const useFinishTodo = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof finishTodo>>, TError,FinishTodoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof finishTodo>>,
+        TError,
+        FinishTodoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getFinishTodoMutationOptions(options), queryClient);
+    }
+
+export const getRemoveTodoUrl = (id: number,) => {
+
+
+
+
+  return `/api/todos/${id}/remove`
+}
+
+export const removeTodo = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getRemoveTodoUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveTodoMutationKey = () => ['removeTodo'] as const;
+
+export const getRemoveTodoMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTodo>>, TError,RemoveTodoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeTodo>>, TError,RemoveTodoMutationVariables, TContext> => {
+
+const mutationKey = getRemoveTodoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeTodo>>, RemoveTodoMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removeTodo(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveTodoMutationResult = NonNullable<Awaited<ReturnType<typeof removeTodo>>>
+
+    export type RemoveTodoMutationError = ErrorType<ErrorBody>
+    export type RemoveTodoMutationVariables = {id: number}
+
+    export const useRemoveTodo = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTodo>>, TError,RemoveTodoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeTodo>>,
+        TError,
+        RemoveTodoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveTodoMutationOptions(options), queryClient);
+    }

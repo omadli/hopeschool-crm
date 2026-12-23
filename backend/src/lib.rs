@@ -16,6 +16,7 @@ pub mod staff;
 pub mod students;
 pub mod telegram;
 pub mod timetable;
+pub mod todo;
 
 use std::sync::Arc;
 
@@ -130,6 +131,10 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(journal::add_contact))
         .routes(routes!(letter::letters, letter::send_letter))
         .routes(routes!(letter::letter_reach))
+        .routes(routes!(todo::todos, todo::create_todo))
+        .routes(routes!(todo::update_todo))
+        .routes(routes!(todo::finish_todo))
+        .routes(routes!(todo::remove_todo))
 }
 
 pub fn router(state: AppState) -> Router {

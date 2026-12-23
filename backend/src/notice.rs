@@ -604,6 +604,9 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
         if result.is_ok() {
             result = letter::tick(&db, &bot, Utc::now()).await;
         }
+        if result.is_ok() {
+            result = crate::todo::tick(&db, &bot, Utc::now()).await;
+        }
         if result.is_ok() && n.is_multiple_of(20) {
             result = remind(&db, &bot, Utc::now()).await;
             if result.is_ok() {
