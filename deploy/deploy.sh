@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Uzilishsiz yangilash: ./deploy.sh <image>
+# Yangi 2 nusxa ko'tariladi, sog'lom bo'lsa nginx ularga o'tadi, eskilari so'rovini tugatib o'chadi.
+# Xato bo'lsa, eskisi ishlayveradi. Ortga qaytish: oldingi image bilan yana shu buyruq.
+set -Eeuo pipefail
+cd "$(dirname "$0")"
+export IMAGE="${1:?foydalanish: ./deploy.sh <image>}"
+exec 9>.lock; if command -v flock >/dev/null; then flock -n 9 || { echo "Boshqa yangilash ketyapti"; exit 1; }; fi
+
+dc() { docker compose --profile blue --profile green --profile ish "$@"; }
+mkdir -p nginx/live
+old=$(grep -o 'api-[a-z]*' nginx/live/upstream.conf 2>/dev/null | head -1 || true)
+new=api-blue; [ "$old" = api-blue ] && new=api-green
+point() { printf 'upstream crm {\n  zone crm 64k;\n  server %s:8080 resolve;\n  keepalive 32;\n}\n' "$1" > nginx/live/upstream.conf; }
+undo() {
+  echo "XATO: yangi versiya qo'yilmadi, eskisi ishlayapti: ${old:-hali versiya yoq}"
+  dc logs --tail 30 "$new" || true
+  if [ -n "$old" ]; then point "$old"; dc exec -T nginx nginx -c /crm/nginx.conf -s reload || true; else rm -f nginx/live/upstream.conf; fi
+  dc rm -sf "$new" >/dev/null || true
+}
+trap undo ERR
+
+dc up -d --wait db
+dc run --rm -T migrate
+dc up -d --no-deps --wait --wait-timeout 90 --scale "$new=2" "$new"
+point "$new"
+dc up -d --no-deps nginx
+dc exec -T nginx nginx -t -q -c /crm/nginx.conf
+dc exec -T nginx nginx -c /crm/nginx.conf -s reload
+for i in 1 2 3 4 5; do
+  dc exec -T nginx wget -qO /dev/null http://127.0.0.1/api/health/ready && break
+  [ "$i" = 5 ] && false; sleep 1
+done
+trap - ERR
+[ -z "$old" ] || dc rm -sf "$old"
+dc up -d --no-deps --build backup
+echo "Tayyor: $new, $IMAGE"

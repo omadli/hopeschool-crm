@@ -1,5 +1,9 @@
+pub mod audit;
+pub mod auth;
+pub mod entity;
 pub mod migration;
-pub mod payment;
+pub mod settings;
+pub mod staff;
 pub mod telegram;
 
 use std::sync::Arc;
@@ -8,10 +12,11 @@ use axum::{
     Json, Router,
     extract::State,
     http::StatusCode,
+    middleware::{from_fn, from_fn_with_state},
     response::{IntoResponse, Response},
 };
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::{
     ToSchema,
     openapi::{Info, OpenApi},
@@ -22,6 +27,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 pub struct AppState {
     pub db: DatabaseConnection,
     pub webhook_secret: Arc<str>,
+    /// Faqat nginx orqasida: X-Real-IP sarlavhasiga ishoniladi.
+    pub behind_proxy: bool,
 }
 
 pub async fn connect(url: &str) -> Result<DatabaseConnection, DbErr> {
@@ -35,26 +42,74 @@ pub async fn connect(url: &str) -> Result<DatabaseConnection, DbErr> {
     Ok(db)
 }
 
-fn routes() -> OpenApiRouter<AppState> {
+/// Kirmasdan ochiladigan manzillar. Shu ro'yxatda yo'q hamma narsa kirishni talab qiladi.
+fn public() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(ready))
-        .routes(routes!(payment::create))
-        .routes(routes!(payment::summary))
-        // Webhook frontend uchun emas, OpenAPI'ga kirmaydi.
-        .route(
-            "/api/telegram/webhook",
-            axum::routing::post(telegram::webhook),
-        )
+        .routes(routes!(auth::sign_in))
+        .routes(routes!(settings::center))
+}
+
+fn private() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(auth::me))
+        .routes(routes!(auth::sign_out))
+        .routes(routes!(auth::change_password))
+        .routes(routes!(auth::my_sessions))
+        .routes(routes!(auth::end_others))
+        .routes(routes!(auth::end_session))
+        .routes(routes!(staff::people, staff::create_staff))
+        .routes(routes!(staff::update_staff))
+        .routes(routes!(staff::archive_staff))
+        .routes(routes!(staff::roles, staff::create_role))
+        .routes(routes!(staff::update_role))
+        .routes(routes!(staff::archive_role))
+        .routes(routes!(staff::logins))
+        .routes(routes!(audit::actions))
+        .routes(routes!(settings::save_center))
+        .routes(routes!(settings::branches, settings::create_branch))
+        .routes(routes!(settings::update_branch))
+        .routes(routes!(settings::archive_branch))
+        .routes(routes!(settings::lists, settings::create_item))
+        .routes(routes!(settings::order_items))
+        .routes(routes!(settings::update_item))
+        .routes(routes!(settings::archive_item))
 }
 
 pub fn router(state: AppState) -> Router {
-    routes().with_state(state).split_for_parts().0
+    let private = private()
+        .split_for_parts()
+        .0
+        .route_layer(from_fn_with_state(state.clone(), auth::guard));
+    let web = public().split_for_parts().0.merge(private);
+    // Webhook brauzerdan kelmaydi, o'z sirini tekshiradi va OpenAPI'ga kirmaydi.
+    let hook = axum::routing::post(telegram::webhook);
+    web.route_layer(from_fn(auth::same_site))
+        .route("/api/telegram/webhook", hook)
+        .with_state(state)
 }
 
 pub fn openapi() -> OpenApi {
-    let mut api = routes().split_for_parts().1;
+    let mut api = public().merge(private()).split_for_parts().1;
     api.info = Info::new("Hope School CRM", env!("CARGO_PKG_VERSION"));
     api
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct Archive {
+    pub archived: bool,
+}
+
+/// Bo'sh joylarni kesadi, bo'sh yoki juda uzun matnni rad etadi.
+pub(crate) fn clean(text: &str, max: usize, empty: &'static str) -> Result<String, ApiError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(ApiError::Invalid(empty));
+    }
+    if text.chars().count() > max {
+        return Err(ApiError::Invalid("Matn juda uzun"));
+    }
+    Ok(text.into())
 }
 
 /// Nginx shu nusxaga so'rov yuborsa bo'ladimi?
@@ -73,6 +128,10 @@ pub enum ApiError {
     Invalid(&'static str),
     Conflict(&'static str),
     Unauthorized,
+    BadLogin,
+    TooMany,
+    Forbidden,
+    NotFound,
     Db(DbErr),
 }
 
@@ -87,7 +146,14 @@ impl IntoResponse for ApiError {
         let (status, message) = match self {
             Self::Invalid(m) => (StatusCode::UNPROCESSABLE_ENTITY, m),
             Self::Conflict(m) => (StatusCode::CONFLICT, m),
-            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Ruxsat yo'q"),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Tizimga kiring"),
+            Self::BadLogin => (StatusCode::UNAUTHORIZED, "Raqam yoki parol noto'g'ri"),
+            Self::TooMany => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Urinishlar ko'payib ketdi, 15 daqiqadan keyin qayta kiring",
+            ),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "Bunga ruxsatingiz yo'q"),
+            Self::NotFound => (StatusCode::NOT_FOUND, "Topilmadi"),
             Self::Db(e) => {
                 tracing::error!("baza xatosi: {e}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "Serverda xato")

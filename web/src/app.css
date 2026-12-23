@@ -1,0 +1,59 @@
+:root[data-mantine-color-scheme='light'] { --mantine-color-dimmed: #5d6879; }
+:root[data-mantine-color-scheme='dark'] { --mantine-color-dimmed: #98a3b8; }
+:root { --page: #f5f7fa; --line: #e4e9f1; }
+[data-mantine-color-scheme='dark'] { --page: #141821; --line: #2c3342; }
+body { background: var(--page); font-variant-numeric: tabular-nums; }
+h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; }
+.shell { background: var(--mantine-color-body); border-color: var(--line) !important; }
+.card { background: var(--mantine-color-body); border: 1px solid var(--line); border-radius: 14px; }
+.nav { border-radius: 10px; font-weight: 500; font-size: 15px; min-height: 38px; padding-block: 4px; white-space: nowrap; }
+.nav .mantine-NavLink-label { font-size: 15px; }
+.menu-part + .menu-part { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.menu-title { padding: 2px 12px 6px; font-size: 13px; font-weight: 600; color: var(--mantine-color-dimmed); }
+@media (max-height: 800px) { .nav { min-height: 32px; padding-block: 1px; } .menu-part + .menu-part { margin-top: 5px; padding-top: 5px; } .menu-title { display: none; } }
+.note { padding: 11px 14px; border-radius: 12px; background: color-mix(in srgb, var(--mantine-color-cyan-5) 14%, transparent); }
+.perm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); } .perm:last-child { border: 0; }
+
+a { color: inherit; text-decoration: none; }
+
+/* Telefon: pastki menyu */
+.tabs { position: fixed; inset: auto 0 0; z-index: 150; display: none; background: var(--mantine-color-body); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tab { flex: 1; min-width: 0; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11.5px; font-weight: 500; color: var(--mantine-color-dimmed); background: none; border: 0; cursor: pointer; }
+.tab.active { color: var(--mantine-color-brand-5); font-weight: 700; }
+[data-mantine-color-scheme='dark'] .tab.active { color: var(--mantine-color-brand-3); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 92px; border-radius: 14px; background: var(--page); font-size: 13px; font-weight: 500; text-align: center; }
+@media (max-width: 61.99em) { .tabs { display: flex; } .mantine-AppShell-main { padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important; } .mantine-Notifications-root[data-position^='bottom'] { bottom: 74px !important; } }
+
+/* Telefonda oynalar pastdan chiqadi */
+@media (max-width: 36em) {
+  .sheet .mantine-Modal-inner { align-items: flex-end; padding: 0; }
+  .sheet .mantine-Modal-content { flex: 0 0 100%; max-width: 100%; max-height: 92dvh; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+}
+
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--mantine-color-body); color: inherit; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.chip > span { font-size: 12px; font-weight: 600; opacity: .7; }
+.chip[aria-pressed='true'] { background: var(--mantine-color-brand-5); border-color: var(--mantine-color-brand-5); color: #fff; }
+.line { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.line:last-child { border-bottom: 0; }
+.rowlink { display: flex; align-items: center; gap: 12px; padding: 10px 8px; margin: 0 -8px; border-radius: 10px; color: inherit; text-decoration: none; }
+.rowlink:hover { background: var(--page); }
+.stick { position: sticky; bottom: 0; padding: 10px 0 14px; margin-bottom: -14px; background: var(--mantine-color-body); z-index: 2; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.me { display: flex; gap: 10px; align-items: center; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; padding: 0; font: inherit; }
+/* Tungi ko'rinish: logotip va kulrang belgi */
+[data-mantine-color-scheme='dark'] .logo { filter: invert(1) hue-rotate(180deg) brightness(1.15); mix-blend-mode: screen; }
+:root:root[data-mantine-color-scheme='dark'] { --mantine-color-gray-light: rgb(150 163 190 / .17); --mantine-color-gray-light-color: #c5cddc; --mantine-color-brand-light: color-mix(in srgb, var(--mantine-color-brand-4) 22%, transparent); --mantine-color-brand-light-color: var(--mantine-color-brand-2); }
+.rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 0 32px; }
+.rows > :is(.line, .risk) { border-bottom: 1px solid var(--line); }
+.acts { justify-content: flex-end; }
+@media (max-width: 36em) { .acts { flex: 1 0 auto; max-width: 100%; } .acts .mantine-Button-root { flex: 1 0 auto; } }
+button.tile { border: 0; font-family: inherit; color: inherit; cursor: pointer; }
+.pickcolor { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 2px solid transparent; border-radius: 11px; background: none; cursor: pointer; }
+.pickcolor[aria-pressed='true'] { border-color: var(--mantine-color-text); }
+
+/* Kirish sahifasi */
+.gate { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+
+/* Telefonda barmoq uchun yetarli joy */
+@media (max-width: 48em) { .mantine-Button-root { min-height: 42px; } .mantine-ActionIcon-root { min-width: 40px; min-height: 40px; } .chip { height: 40px; border-radius: 20px; } }

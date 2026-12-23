@@ -1,0 +1,59 @@
+# Serverdagi to'plam. Ishga tushirish va yangilash: ./deploy.sh <image>
+name: ${PROJECT:-hopeschool-crm}
+
+x-api: &api
+  image: ${IMAGE:?IMAGE berilmagan}
+  environment: &env
+    DATABASE_URL: postgres://crm:${DB_PASSWORD:?DB_PASSWORD berilmagan}@db/crm
+    TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:?TELEGRAM_WEBHOOK_SECRET berilmagan}
+    BEHIND_PROXY: "1"
+  restart: unless-stopped
+  stop_grace_period: 30s
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &log { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment: { POSTGRES_USER: crm, POSTGRES_DB: crm, POSTGRES_PASSWORD: "${DB_PASSWORD}" }
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "crm"], interval: 3s, retries: 20 }
+    restart: unless-stopped
+    logging: *log
+
+  migrate:
+    <<: *api
+    command: migrate
+    restart: "no"
+    healthcheck: { disable: true }
+    profiles: [ish]
+
+  # Doim bittasi ishlaydi, ikki nusxada. Yangi versiya ikkinchisida ko'tariladi.
+  api-blue: { <<: *api, profiles: [blue] }
+  api-green: { <<: *api, profiles: [green] }
+
+  nginx:
+    image: nginx:1.31-alpine
+    ports: ["${HTTP_PORT:-80}:80"]
+    command: nginx -c /crm/nginx.conf -g "daemon off;"
+    volumes: ["./nginx:/crm:ro"]
+    restart: unless-stopped
+    logging: *log
+
+  backup:
+    build: ./backup
+    environment:
+      PGHOST: db
+      PGUSER: crm
+      PGPASSWORD: ${DB_PASSWORD}
+      BACKUP_KEY: ${BACKUP_KEY:?BACKUP_KEY (age ochiq kaliti) berilmagan}
+      TZ: Asia/Tashkent
+    volumes: ["${BACKUP_DIR:-./backups}:/backups"]
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+    logging: *log
+
+volumes:
+  db:

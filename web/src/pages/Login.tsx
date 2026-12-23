@@ -1,0 +1,87 @@
+import { Button, Image, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, type ReactNode, useState } from 'react';
+import { changePassword, getMeQueryKey, signIn, useCenter } from '../api.gen';
+import { leave, useSave } from '../lib';
+import logo from '../logo.png';
+import { Fail, Form, Phone } from '../ui';
+
+const Gate = ({ title, hint, children }: { title: string; hint: string; children: ReactNode }) => (
+  <main className="gate">
+    <Paper className="card" p={{ base: 'lg', sm: 32 }} w="100%" maw={400}>
+      <Image src={logo} h={72} w="auto" mx="auto" className="logo" alt="Hope School" />
+      <Title order={1} size="h3" ta="center" mt="lg">{title}</Title>
+      <Text size="sm" c="dimmed" ta="center" mb="lg">{hint}</Text>
+      {children}
+    </Paper>
+  </main>
+);
+
+/** Brauzer izi. Olinmasa ham kirishga xalaqit bermaydi, faqat yangi qurilma haqida ogohlantirish uchun. */
+async function deviceId() {
+  try {
+    const { load } = await import('@fingerprintjs/fingerprintjs');
+    return (await (await load()).get()).visitorId;
+  } catch {
+    return undefined;
+  }
+}
+
+export function Login() {
+  const all = useQueryClient(); const center = useCenter().data;
+  const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (phone.length < 9) return setError("Raqamni to'liq yozing");
+    if (!password) return setError('Parolni yozing');
+    setBusy(true); setError('');
+    try {
+      const me = await signIn({ phone, password, device: await deviceId() });
+      // Sessiyasi tugagan boshqa odamning ro'yxatlari qolmasin.
+      all.removeQueries({ type: 'inactive' });
+      all.setQueryData(getMeQueryKey(), me);
+    } catch (x) {
+      setError((x as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Gate title={`${center?.name ?? 'Hope School'} CRM`} hint="Telefon raqamingiz bilan kiring">
+      <form noValidate onSubmit={submit}><Stack>
+        <Phone label="Telefon raqam" size="md" autoFocus autoComplete="username" value={phone} onChange={setPhone} />
+        <PasswordInput label="Parol" size="md" autoComplete="current-password" placeholder="Parolingiz" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+        <Fail text={error} />
+        <Button type="submit" size="md" loading={busy}>Kirish</Button>
+        <Text size="xs" c="dimmed" ta="center">Parolni unutgan bo'lsangiz, markaz rahbari yangisini beradi.</Text>
+      </Stack></form>
+    </Gate>
+  );
+}
+
+export function PasswordForm({ first, done }: { first?: boolean; done?: () => void }) {
+  const save = useSave(); const [old, setOld] = useState(''); const [fresh, setFresh] = useState(''); const [again, setAgain] = useState('');
+  function submit() {
+    if (!old) return save.setError(first ? 'Sizga berilgan parolni yozing' : 'Hozirgi parolni yozing');
+    if (fresh.length < 8) return save.setError("Yangi parol kamida 8 belgi bo'lsin");
+    if (fresh !== again) return save.setError('Yangi parol ikki joyda bir xil emas');
+    save.run(() => changePassword({ old, new: fresh }), 'Parol almashtirildi', done);
+  }
+  return (
+    <Form save={save} submit={submit} label="Parolni almashtirish">
+      <PasswordInput label={first ? 'Sizga berilgan parol' : 'Hozirgi parol'} autoComplete="current-password" value={old} onChange={(e) => setOld(e.currentTarget.value)} />
+      <PasswordInput label="Yangi parol" description="Kamida 8 belgi" autoComplete="new-password" value={fresh} onChange={(e) => setFresh(e.currentTarget.value)} />
+      <PasswordInput label="Yangi parol, yana bir marta" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.currentTarget.value)} />
+    </Form>
+  );
+}
+
+export function NewPassword() {
+  const save = useSave();
+  return (
+    <Gate title="O'z parolingizni qo'ying" hint="Vaqtinchalik parolni boshqa odam ham biladi">
+      <PasswordForm first />
+      <Button variant="default" fullWidth mt="xs" onClick={() => save.run(leave)}>Chiqish</Button>
+    </Gate>
+  );
+}

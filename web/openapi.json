@@ -5,6 +5,287 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/audit": {
+      "get": {
+        "operationId": "actions",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "who",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "add",
+                    "edit",
+                    "archive",
+                    "restore"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1 dan boshlanadi",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branches": {
+      "get": {
+        "summary": "Nomlar har joyda kerak, shuning uchun hamma xodim ko'radi.",
+        "operationId": "branches",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BranchRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_branch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branches/{id}": {
+      "put": {
+        "operationId": "update_branch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branches/{id}/archive": {
+      "post": {
+        "operationId": "archive_branch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/center": {
+      "get": {
+        "summary": "Ochiq: kirish sahifasi ham nomi va rangini ko'rsatadi.",
+        "operationId": "center",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Center"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "save_center",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Center"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health/ready": {
       "get": {
         "summary": "Nginx shu nusxaga so'rov yuborsa bo'ladimi?",
@@ -26,14 +307,32 @@
         }
       }
     },
-    "/api/payments": {
+    "/api/lists": {
+      "get": {
+        "operationId": "lists",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
-        "operationId": "create",
+        "operationId": "create_item",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewPayment"
+                "$ref": "#/components/schemas/ItemForm"
               }
             }
           },
@@ -41,17 +340,18 @@
         },
         "responses": {
           "200": {
-            "description": "Saqlandi",
+            "description": "Bajarildi",
             "content": {
-              "application/json": {
+              "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/Payment"
+                  "type": "integer",
+                  "format": "int64"
                 }
               }
             }
           },
           "409": {
-            "description": "Kalit band",
+            "description": "Xato",
             "content": {
               "application/json": {
                 "schema": {
@@ -61,7 +361,7 @@
             }
           },
           "422": {
-            "description": "Noto'g'ri ma'lumot",
+            "description": "Xato",
             "content": {
               "application/json": {
                 "schema": {
@@ -73,36 +373,716 @@
         }
       }
     },
-    "/api/payments/summary": {
-      "get": {
-        "operationId": "summary",
+    "/api/lists/order": {
+      "post": {
+        "operationId": "order_items",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/{id}": {
+      "put": {
+        "operationId": "update_item",
         "parameters": [
           {
-            "name": "from",
-            "in": "query",
+            "name": "id",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "date"
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lists/{id}/archive": {
+      "post": {
+        "operationId": "archive_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/login": {
+      "post": {
+        "operationId": "sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logins": {
+      "get": {
+        "operationId": "logins",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
-            "name": "to",
+            "name": "state",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string",
-              "format": "date"
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "new",
+                    "failed"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Davr yig'indisi",
+            "description": "Bajarildi",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Summary"
+                  "$ref": "#/components/schemas/LoginPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "operationId": "sign_out",
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/password": {
+      "post": {
+        "operationId": "change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/sessions": {
+      "get": {
+        "operationId": "my_sessions",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenSession"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/sessions/end-others": {
+      "post": {
+        "operationId": "end_others",
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          }
+        }
+      }
+    },
+    "/api/roles": {
+      "get": {
+        "operationId": "roles",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoleRow"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_role",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/roles/{id}": {
+      "put": {
+        "operationId": "update_role",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/roles/{id}/archive": {
+      "post": {
+        "operationId": "archive_role",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{id}/end": {
+      "post": {
+        "summary": "O'zinikini hamma, boshqanikini faqat rahbar yopadi.",
+        "operationId": "end_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff": {
+      "get": {
+        "operationId": "people",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffRow"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_staff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/{id}": {
+      "put": {
+        "operationId": "update_staff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/{id}/archive": {
+      "post": {
+        "operationId": "archive_staff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -113,6 +1093,194 @@
   },
   "components": {
     "schemas": {
+      "Archive": {
+        "type": "object",
+        "required": [
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "pages",
+          "people"
+        ],
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Filtr uchun: tarixda bor hamma ismlar"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AuditRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "who",
+          "kind",
+          "what",
+          "changes"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "what": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
+      "BranchForm": {
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "map_url"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "map_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "BranchRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "address",
+          "map_url",
+          "archived"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "map_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Center": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "default": ""
+          },
+          "color": {
+            "type": "string",
+            "description": "blue | teal | violet | pink",
+            "default": "blue"
+          },
+          "group": {
+            "type": "string",
+            "default": ""
+          },
+          "hours": {
+            "type": "string",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "default": "Hope School"
+          },
+          "phone": {
+            "type": "string",
+            "default": ""
+          },
+          "phone2": {
+            "type": "string",
+            "default": ""
+          },
+          "site": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "Credentials": {
+        "type": "object",
+        "required": [
+          "phone",
+          "password"
+        ],
+        "properties": {
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Qurilma ID: brauzer izi. Faqat ogohlantirish uchun."
+          },
+          "password": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "required": [
@@ -124,77 +1292,532 @@
           }
         }
       },
-      "NewPayment": {
+      "ItemForm": {
         "type": "object",
         "required": [
-          "amount",
-          "paid_on",
-          "idempotency_key"
+          "list",
+          "name"
         ],
         "properties": {
-          "amount": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "idempotency_key": {
-            "type": "string",
-            "description": "Frontend har to'lovga bitta kalit yaratadi: tugma ikki marta bosilsa ham bitta yozuv.",
-            "maxLength": 64,
-            "minLength": 8
+          "list": {
+            "$ref": "#/components/schemas/List"
           },
-          "paid_on": {
-            "type": "string",
-            "format": "date"
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Bosqichda necha kun turishi mumkin yoki chegirma foizi"
           }
         }
       },
-      "Payment": {
+      "ItemOrder": {
+        "type": "object",
+        "required": [
+          "list",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "list": {
+            "$ref": "#/components/schemas/List"
+          }
+        }
+      },
+      "ItemRow": {
         "type": "object",
         "required": [
           "id",
-          "amount",
-          "paid_on",
-          "idempotency_key",
-          "created_at"
+          "list",
+          "name",
+          "archived"
         ],
         "properties": {
-          "amount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Butun so'm"
+          "archived": {
+            "type": "boolean"
           },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "type": "integer",
             "format": "int64"
           },
-          "idempotency_key": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dastur mantig'i bog'langan: arxivlanmaydi"
+          },
+          "list": {
+            "$ref": "#/components/schemas/List"
+          },
+          "name": {
             "type": "string"
           },
-          "paid_on": {
-            "type": "string",
-            "format": "date"
+          "value": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
-      "Summary": {
+      "Kind": {
+        "type": "string",
+        "enum": [
+          "add",
+          "edit",
+          "archive",
+          "restore"
+        ]
+      },
+      "List": {
+        "type": "string",
+        "enum": [
+          "stages",
+          "sources",
+          "tags",
+          "calls",
+          "rejects",
+          "methods",
+          "costs",
+          "discounts",
+          "pauses",
+          "replies",
+          "messages"
+        ]
+      },
+      "LoginPage": {
         "type": "object",
         "required": [
+          "rows",
           "total",
-          "count"
+          "pages"
         ],
         "properties": {
-          "count": {
+          "pages": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoginRow"
+            }
           },
           "total": {
             "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "LoginRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "ok",
+          "limited",
+          "ip",
+          "agent",
+          "new_device"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
             "format": "int64"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "Urinishlar tugagani uchun rad etilgan"
+          },
+          "new_device": {
+            "type": "boolean"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Telefon ruxsati yo'q odamga berilmaydi"
+          },
+          "session_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Hozir ochiq bo'lsa, sessiya raqami"
+          },
+          "who": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Raqam hech bir xodimniki bo'lmasa, bo'sh"
+          }
+        }
+      },
+      "NewPassword": {
+        "type": "object",
+        "required": [
+          "old",
+          "new"
+        ],
+        "properties": {
+          "new": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string"
+          }
+        }
+      },
+      "OpenSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "seen_at",
+          "agent",
+          "ip",
+          "current"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "seen_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Profile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "role",
+          "owner",
+          "teacher",
+          "can",
+          "must_change"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "can": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "lidlar",
+                "marketing",
+                "davomat",
+                "oquvchilar",
+                "guruhlar",
+                "oqituvchilar",
+                "tolovlar",
+                "kassa",
+                "moliya",
+                "xabarlar",
+                "sozlamalar",
+                "tarix",
+                "telefon",
+                "maosh",
+                "kochir",
+                "chegirma",
+                "muzlat",
+                "arxiv",
+                "excel",
+                "topshir"
+              ]
+            }
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "must_change": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "boolean"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "teacher": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RoleForm": {
+        "type": "object",
+        "required": [
+          "name",
+          "note",
+          "can"
+        ],
+        "properties": {
+          "can": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "lidlar",
+                "marketing",
+                "davomat",
+                "oquvchilar",
+                "guruhlar",
+                "oqituvchilar",
+                "tolovlar",
+                "kassa",
+                "moliya",
+                "xabarlar",
+                "sozlamalar",
+                "tarix",
+                "telefon",
+                "maosh",
+                "kochir",
+                "chegirma",
+                "muzlat",
+                "arxiv",
+                "excel",
+                "topshir"
+              ]
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "RoleRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "note",
+          "can",
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "can": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "lidlar",
+                "marketing",
+                "davomat",
+                "oquvchilar",
+                "guruhlar",
+                "oqituvchilar",
+                "tolovlar",
+                "kassa",
+                "moliya",
+                "xabarlar",
+                "sozlamalar",
+                "tarix",
+                "telefon",
+                "maosh",
+                "kochir",
+                "chegirma",
+                "muzlat",
+                "arxiv",
+                "excel",
+                "topshir"
+              ]
+            }
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "owner | teacher"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "StaffForm": {
+        "type": "object",
+        "required": [
+          "name",
+          "phone",
+          "role_id"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bo'sh: hamma filial"
+          },
+          "name": {
+            "type": "string"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Yangi xodimda majburiy. Tahrirlashda berilsa, parol yangilanadi va xodim qayta kiradi."
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StaffRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "role_id",
+          "telegram",
+          "must_change",
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "must_change": {
+            "type": "boolean",
+            "description": "Hali birinchi parolini almashtirmagan"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "telegram": {
+            "type": "boolean"
           }
         }
       }
