@@ -250,7 +250,8 @@ impl Bot {
             if l.ok || (blocked && seen.insert((&l.phone, &l.ip))) {
                 let name = l.account_id.and_then(|id| staff.get(&id));
                 let name = name.or_else(|| family.get(&l.phone)).cloned();
-                let name = name.unwrap_or_else(|| format!("+998 {}", l.phone));
+                // Raqamning o'zi guruhga chiqmaydi, u saytdagi "Kirishlar"da ko'rinadi.
+                let name = name.unwrap_or_else(|| "Noma'lum raqam".into());
                 let sign = match (blocked, l.new_device) {
                     (true, _) => "⛔ Ko'p noto'g'ri urinish:",
                     (_, true) => "📱 Yangi qurilmadan kirdi:",

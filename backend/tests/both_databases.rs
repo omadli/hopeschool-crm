@@ -1456,6 +1456,10 @@ async fn family(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser
     let mut parent = open(&kids[0], &to_parent).await;
     let mut own = open(&kids[0], &to_kid).await;
     let mut other = open(&kids[2], &to_parent).await;
+    // Kabinetga birinchi kirish tarixga bir martadan tushadi: guruhga xabar shundan boradi.
+    let first = crm::entity::audit::Column::What.starts_with("Kabinetga birinchi marta kirdi: ");
+    let first = crm::entity::audit::Entity::find().filter(first);
+    assert_eq!(first.count(db).await.unwrap(), 3);
 
     let (_, me) = parent.get("/api/me").await;
     assert_eq!(
@@ -1716,6 +1720,17 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     assert!(!said.iter().any(|m| m.contains("966660001")), "{said:?}");
     tick().await.unwrap();
     assert_eq!(fake.take("sendMessage").len(), 0);
+    // Notanish raqamdan ko'p urinish: bitta xabar, raqamsiz.
+    let mut thief = Browser::new(&owner.app, "10.9.0.2");
+    while thief.login("966669999", "notogri-parol").await != StatusCode::TOO_MANY_REQUESTS {}
+    thief.login("966669999", "notogri-parol").await;
+    tick().await.unwrap();
+    let said = fake.take("sendMessage");
+    assert!(
+        said.len() == 1 && said[0].matches("Noma'lum raqam").count() == 1,
+        "{said:?}"
+    );
+    assert!(!said[0].contains("966669999"), "{said:?}");
 
     // Telegram javob bermasa, xabar yo'qolmaydi, keyin bir marta boradi.
     let uri = format!("/api/students/{kid}/archive");

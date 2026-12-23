@@ -104,8 +104,15 @@ jobs:
       - name: Brauzer testlari
         working-directory: e2e
         run: bun install --frozen-lockfile && bunx playwright test
-      - name: Baza nusxasi olinib, tiklanadimi
-        run: scripts/backup.sh
+      - name: Telegram guruhi ulanadimi, nusxa olinib tiklanadimi
+        env: { TELEGRAM_API: "http://172.17.0.1:8099" }
+        run: |
+          node e2e/telegram.mjs > telegram.log & sleep 1
+          printf '123456:sinov-sinov-sinov-sinov-sinov-sinov\n-1001234567890\n' | scripts/guruh.sh
+          for _ in $(seq 40); do grep -q sendPhoto telegram.log && break; sleep 1; done
+          scripts/backup.sh
+          sort telegram.log | uniq -c
+          [ "$(grep -c createForumTopic telegram.log)" = 6 ]; grep -q sendPhoto telegram.log; grep -q sendDocument telegram.log
       - if: failure()
         run: docker ps -a; docker ps -q --filter name=api- | xargs -r -n1 docker logs --tail 100
       - if: failure()
