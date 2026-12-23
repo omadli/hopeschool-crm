@@ -11,7 +11,8 @@ dc() { docker compose --profile blue --profile green --profile ish "$@"; }
 mkdir -p nginx/live
 old=$(grep -o 'api-[a-z]*' nginx/live/upstream.conf 2>/dev/null | head -1 || true)
 new=api-blue; [ "$old" = api-blue ] && new=api-green
-point() { printf 'upstream crm {\n  zone crm 64k;\n  server %s:8080 resolve;\n  keepalive 32;\n}\n' "$1" > nginx/live/upstream.conf; }
+point() { { printf 'upstream crm {\n  zone crm 64k;\n'; printf '  server %s:8080 resolve;\n' "$@"; printf '  keepalive 32;\n}\n'; } > nginx/live/upstream.conf; }
+reload() { dc exec -T nginx nginx -t -q -c /crm/nginx.conf && dc exec -T nginx nginx -c /crm/nginx.conf -s reload; }
 undo() {
   echo "XATO: yangi versiya qo'yilmadi, eskisi ishlayapti: ${old:-hali versiya yoq}"
   dc logs --tail 30 "$new" || true
@@ -22,14 +23,19 @@ trap undo ERR
 
 # Ishlab turgan baza va nginx hech qachon qayta yaratilmaydi: sozlamasi o'zgargan bo'lsa ham sayt to'xtamaydi.
 dc up -d --wait --no-recreate db
-dc run --rm -T migrate
+# Oldingi versiyaga qaytilganda bazada unga notanish jadvallar bo'ladi. Migratsiya faqat qo'shgani uchun ular xalaqit bermaydi.
+out=$(dc run --rm -T migrate 2>&1) || case "$out" in
+  *"but its file is missing"*) echo "Bazada yangiroq versiyaning jadvallari bor: ortga qaytilyapti" ;;
+  *) echo "$out"; false ;;
+esac
 dc up -d --no-deps --wait --wait-timeout 90 --scale "$new=2" "$new"
-point "$new"
+# Avval ikkalasi birga: nginx yangi nomning manzilini topguncha eskisi javob beradi. Birdan o'tilsa, shu lahzada 502 chiqadi.
+if [ -n "$old" ]; then point "$old" "$new"; else point "$new"; fi
 dc up -d --no-deps --no-recreate nginx
 # Birinchi o'rnatishda nginx hali turib ulgurmagan bo'ladi.
 dc exec -T nginx sh -c 'for i in $(seq 100); do [ -s /run/nginx.pid ] && exit 0; sleep 0.1; done; exit 1'
-dc exec -T nginx nginx -t -q -c /crm/nginx.conf
-dc exec -T nginx nginx -c /crm/nginx.conf -s reload
+reload
+if [ -n "$old" ]; then sleep 5; point "$new"; reload; fi
 for i in 1 2 3 4 5; do
   dc exec -T nginx wget -qO /dev/null http://127.0.0.1/api/health/ready && break
   [ "$i" = 5 ] && false; sleep 1
