@@ -65,6 +65,23 @@ impl Browser {
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
     }
+    /// Rasm: JSON emas, baytlar.
+    async fn raw(&self, method: &str, uri: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "image/jpeg")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", &self.cookie)
+            .body(Body::from(body))
+            .unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        (
+            status,
+            to_bytes(res.into_body(), 1 << 20).await.unwrap().to_vec(),
+        )
+    }
     async fn get(&mut self, uri: &str) -> (StatusCode, Value) {
         self.send("GET", uri, Value::Null).await
     }
@@ -74,6 +91,15 @@ impl Browser {
     }
 }
 
+/// Telefon surati kabi: ichida joylashuv yozilgan JPEG.
+fn picture(w: u32, h: u32) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(vec![]);
+    let img = image::RgbImage::from_pixel(w, h, image::Rgb([200, 30, 30]));
+    img.write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+    let mut out = out.into_inner();
+    out.splice(2..2, *b"\xff\xfe\x00\x09GPSJOYI");
+    out
+}
 async fn start() -> (DatabaseConnection, [Router; 2]) {
     let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| {
         let file = std::env::temp_dir().join(format!("crm-test-{}.db", std::process::id()));
@@ -111,6 +137,7 @@ async fn works_the_same_on_both_databases() {
     timetable(&apps, &mut owner, &study).await;
     students(&apps, &mut owner, &study).await;
     import(&mut owner, &study).await;
+    journal(&db, &apps, &mut owner, &study).await;
     webhook(&db, &apps).await;
 }
 
@@ -1104,5 +1131,247 @@ async fn import(owner: &mut Browser, s: &Study) {
     for mut b in [s.teacher.clone(), s.admin.clone()] {
         let got = b.send("POST", uri, send(good.clone(), true)).await;
         assert!(got.0 == NO || states(&got.1)[0] == "error", "{}", got.1);
+    }
+}
+
+async fn journal(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser, s: &Study) {
+    let (mut teacher, mut admin) = (s.teacher.clone(), s.admin.clone());
+    let today = crm::timetable::today();
+    let ago = |n| today - Days::new(n);
+    let tomorrow = today + Days::new(1);
+    // Ertadan boshqa har kuni dars bor, 10 kundan beri.
+    let mut body = s.group("Jurnal", &s.ali, "18:00", "19:00", &s.rooms[0]);
+    let off = tomorrow.weekday().number_from_monday();
+    body["plan"]["days"] = json!((1..=7).filter(|d| *d != off).collect::<Vec<u32>>());
+    let (status, id) = owner.send("POST", "/api/groups", body).await;
+    assert_eq!(status, OK, "{id}");
+    let mut kids = vec![];
+    for (name, phone) in [("Anvar", "939990001"), ("Barno", "939990002")] {
+        let body = json!({"name": name, "phone": phone, "parent_name": "", "parent_phone": "", "group_id": id, "trial": false});
+        let (status, kid) = owner.send("POST", "/api/students", body).await;
+        assert_eq!(status, OK, "{kid}");
+        let (_, full) = owner.get(&format!("/api/students/{kid}")).await;
+        kids.push((kid, full["enrolls"][0]["id"].clone()));
+    }
+    for table in ["group_plan", "enroll"] {
+        let sql = format!(
+            "UPDATE {table} SET from_day = '{}' WHERE group_id = {id}",
+            ago(10)
+        );
+        db.execute_unprepared(&sql).await.unwrap();
+    }
+    let (anvar, barno) = (kids[0].1.clone(), kids[1].1.clone());
+    let marks = format!("/api/groups/{id}/marks");
+    let grades = format!("/api/groups/{id}/grades");
+    let homework = format!("/api/groups/{id}/homework");
+    let view = format!("/api/groups/{id}/journal?from={}&to={today}", ago(5));
+    let mark = |day: NaiveDate, who: &Value, came: Value, reason: &str| json!({"day": day, "items": [{"enroll_id": who, "came": came, "reason": reason}]});
+
+    // Kim yozadi va qaysi kunga.
+    let ok = mark(today, &anvar, json!("keldi"), "");
+    assert_eq!(admin.send("PUT", &marks, ok.clone()).await.0, NO);
+    assert_eq!(admin.get(&view).await.0, NO);
+    assert_eq!(admin.get("/api/risks").await.0, NO);
+    let foreign = format!("/api/groups/{}/marks", s.id_of(owner, "Kimyo").await);
+    assert_eq!(teacher.send("PUT", &foreign, ok.clone()).await.0, MISSING);
+    for (want, body) in [
+        (BAD, mark(tomorrow, &anvar, json!("keldi"), "")),
+        (CONFLICT, mark(ago(6), &anvar, json!("keldi"), "")), // dars yo'q kun
+        (CONFLICT, mark(ago(11), &anvar, json!("keldi"), "")), // guruhdan oldin
+        (CONFLICT, mark(today, &json!(999_999), json!("keldi"), "")),
+        (BAD, json!({"day": today, "items": []})),
+        (OK, ok),
+    ] {
+        let got = teacher.send("PUT", &marks, body.clone()).await;
+        assert_eq!(got.0, want, "{body} {}", got.1);
+    }
+
+    // Birinchi belgi tarixga tushmaydi, tuzatish tushadi. Sabab faqat kelmaganda qoladi.
+    let log = "/api/audit?q=Jurnal%20tuzatildi";
+    assert_eq!(owner.get(log).await.1["total"], 0);
+    let late = mark(today, &anvar, json!("kechikdi"), "avtobus");
+    assert_eq!(teacher.send("PUT", &marks, late.clone()).await.0, OK);
+    assert_eq!(teacher.send("PUT", &marks, late).await.0, OK);
+    assert_eq!(owner.get(log).await.1["total"], 1);
+    let (_, j) = teacher.get(&view).await;
+    assert_eq!(j["days"].as_array().unwrap().len(), 6, "{j}");
+    assert_eq!(j["pupils"][0]["name"], "Anvar");
+    let only = &j["marks"][0];
+    assert_eq!(
+        (&only["came"], &only["reason"]),
+        (&json!("kechikdi"), &json!(""))
+    );
+
+    // Baho va vazifa.
+    let grade = |who: &Value, grade: Value| json!({"day": today, "enroll_id": who, "grade": grade, "remark": " Zo'r "});
+    assert_eq!(
+        teacher
+            .send("PUT", &grades, grade(&anvar, json!(6)))
+            .await
+            .0,
+        BAD
+    );
+    assert_eq!(
+        teacher
+            .send("PUT", &grades, grade(&anvar, json!(5)))
+            .await
+            .0,
+        OK
+    );
+    let away = mark(today, &barno, json!("kelmadi"), "kasal");
+    assert_eq!(teacher.send("PUT", &marks, away).await.0, OK);
+    assert_eq!(
+        teacher
+            .send("PUT", &grades, grade(&barno, json!(5)))
+            .await
+            .0,
+        CONFLICT
+    );
+    let task = json!({"day": today, "text": " Unit 7 "});
+    assert_eq!(teacher.send("PUT", &homework, task).await.0, OK);
+    let (_, j) = teacher.get(&view).await;
+    assert_eq!(j["days"][5]["homework"], "Unit 7", "{j}");
+    let (_, mine) = teacher
+        .get(&format!("/api/students/{}/marks", kids[0].0))
+        .await;
+    assert_eq!(
+        (&mine[0]["came"], &mine[0]["grade"], &mine[0]["remark"]),
+        (&json!("kechikdi"), &json!(5), &json!("Zo'r"))
+    );
+
+    // Ketma-ket qoldirgan ro'yxatga tushadi, bog'lanilsa belgilanadi, kelsa o'zi chiqadi.
+    let mine = |v: Value| -> Vec<Value> {
+        let rows = v["rows"].as_array().unwrap().iter();
+        rows.filter(|r| r["group_id"] == id).cloned().collect()
+    };
+    assert!(mine(owner.get("/api/risks").await.1).is_empty());
+    for (day, came) in [(2, "kelmadi"), (1, "kelmadi"), (3, "keldi")] {
+        if day == 3 {
+            let rows = mine(teacher.get("/api/risks").await.1);
+            assert_eq!(
+                (&rows[0]["streak"], &rows[0]["seen"]),
+                (&json!(3), &Value::Null)
+            );
+        }
+        let body = mark(ago(day), &barno, json!(came), "");
+        assert_eq!(teacher.send("PUT", &marks, body).await.0, OK);
+    }
+    let rows = mine(teacher.get("/api/risks").await.1);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(
+        (&rows[0]["streak"], &rows[0]["excused"], &rows[0]["seen"]),
+        (&json!(3), &json!(1), &json!(ago(3)))
+    );
+    assert!(rows[0]["contact"].is_null());
+    let contact = format!("/api/enrolls/{barno}/contacts");
+    let said = json!({"text": "Ertaga keladi"});
+    assert_eq!(admin.send("POST", &contact, said.clone()).await.0, MISSING);
+    assert_eq!(teacher.send("POST", &contact, said).await.0, OK);
+    let rows = mine(owner.get("/api/risks").await.1);
+    assert_eq!(rows[0]["contact"]["text"], "Ertaga keladi");
+    let limit = |n: u32| json!({"limit": n});
+    assert_eq!(
+        teacher.send("PUT", "/api/risks/limit", limit(4)).await.0,
+        NO
+    );
+    assert_eq!(owner.send("PUT", "/api/risks/limit", limit(0)).await.0, BAD);
+    assert_eq!(owner.send("PUT", "/api/risks/limit", limit(4)).await.0, OK);
+    assert!(mine(owner.get("/api/risks").await.1).is_empty());
+    assert_eq!(owner.send("PUT", "/api/risks/limit", limit(2)).await.0, OK);
+    let came = mark(today, &barno, json!("keldi"), "");
+    assert_eq!(teacher.send("PUT", &marks, came).await.0, OK);
+    assert!(mine(owner.get("/api/risks").await.1).is_empty());
+
+    // Belgilangan dars ko'chmaydi. Hammasi olib tashlansa ko'chadi.
+    let moves = format!("/api/groups/{id}/moves");
+    let to = || slot(tomorrow, "18:00", "19:00", &s.rooms[0]);
+    let go = || moving(today, to(), false);
+    assert_eq!(owner.send("POST", &moves, go()).await.0, CONFLICT);
+    let day = format!("/api/schedule?from={today}&to={tomorrow}&group={id}");
+    let (_, v) = owner.get(&day).await;
+    assert_eq!(
+        (&v["lessons"][0]["marked"], &v["lessons"][0]["can_move"]),
+        (&json!(true), &json!(false))
+    );
+    for who in [&anvar, &barno] {
+        let none = mark(today, who, Value::Null, "");
+        assert_eq!(teacher.send("PUT", &marks, none).await.0, OK);
+    }
+    let bare = json!({"day": today, "enroll_id": anvar, "grade": null, "remark": ""});
+    assert_eq!(teacher.send("PUT", &grades, bare).await.0, OK);
+    assert_eq!(owner.send("POST", &moves, go()).await.0, CONFLICT); // vazifa bor
+    let task = json!({"day": today, "text": ""});
+    assert_eq!(teacher.send("PUT", &homework, task).await.0, OK);
+
+    // Vazifa rasmi: qayta yoziladi, yashirin ma'lumoti qolmaydi, begonaga ko'rinmaydi.
+    let shots = format!("/api/groups/{id}/photos?day={today}");
+    let file = picture(60, 40);
+    assert!(file.windows(7).any(|w| w == b"GPSJOYI"));
+    assert_eq!(admin.raw("POST", &shots, file.clone()).await.0, NO);
+    for bad in [b"<script>".to_vec(), file[..40].to_vec(), picture(2001, 1)] {
+        assert_eq!(teacher.raw("POST", &shots, bad).await.0, BAD);
+    }
+    let late = format!("/api/groups/{id}/photos?day={tomorrow}");
+    assert_eq!(teacher.raw("POST", &late, file.clone()).await.0, BAD);
+    let mut photos = vec![];
+    for _ in 0..5 {
+        let (status, n) = teacher.raw("POST", &shots, file.clone()).await;
+        assert_eq!(status, OK);
+        photos.push(serde_json::from_slice::<Value>(&n).unwrap());
+    }
+    let sixth = teacher.raw("POST", &shots, file.clone()).await;
+    assert_eq!(sixth.0, CONFLICT);
+    let (_, j) = teacher.get(&view).await;
+    assert_eq!(j["days"][5]["photos"], json!(photos), "{j}");
+    let one = format!("/api/photos/{}", photos[0]);
+    let (status, seen) = teacher.raw("GET", &one, vec![]).await;
+    assert_eq!((status, &seen[..2]), (OK, &[0xff, 0xd8][..]));
+    assert!(!seen.windows(7).any(|w| w == b"GPSJOYI"));
+    assert_eq!(admin.raw("GET", &one, vec![]).await.0, NO);
+    let nobody = Browser::new(&apps[0], "10.0.0.9");
+    assert_eq!(
+        nobody.raw("GET", &one, vec![]).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    // Boshqa o'qituvchining guruhi.
+    let own = format!(
+        "UPDATE study_group SET teacher_id = (SELECT MIN(id) FROM staff WHERE id <> {0}) WHERE id = {id}",
+        s.ali
+    );
+    db.execute_unprepared(&own).await.unwrap();
+    assert_eq!(teacher.raw("GET", &one, vec![]).await.0, MISSING);
+    assert_eq!(teacher.raw("DELETE", &one, vec![]).await.0, MISSING);
+    let back = format!(
+        "UPDATE study_group SET teacher_id = {} WHERE id = {id}",
+        s.ali
+    );
+    db.execute_unprepared(&back).await.unwrap();
+    // Rasmi bor dars ko'chmaydi.
+    assert_eq!(owner.send("POST", &moves, go()).await.0, CONFLICT);
+    for n in &photos {
+        let uri = format!("/api/photos/{n}");
+        assert_eq!(teacher.raw("DELETE", &uri, vec![]).await.0, OK);
+        assert_eq!(teacher.raw("DELETE", &uri, vec![]).await.0, MISSING);
+    }
+
+    // Belgi qo'yish va ko'chirish bir vaqtda bo'lsa, bittasi o'tadi.
+    let mut second = owner.clone();
+    second.app = apps[1].clone();
+    for _ in 0..5 {
+        let (a, b) = tokio::join!(
+            teacher.send("PUT", &marks, mark(today, &anvar, json!("keldi"), "")),
+            second.send("POST", &moves, go())
+        );
+        let mut got = [a.0, b.0];
+        got.sort();
+        assert_eq!(got, [OK, CONFLICT], "{} {}", a.1, b.1);
+        if a.0 == OK {
+            let none = mark(today, &anvar, Value::Null, "");
+            assert_eq!(teacher.send("PUT", &marks, none).await.0, OK);
+        } else {
+            let (_, v) = owner.get(&day).await;
+            let undo = format!("/api/moves/{}/undo", v["lessons"][0]["moved"]["id"]);
+            assert_eq!(owner.send("POST", &undo, json!({})).await.0, OK);
+        }
     }
 }

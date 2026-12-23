@@ -1,0 +1,701 @@
+//! Dars jurnali: davomat, baho, uyga vazifa va ketma-ket dars qoldirganlar.
+use std::collections::BTreeMap;
+
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+};
+use chrono::{DateTime, Days, NaiveDate, Utc};
+use sea_orm::{
+    ActiveValue::Set,
+    Condition, DatabaseTransaction, ExprTrait, FromQueryResult, QueryOrder, QuerySelect,
+    QueryTrait, TransactionTrait,
+    entity::prelude::*,
+    sea_query::{Func, OnConflict, Query as Sql},
+};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, AppState, ErrorBody,
+    audit::{self, Kind, diff},
+    auth::{Area, Me},
+    clean,
+    entity::{
+        enroll, lesson, mark, mark::Came, photo, setting, student, student_note, study_group,
+    },
+    groups::{self, Range},
+    students,
+    timetable::{day_text, tashkent, today},
+};
+
+/// Shu kuni guruhda bo'lganlar. `to_day` oxirgi kuni.
+fn on_day(day: NaiveDate) -> Condition {
+    between(day, day)
+}
+fn between(from: NaiveDate, to: NaiveDate) -> Condition {
+    let open = Condition::any()
+        .add(enroll::Column::ToDay.is_null())
+        .add(enroll::Column::ToDay.gte(from));
+    Condition::all()
+        .add(enroll::Column::FromDay.lte(to))
+        .add(open)
+}
+async fn names<C: ConnectionTrait>(
+    db: &C,
+    ids: impl Iterator<Item = i64>,
+) -> Result<BTreeMap<i64, student::Model>, DbErr> {
+    let rows = student::Entity::find()
+        .filter(student::Column::Id.is_in(ids))
+        .all(db)
+        .await?;
+    Ok(rows.into_iter().map(|s| (s.id, s)).collect())
+}
+
+// --- jurnalni o'qish ---
+#[derive(Serialize, ToSchema)]
+pub struct JournalDay {
+    pub day: NaiveDate,
+    pub start: String,
+    pub end: String,
+    pub room: String,
+    /// Ko'chirilgan bo'lsa, asl kuni
+    pub moved_from: Option<NaiveDate>,
+    pub homework: String,
+    /// Vazifa rasmlari: /api/photos/{id}
+    pub photos: Vec<i64>,
+}
+#[derive(Serialize, ToSchema)]
+pub struct Pupil {
+    pub enroll_id: i64,
+    pub student_id: i64,
+    pub name: String,
+    pub from: NaiveDate,
+    pub to: Option<NaiveDate>,
+    pub trial: bool,
+}
+#[derive(Serialize, ToSchema)]
+pub struct MarkRow {
+    pub enroll_id: i64,
+    pub day: NaiveDate,
+    pub came: Option<Came>,
+    pub reason: String,
+    pub grade: Option<i32>,
+    pub remark: String,
+}
+impl From<mark::Model> for MarkRow {
+    fn from(m: mark::Model) -> Self {
+        Self {
+            enroll_id: m.enroll_id,
+            day: m.day,
+            came: m.came,
+            reason: m.reason,
+            grade: m.grade,
+            remark: m.remark,
+        }
+    }
+}
+#[derive(Serialize, ToSchema)]
+pub struct Journal {
+    pub today: NaiveDate,
+    /// Muddat ichidagi darslar, kelgusilari ham
+    pub days: Vec<JournalDay>,
+    pub pupils: Vec<Pupil>,
+    pub marks: Vec<MarkRow>,
+}
+#[utoipa::path(get, path = "/api/groups/{id}/journal", params(("id" = i64, Path), Range), responses((status = 200, description = "Bajarildi", body = Journal), (status = 404, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn journal(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Query(r): Query<Range>,
+) -> Result<Json<Journal>, ApiError> {
+    me.need(Area::Davomat, 1)?;
+    let days = r.days()?;
+    let txn = s.db.begin().await?;
+    groups::find(&txn, &me, id).await?;
+    let t = groups::load_since(&txn, r.from, Some(id)).await?;
+    let rooms = groups::room_names(&txn).await?;
+    let lessons = lesson::Entity::find()
+        .filter(lesson::Column::GroupId.eq(id))
+        .filter(lesson::Column::Day.between(r.from, r.to))
+        .all(&txn)
+        .await?;
+    let by_day: BTreeMap<NaiveDate, &lesson::Model> = lessons.iter().map(|l| (l.day, l)).collect();
+    let shots: Vec<(i64, i64)> = photo::Entity::find()
+        .select_only()
+        .columns([photo::Column::Id, photo::Column::LessonId])
+        .filter(photo::Column::LessonId.is_in(lessons.iter().map(|l| l.id)))
+        .order_by_asc(photo::Column::Id)
+        .into_tuple()
+        .all(&txn)
+        .await?;
+    let days = days.into_iter().filter_map(|day| {
+        // Arxivdagi guruhning faqat o'tilgan darslari bor.
+        let slot = match t.class(id) {
+            Some(c) => t.lesson(c, day)?,
+            None => t.held.get(&(id, day))?.slot.clone(),
+        };
+        let moved = t.move_to(id, day).map(|m| m.from_day);
+        Some(JournalDay {
+            day,
+            room: rooms.get(&slot.room_id).cloned().unwrap_or_default(),
+            start: slot.start,
+            end: slot.end,
+            moved_from: moved.filter(|d| *d != day),
+            homework: by_day
+                .get(&day)
+                .map(|l| l.homework.clone())
+                .unwrap_or_default(),
+            photos: by_day.get(&day).map_or(vec![], |l| {
+                let own = shots.iter().filter(|p| p.1 == l.id);
+                own.map(|p| p.0).collect()
+            }),
+        })
+    });
+    let days = days.collect();
+    let enrolls = enroll::Entity::find()
+        .filter(enroll::Column::GroupId.eq(id))
+        .filter(between(r.from, r.to))
+        .all(&txn)
+        .await?;
+    let kids = names(&txn, enrolls.iter().map(|e| e.student_id)).await?;
+    let mut pupils: Vec<Pupil> = enrolls
+        .into_iter()
+        .map(|e| Pupil {
+            enroll_id: e.id,
+            student_id: e.student_id,
+            name: kids
+                .get(&e.student_id)
+                .map(|s| s.name.clone())
+                .unwrap_or_default(),
+            from: e.from_day,
+            to: e.to_day,
+            trial: e.trial,
+        })
+        .collect();
+    pupils.sort_by(|a, b| (&a.name, a.enroll_id).cmp(&(&b.name, b.enroll_id)));
+    let marks = mark::Entity::find()
+        .filter(mark::Column::LessonId.is_in(lessons.iter().map(|l| l.id)))
+        .all(&txn)
+        .await?;
+    Ok(Json(Journal {
+        today: t.today,
+        days,
+        pupils,
+        marks: marks.into_iter().map(Into::into).collect(),
+    }))
+}
+
+// --- yozish ---
+/// Jadval qulfi ostida: belgi qo'yilayotgan darsni shu payt hech kim ko'chira olmaydi.
+pub(crate) struct Open {
+    pub txn: DatabaseTransaction,
+    group: study_group::Model,
+    pub lesson: lesson::Model,
+}
+pub(crate) async fn open(
+    db: &DatabaseConnection,
+    me: &Me,
+    id: i64,
+    day: NaiveDate,
+) -> Result<Open, ApiError> {
+    me.need(Area::Davomat, 2)?;
+    if day > today() {
+        return Err(ApiError::Invalid("Bu dars hali bo'lmagan"));
+    }
+    let txn = groups::lock(db).await?;
+    let group = groups::live(&txn, me, id).await?;
+    let t = groups::load_since(&txn, day, Some(id)).await?;
+    let class = t.class(id).ok_or(ApiError::NotFound)?;
+    let slot = t
+        .lesson(class, day)
+        .ok_or(ApiError::Conflict("Bu kuni guruhda dars yo'q"))?;
+    let known = lesson::Entity::find()
+        .filter(lesson::Column::GroupId.eq(id))
+        .filter(lesson::Column::Day.eq(day))
+        .one(&txn)
+        .await?;
+    let lesson = match known {
+        Some(l) if t.held.contains_key(&(id, day)) => l,
+        old => {
+            // Belgilari olib tashlangan darsning vaqti eskirgan bo'lishi mumkin, qayta yoziladi.
+            let mut row = lesson::ActiveModel {
+                group_id: Set(id),
+                day: Set(day),
+                start: Set(slot.start),
+                end: Set(slot.end),
+                room_id: Set(slot.room_id),
+                teacher_id: Set(group.teacher_id),
+                homework: Set(String::new()),
+                ..Default::default()
+            };
+            if let Some(l) = old {
+                row.id = sea_orm::ActiveValue::Unchanged(l.id);
+                row.update(&txn).await?
+            } else {
+                row.insert(&txn).await?
+            }
+        }
+    };
+    Ok(Open { txn, group, lesson })
+}
+impl Open {
+    /// Belgi birinchi marta qo'yilganda kim qo'ygani uning o'zida turadi, tarixga faqat tuzatish yoziladi.
+    pub async fn done(self, me: &Me, changes: Vec<String>) -> Result<(), ApiError> {
+        if !changes.is_empty() {
+            let day = day_text(self.lesson.day);
+            let what = format!("Jurnal tuzatildi: {}, {day}", self.group.name);
+            audit::write(&self.txn, Some(me), Kind::Edit, what, changes).await?;
+        }
+        Ok(self.txn.commit().await?)
+    }
+    /// So'ralgan o'quvchilar va ularning shu darsdagi belgisi.
+    async fn pupils(
+        &self,
+        ids: Vec<i64>,
+    ) -> Result<BTreeMap<i64, (String, Option<mark::Model>)>, ApiError> {
+        let enrolls = enroll::Entity::find()
+            .filter(enroll::Column::Id.is_in(ids.iter().copied()))
+            .filter(enroll::Column::GroupId.eq(self.group.id))
+            .filter(on_day(self.lesson.day))
+            .all(&self.txn)
+            .await?;
+        if ids.iter().any(|id| enrolls.iter().all(|e| e.id != *id)) {
+            return Err(ApiError::Conflict("O'quvchi bu kuni guruhda bo'lmagan"));
+        }
+        let kids = names(&self.txn, enrolls.iter().map(|e| e.student_id)).await?;
+        let marks = mark::Entity::find()
+            .filter(mark::Column::LessonId.eq(self.lesson.id))
+            .filter(mark::Column::EnrollId.is_in(ids))
+            .all(&self.txn)
+            .await?;
+        let mut marks: BTreeMap<i64, _> = marks.into_iter().map(|m| (m.enroll_id, m)).collect();
+        let row = |e: &enroll::Model| {
+            let name = kids.get(&e.student_id).map(|s| s.name.clone());
+            (e.id, (name.unwrap_or_default(), marks.remove(&e.id)))
+        };
+        Ok(enrolls.iter().map(row).collect())
+    }
+    async fn save(
+        &self,
+        me: &Me,
+        enroll: i64,
+        old: Option<&mark::Model>,
+        edit: impl FnOnce(&mut mark::ActiveModel),
+    ) -> Result<(), DbErr> {
+        let mut row: mark::ActiveModel = match old {
+            Some(m) => m.clone().into(),
+            None => mark::ActiveModel {
+                lesson_id: Set(self.lesson.id),
+                enroll_id: Set(enroll),
+                day: Set(self.lesson.day),
+                came: Set(None),
+                reason: Set(String::new()),
+                grade: Set(None),
+                remark: Set(String::new()),
+                ..Default::default()
+            },
+        };
+        edit(&mut row);
+        row.who = Set(me.name.clone());
+        row.at = Set(Utc::now());
+        row.save(&self.txn).await?;
+        Ok(())
+    }
+}
+fn came_text(came: Option<Came>, reason: &str) -> String {
+    match came {
+        None => "belgisiz".into(),
+        Some(Came::Keldi) => "keldi".into(),
+        Some(Came::Kechikdi) => "kechikdi".into(),
+        Some(Came::Kelmadi) if reason.is_empty() => "kelmadi, sababsiz".into(),
+        Some(Came::Kelmadi) => format!("kelmadi, sababi: {reason}"),
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct MarkItem {
+    pub enroll_id: i64,
+    /// Bo'sh: belgi olib tashlanadi
+    pub came: Option<Came>,
+    /// Faqat kelmaganga
+    pub reason: String,
+}
+#[derive(Deserialize, ToSchema)]
+pub struct MarksForm {
+    pub day: NaiveDate,
+    pub items: Vec<MarkItem>,
+}
+#[utoipa::path(put, path = "/api/groups/{id}/marks", params(("id" = i64, Path)), request_body = MarksForm, responses((status = 200, description = "Bajarildi"), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn save_marks(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<MarksForm>,
+) -> Result<(), ApiError> {
+    if form.items.is_empty() || form.items.len() > 300 {
+        return Err(ApiError::Invalid("O'quvchini tanlang"));
+    }
+    let at = open(&s.db, &me, id, form.day).await?;
+    let mut kids = at
+        .pupils(form.items.iter().map(|i| i.enroll_id).collect())
+        .await?;
+    let mut changes = vec![];
+    for item in form.items {
+        // Bir o'quvchi ikki marta yuborilsa, birinchisi olinadi.
+        let Some((name, old)) = kids.remove(&item.enroll_id) else {
+            continue;
+        };
+        let away = item.came == Some(Came::Kelmadi);
+        let reason: String = item.reason.trim().chars().take(200).collect();
+        let reason = if away { reason } else { String::new() };
+        let was = old
+            .as_ref()
+            .map_or((None, ""), |m| (m.came, m.reason.as_str()));
+        if was == (item.came, reason.as_str()) {
+            continue;
+        }
+        if was.0.is_some() {
+            let (a, b) = (came_text(was.0, was.1), came_text(item.came, &reason));
+            changes.push(format!("{name}: {a} → {b}"));
+        }
+        at.save(&me, item.enroll_id, old.as_ref(), |row| {
+            row.came = Set(item.came);
+            row.reason = Set(reason);
+        })
+        .await?;
+    }
+    at.done(&me, changes).await
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct GradeForm {
+    pub day: NaiveDate,
+    pub enroll_id: i64,
+    /// 2 dan 5 gacha. Bo'sh: baho olib tashlanadi
+    pub grade: Option<i32>,
+    pub remark: String,
+}
+#[utoipa::path(put, path = "/api/groups/{id}/grades", params(("id" = i64, Path)), request_body = GradeForm, responses((status = 200, description = "Bajarildi"), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn save_grade(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<GradeForm>,
+) -> Result<(), ApiError> {
+    if form.grade.is_some_and(|g| !(2..=5).contains(&g)) {
+        return Err(ApiError::Invalid("Baho 2 dan 5 gacha bo'ladi"));
+    }
+    let remark: String = form.remark.trim().chars().take(300).collect();
+    let at = open(&s.db, &me, id, form.day).await?;
+    let mut kids = at.pupils(vec![form.enroll_id]).await?;
+    let (name, old) = kids.remove(&form.enroll_id).ok_or(ApiError::NotFound)?;
+    let was = old
+        .as_ref()
+        .map_or((None, ""), |m| (m.grade, m.remark.as_str()));
+    let away = old.as_ref().is_some_and(|m| m.came == Some(Came::Kelmadi));
+    if away && form.grade.is_some() && form.grade != was.0 {
+        return Err(ApiError::Conflict("Kelmagan o'quvchiga baho qo'yilmaydi"));
+    }
+    let mut changes = vec![];
+    let text = |g: Option<i32>| g.map(|g| g.to_string()).unwrap_or_default();
+    if was.0.is_some() {
+        changes.extend(diff([(
+            &format!("{name}, bahosi"),
+            &text(was.0),
+            &text(form.grade),
+        )]));
+    }
+    if !was.1.is_empty() {
+        changes.extend(diff([(&format!("{name}, izohi"), was.1, &remark)]));
+    }
+    at.save(&me, form.enroll_id, old.as_ref(), |row| {
+        row.grade = Set(form.grade);
+        row.remark = Set(remark);
+    })
+    .await?;
+    at.done(&me, changes).await
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct HomeworkForm {
+    pub day: NaiveDate,
+    pub text: String,
+}
+#[utoipa::path(put, path = "/api/groups/{id}/homework", params(("id" = i64, Path)), request_body = HomeworkForm, responses((status = 200, description = "Bajarildi"), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn save_homework(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<HomeworkForm>,
+) -> Result<(), ApiError> {
+    let text = form.text.trim();
+    if text.chars().count() > 2000 {
+        return Err(ApiError::Invalid("Vazifa matni juda uzun"));
+    }
+    let at = open(&s.db, &me, id, form.day).await?;
+    let old = at.lesson.homework.clone();
+    let mut row: lesson::ActiveModel = at.lesson.clone().into();
+    row.homework = Set(text.into());
+    row.update(&at.txn).await?;
+    let changes = if old.is_empty() {
+        vec![]
+    } else {
+        diff([("Uyga vazifa", &old, text)])
+    };
+    at.done(&me, changes).await
+}
+
+// --- bitta o'quvchi ---
+#[derive(Serialize, ToSchema)]
+pub struct StudentMark {
+    pub group_id: i64,
+    #[serde(flatten)]
+    pub mark: MarkRow,
+}
+/// Oxirgi 3 oylik belgilar, yangisi oldinda. Faqat xodimga ko'rinadigan guruhlardagisi.
+#[utoipa::path(get, path = "/api/students/{id}/marks", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi", body = [StudentMark]), (status = 404, description = "Xato", body = ErrorBody)))]
+pub async fn student_marks(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+) -> Result<Json<Vec<StudentMark>>, ApiError> {
+    me.need(Area::Davomat, 1)?;
+    let txn = s.db.begin().await?;
+    students::find(&txn, &me, id).await?;
+    let mine: Vec<(i64, i64)> = enroll::Entity::find()
+        .select_only()
+        .columns([enroll::Column::Id, enroll::Column::GroupId])
+        .filter(enroll::Column::StudentId.eq(id))
+        .filter(enroll::Column::GroupId.in_subquery(groups::visible(&me)))
+        .into_tuple()
+        .all(&txn)
+        .await?;
+    let group_of: BTreeMap<i64, i64> = mine.into_iter().collect();
+    let rows = mark::Entity::find()
+        .filter(mark::Column::EnrollId.is_in(group_of.keys().copied()))
+        .filter(mark::Column::Day.gte(today() - Days::new(92)))
+        .order_by_desc(mark::Column::Day)
+        .order_by_desc(mark::Column::Id)
+        .all(&txn)
+        .await?;
+    let list = rows.into_iter().map(|m| StudentMark {
+        group_id: group_of[&m.enroll_id],
+        mark: m.into(),
+    });
+    Ok(Json(list.collect()))
+}
+
+// --- ketma-ket dars qoldirganlar ---
+const LIMIT: &str = "miss_limit";
+async fn limit<C: ConnectionTrait>(db: &C) -> Result<usize, DbErr> {
+    let row = setting::Entity::find_by_id(LIMIT).one(db).await?;
+    Ok(row.and_then(|r| r.value.parse().ok()).unwrap_or(2))
+}
+#[derive(Serialize, ToSchema)]
+pub struct Contact {
+    pub at: DateTime<Utc>,
+    pub who: String,
+    pub text: String,
+}
+#[derive(Serialize, ToSchema)]
+pub struct Risk {
+    pub enroll_id: i64,
+    pub student_id: i64,
+    pub group_id: i64,
+    pub name: String,
+    pub parent_name: String,
+    /// Telefon ruxsati bo'lmasa bo'sh
+    pub phone: Option<String>,
+    pub parent_phone: Option<String>,
+    /// Ketma-ket nechta dars
+    pub streak: usize,
+    /// Shundan sababli
+    pub excused: usize,
+    /// Oxirgi kelgan kuni
+    pub seen: Option<NaiveDate>,
+    /// Oxirgi kelganidan keyingi bog'lanish
+    pub contact: Option<Contact>,
+}
+#[derive(Serialize, ToSchema)]
+pub struct Risks {
+    pub limit: usize,
+    /// Bog'lanilmaganlar oldinda, keyin ko'p qoldirganlar
+    pub rows: Vec<Risk>,
+}
+/// Oxirgi kelganidan keyingi qoldirgan darslari.
+#[derive(sea_orm::FromQueryResult)]
+struct Streak {
+    enroll_id: i64,
+    student_id: i64,
+    group_id: i64,
+    seen: Option<NaiveDate>,
+    streak: i64,
+    excused: i64,
+}
+/// Har o'quvchining belgilari oxirgisidan boshlab, birinchi kelgan kunigacha o'qiladi.
+async fn streaks<C: ConnectionTrait>(db: &C, me: &Me, limit: usize) -> Result<Vec<Streak>, DbErr> {
+    // Yarim yildan eskisi qaralmaydi: tarix o'ssa ham so'rov og'irlashmaydi.
+    let start = today() - Days::new(181);
+    let own = || {
+        let link = Expr::col((mark::Entity, mark::Column::EnrollId));
+        mark::Entity::find()
+            .select_only()
+            .filter(link.equals((enroll::Entity, enroll::Column::Id)))
+    };
+    let seen = own()
+        .column(mark::Column::Day)
+        .filter(mark::Column::Came.is_in([Came::Keldi, Came::Kechikdi]))
+        .filter(mark::Column::Day.gt(start))
+        .order_by_desc(mark::Column::Day)
+        .limit(1)
+        .into_query();
+    // Chegara "e" ni alohida hisoblatadi: aks holda PostgreSQL "seen" ni har belgi uchun qayta qidiradi.
+    let last = enroll::Entity::find()
+        .select_only()
+        .column_as(enroll::Column::Id, "enroll_id")
+        .columns([enroll::Column::StudentId, enroll::Column::GroupId])
+        .expr_as(Expr::SubQuery(None, Box::new(seen.into())), "seen")
+        .filter(enroll::Column::ToDay.is_null())
+        .filter(enroll::Column::GroupId.in_subquery(groups::visible(me)))
+        .limit(1_000_000)
+        .into_query();
+    let missed = |only: Condition| {
+        let m = |c: mark::Column| Expr::col((mark::Entity, c));
+        let after = Func::coalesce([Expr::col(("e", "seen")), Expr::val(start)]);
+        let count = mark::Entity::find()
+            .select_only()
+            .expr(mark::Column::Id.count())
+            .filter(m(mark::Column::EnrollId).equals(("e", "enroll_id")))
+            .filter(m(mark::Column::Day).gt(after))
+            .filter(mark::Column::Came.eq(Came::Kelmadi))
+            .filter(only)
+            .into_query();
+        Expr::SubQuery(None, Box::new(count.into()))
+    };
+    let excused = Condition::all().add(mark::Column::Reason.ne(""));
+    let query = Sql::select()
+        .columns(["enroll_id", "student_id", "group_id", "seen"].map(|c| ("e", c)))
+        .expr_as(missed(Condition::all()), "streak")
+        .expr_as(missed(excused), "excused")
+        .from_subquery(last, "e")
+        .and_where(missed(Condition::all()).gte(limit as i64))
+        .to_owned();
+    Streak::find_by_statement(db.get_database_backend().build(&query))
+        .all(db)
+        .await
+}
+#[utoipa::path(get, path = "/api/risks", responses((status = 200, description = "Bajarildi", body = Risks), (status = 403, description = "Xato", body = ErrorBody)))]
+pub async fn risks(State(s): State<AppState>, me: Me) -> Result<Json<Risks>, ApiError> {
+    me.need(Area::Davomat, 1)?;
+    let txn = s.db.begin().await?;
+    let limit = limit(&txn).await?;
+    let found = streaks(&txn, &me, limit).await?;
+    let ids = found.iter().map(|e| e.student_id);
+    let kids = names(&txn, ids).await?;
+    let notes = student_note::Entity::find()
+        .filter(student_note::Column::EnrollId.is_in(found.iter().map(|e| e.enroll_id)))
+        .order_by_asc(student_note::Column::Id)
+        .all(&txn)
+        .await?;
+    let phones = me.can(Area::Telefon, 1);
+    let rows = found.into_iter().filter_map(|e| {
+        let kid = kids.get(&e.student_id)?.clone();
+        let contact = notes
+            .iter()
+            .rev()
+            .find(|n| n.enroll_id == Some(e.enroll_id))
+            .filter(|n| e.seen.is_none_or(|d| tashkent(n.at).0 > d))
+            .map(|n| Contact {
+                at: n.at,
+                who: n.who.clone(),
+                text: n.text.clone(),
+            });
+        Some(Risk {
+            enroll_id: e.enroll_id,
+            student_id: e.student_id,
+            group_id: e.group_id,
+            name: kid.name,
+            parent_name: kid.parent_name,
+            phone: kid.phone.filter(|_| phones),
+            parent_phone: kid.parent_phone.filter(|_| phones),
+            streak: e.streak as usize,
+            excused: e.excused as usize,
+            seen: e.seen,
+            contact,
+        })
+    });
+    let mut rows: Vec<Risk> = rows.collect();
+    rows.sort_by_key(|r| (r.contact.is_some(), std::cmp::Reverse(r.streak)));
+    Ok(Json(Risks { limit, rows }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LimitForm {
+    /// 1 dan 10 gacha
+    pub limit: usize,
+}
+#[utoipa::path(put, path = "/api/risks/limit", request_body = LimitForm, responses((status = 200, description = "Bajarildi"), (status = 403, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn save_limit(
+    State(s): State<AppState>,
+    me: Me,
+    Json(form): Json<LimitForm>,
+) -> Result<(), ApiError> {
+    me.need(Area::Sozlamalar, 2)?;
+    if !(1..=10).contains(&form.limit) {
+        return Err(ApiError::Invalid("1 dan 10 gacha son tanlang"));
+    }
+    let txn = s.db.begin().await?;
+    let old = limit(&txn).await?.to_string();
+    let new = form.limit.to_string();
+    let changes = diff([("Nechta darsdan keyin", &old, &new)]);
+    setting::Entity::insert(setting::ActiveModel {
+        key: Set(LIMIT.into()),
+        value: Set(new),
+    })
+    .on_conflict(
+        OnConflict::column(setting::Column::Key)
+            .update_column(setting::Column::Value)
+            .to_owned(),
+    )
+    .exec_without_returning(&txn)
+    .await?;
+    if !changes.is_empty() {
+        let what = "Dars qoldirganlar ro'yxati sozlandi".into();
+        audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
+    }
+    Ok(txn.commit().await?)
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ContactForm {
+    pub text: String,
+}
+/// Bog'lanish natijasi o'quvchining izohlarida ham ko'rinadi.
+#[utoipa::path(post, path = "/api/enrolls/{id}/contacts", params(("id" = i64, Path)), request_body = ContactForm, responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn add_contact(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<ContactForm>,
+) -> Result<(), ApiError> {
+    me.need(Area::Oquvchilar, 2)?;
+    let text = clean(&form.text, 1000, "Natijasini yozing")?;
+    let e = enroll::Entity::find_by_id(id)
+        .filter(enroll::Column::GroupId.in_subquery(groups::visible(&me)))
+        .one(&s.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    student_note::Entity::insert(student_note::ActiveModel {
+        student_id: Set(e.student_id),
+        enroll_id: Set(Some(id)),
+        at: Set(Utc::now()),
+        who: Set(me.name.clone()),
+        text: Set(text),
+        ..Default::default()
+    })
+    .exec(&s.db)
+    .await?;
+    Ok(())
+}

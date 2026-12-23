@@ -1,0 +1,127 @@
+//! Uyga vazifa rasmlari. Bazada turadi: ikkala nusxa ko'radi, dars bilan birga yoziladi.
+// ponytail: rasm kunlik zaxira nusxaga kirmaydi (deploy/backup). Bir necha GB bo'lsa, alohida omborga ko'chiriladi.
+use std::io::Cursor;
+
+use axum::{
+    Json,
+    body::Bytes,
+    extract::{Path, Query, State},
+    http::header,
+    response::IntoResponse,
+};
+use chrono::{NaiveDate, Utc};
+use image::{ImageDecoder, ImageFormat, ImageReader, codecs::jpeg::JpegEncoder};
+use sea_orm::{ActiveValue::Set, QuerySelect, QueryTrait, TransactionTrait, entity::prelude::*};
+use serde::Deserialize;
+use tokio::sync::Semaphore;
+use utoipa::IntoParams;
+
+use crate::{
+    ApiError, AppState, ErrorBody,
+    auth::{Area, Me},
+    entity::{lesson, photo},
+    groups, journal,
+};
+
+const MOST: u64 = 5;
+const SIDE: u32 = 2000;
+/// Bir vaqtda ko'pi bilan 2 ta rasm ochiladi: har biri 12 MB gacha xotira oladi.
+static WORK: Semaphore = Semaphore::const_new(2);
+
+/// Rasm ochilib, qaytadan yoziladi: joylashuv kabi yashirin ma'lumot ham, rasm ichiga yashirilgan narsa ham qolmaydi.
+fn redo(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut limits = image::Limits::default();
+    (limits.max_image_width, limits.max_image_height) = (Some(SIDE), Some(SIDE));
+    limits.max_alloc = Some(32 << 20);
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), ImageFormat::Jpeg);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().ok()?;
+    let turn = decoder.orientation().ok()?;
+    let mut picture = image::DynamicImage::from_decoder(decoder).ok()?;
+    picture.apply_orientation(turn);
+    let mut out = vec![];
+    let encoder = JpegEncoder::new_with_quality(&mut out, 80);
+    picture.to_rgb8().write_with_encoder(encoder).ok()?;
+    Some(out)
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PhotoDay {
+    pub day: NaiveDate,
+}
+#[utoipa::path(post, path = "/api/groups/{id}/photos", params(("id" = i64, Path), PhotoDay), request_body(content = Vec<u8>, content_type = "image/jpeg"), responses((status = 200, description = "Bajarildi", body = i64), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn add_photo(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Query(q): Query<PhotoDay>,
+    body: Bytes,
+) -> Result<Json<i64>, ApiError> {
+    // Ruxsati yo'q odam serverga rasm ishlata olmaydi.
+    me.need(Area::Davomat, 2)?;
+    let bytes = {
+        let _turn = WORK.acquire().await.expect("yopilmaydi");
+        let work = tokio::task::spawn_blocking(move || redo(&body));
+        work.await.ok().flatten()
+    }
+    .ok_or(ApiError::Invalid("Bu fayl rasm emas yoki ochilmadi"))?;
+    let at = journal::open(&s.db, &me, id, q.day).await?;
+    let own = photo::Entity::find().filter(photo::Column::LessonId.eq(at.lesson.id));
+    if own.count(&at.txn).await? >= MOST {
+        return Err(ApiError::Conflict("Bitta darsga 5 tagacha rasm qo'shiladi"));
+    }
+    let row = photo::ActiveModel {
+        lesson_id: Set(at.lesson.id),
+        who: Set(me.name.clone()),
+        at: Set(Utc::now()),
+        bytes: Set(bytes),
+        ..Default::default()
+    };
+    let row = photo::Entity::insert(row).exec(&at.txn).await?;
+    at.done(&me, vec![]).await?;
+    Ok(Json(row.last_insert_id))
+}
+
+/// Rasm qaysi darsniki. Rasmning o'zi o'qilmaydi.
+async fn lesson_of<C: ConnectionTrait>(db: &C, id: i64) -> Result<lesson::Model, ApiError> {
+    let own = photo::Entity::find()
+        .select_only()
+        .column(photo::Column::LessonId)
+        .filter(photo::Column::Id.eq(id))
+        .into_query();
+    lesson::Entity::find()
+        .filter(lesson::Column::Id.in_subquery(own))
+        .one(db)
+        .await?
+        .ok_or(ApiError::NotFound)
+}
+/// Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi.
+#[utoipa::path(get, path = "/api/photos/{id}", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi", body = Vec<u8>, content_type = "image/jpeg"), (status = 404, description = "Xato", body = ErrorBody)))]
+pub async fn photo(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+) -> Result<impl IntoResponse, ApiError> {
+    me.need(Area::Davomat, 1)?;
+    let txn = s.db.begin().await?;
+    groups::find(&txn, &me, lesson_of(&txn, id).await?.group_id).await?;
+    let row = photo::Entity::find_by_id(id).one(&txn).await?;
+    let row = row.ok_or(ApiError::NotFound)?;
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], row.bytes))
+}
+#[utoipa::path(delete, path = "/api/photos/{id}", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody)))]
+pub async fn remove_photo(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+) -> Result<(), ApiError> {
+    let l = lesson_of(&s.db, id).await?;
+    let at = journal::open(&s.db, &me, l.group_id, l.day).await?;
+    let gone = photo::Entity::delete_by_id(id).exec(&at.txn).await?;
+    if gone.rows_affected == 0 {
+        return Err(ApiError::NotFound);
+    }
+    at.done(&me, vec!["Uyga vazifa rasmi olib tashlandi".into()])
+        .await
+}

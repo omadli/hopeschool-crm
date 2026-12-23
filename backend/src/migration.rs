@@ -8,7 +8,12 @@ pub struct Migrator;
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(M0001), Box::new(M0002), Box::new(M0003)]
+        vec![
+            Box::new(M0001),
+            Box::new(M0002),
+            Box::new(M0003),
+            Box::new(M0004),
+        ]
     }
 }
 
@@ -412,6 +417,79 @@ impl MigrationTrait for M0003 {
             "CREATE INDEX ix_room_branch ON room (branch_id)",
             // Jadvalni o'zgartiruvchilar shu qatorda navbat kutadi.
             "INSERT INTO setting (key, value) VALUES ('lock.schedule', '')",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0004;
+
+impl MigrationName for M0004 {
+    fn name(&self) -> &str {
+        "m0004_davomat_baho_vazifa"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0004 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let tables = [
+            Table::create()
+                .table("lesson")
+                .col(id())
+                .col(big_integer("group_id"))
+                .col(date("day"))
+                .col(string("start"))
+                .col(string("end"))
+                .col(big_integer("room_id"))
+                .col(big_integer("teacher_id"))
+                .col(text("homework"))
+                .foreign_key(&mut link("group_id", "study_group"))
+                .foreign_key(&mut link("room_id", "room"))
+                .foreign_key(&mut link("teacher_id", "staff"))
+                .to_owned(),
+            Table::create()
+                .table("mark")
+                .col(id())
+                .col(big_integer("lesson_id"))
+                .col(big_integer("enroll_id"))
+                // Dars kuni. Shu yerda ham turadi: o'quvchining oxirgi belgilari indeksdan topiladi.
+                .col(date("day"))
+                .col(string_null("came"))
+                .col(text("reason"))
+                .col(integer_null("grade").check(Expr::col("grade").between(2, 5)))
+                .col(text("remark"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .foreign_key(&mut link("lesson_id", "lesson"))
+                .foreign_key(&mut link("enroll_id", "enroll"))
+                .to_owned(),
+            Table::create()
+                .table("photo")
+                .col(id())
+                .col(big_integer("lesson_id"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .col(blob("bytes"))
+                .foreign_key(&mut link("lesson_id", "lesson"))
+                .to_owned(),
+        ];
+        for table in tables {
+            m.create_table(table).await?;
+        }
+        for sql in [
+            "CREATE UNIQUE INDEX ux_lesson_day ON lesson (group_id, day)",
+            "CREATE INDEX ix_lesson_day ON lesson (day)",
+            "CREATE UNIQUE INDEX ux_mark ON mark (lesson_id, enroll_id)",
+            "CREATE INDEX ix_mark_enroll ON mark (enroll_id, day)",
+            "CREATE INDEX ix_photo_lesson ON photo (lesson_id)",
+            "CREATE INDEX ix_student_name ON student (name, id)",
+            "CREATE INDEX ix_enroll_now ON enroll (group_id, trial, student_id) WHERE to_day IS NULL",
+            // Dars qoldirgani bo'yicha bog'lanish ham o'quvchi izohi, faqat qaysi o'qishiga tegishli ekani yoziladi.
+            "ALTER TABLE student_note ADD COLUMN enroll_id bigint",
+            "CREATE INDEX ix_note_enroll ON student_note (enroll_id)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

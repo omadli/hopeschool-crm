@@ -5,8 +5,8 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use sea_orm::{
-    ActiveValue::Set, Condition, ExprTrait, QueryOrder, QuerySelect, QueryTrait,
-    entity::prelude::*, sea_query::Func,
+    ActiveValue::Set, Condition, ExprTrait, QueryOrder, QueryTrait, Statement, entity::prelude::*,
+    sea_query::Func,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -143,14 +143,12 @@ pub async fn actions(
             changes: serde_json::from_str(&a.changes).unwrap_or_default(),
         })
         .collect();
-    let people = audit::Entity::find()
-        .select_only()
-        .column(audit::Column::Who)
-        .distinct()
-        .order_by_asc(audit::Column::Who)
-        .into_tuple()
-        .all(&s.db)
-        .await?;
+    // Indeks bo'ylab ismdan ismga sakraydi: DISTINCT butun tarixni o'qir edi.
+    let names = "WITH RECURSIVE t(who) AS (SELECT min(who) FROM audit UNION ALL SELECT (SELECT min(who) FROM audit WHERE who > t.who) FROM t WHERE t.who IS NOT NULL) SELECT who FROM t WHERE who IS NOT NULL";
+    let people =
+        s.db.query_all_raw(Statement::from_string(s.db.get_database_backend(), names));
+    let people = people.await?.into_iter().map(|r| r.try_get_by_index(0));
+    let people = people.collect::<Result<Vec<String>, _>>()?;
     Ok(Json(AuditPage {
         rows,
         total: count.number_of_items,

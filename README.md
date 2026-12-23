@@ -39,14 +39,27 @@ Bitta image: API va sayt fayllari birga. `deploy/.env.example` dan `deploy/.env`
 - Umumiy nginx sozlamasi: `deploy/host.conf`.
 - Yangi 2 nusxa ko'tariladi, sog'lom bo'lsa nginx ularga o'tadi, eskisi so'rovini tugatib o'chadi. Yangisi ishlamasa, eskisi qoladi.
 - Ortga qaytish: oldingi commit bilan yana shu buyruq. Shuning uchun migratsiya faqat qo'shadi, eski kod ishlayverishi kerak.
-- Birinchi rahbar (`deploy/` ichida): `echo 'parol' | IMAGE=... docker compose run --rm -T migrate owner "Ism" 901234567`.
 - `BEHIND_PROXY=1`: foydalanuvchi IP'si nginx bergan `X-Real-IP` dan olinadi. Nginx'siz yoqilmaydi.
 - HTTPS shart: kirish cookie'si faqat HTTPS'da ishlaydi (`localhost` bundan mustasno).
 
+## Skriptlar
+
+Serverda: `sudo -u hopeschool /home/hopeschool/crm/scripts/<nomi>`.
+
+| Skript | Nima qiladi |
+| --- | --- |
+| `admin.sh` | Admin ochadi yoki parolini yangilaydi |
+| `backup.sh` | Bazadan hozir nusxa oladi, bot sozlangan bo'lsa Telegram'ga yuboradi |
+| `tiklash.sh` | Nusxani yoniga tiklaydi, `--almashtir` bilan ishlab turgan baza o'rniga qo'yadi |
+| `telegram.sh "matn"` | Dasturchiga xabar yuboradi |
+| `holat.sh` | Konteynerlar, sayt javobi, oxirgi nusxa, disk |
+| `sozlama.sh db` | Baza yoki nginx'ning yangi sozlamasini qo'llaydi (sayt bir necha soniya to'xtaydi). Oddiy yangilash ularga tegmaydi |
+| `loglar.sh [xizmat] [nechta]` | Oxirgi yozuvlar |
+
 ## Baza nusxasi
 
-Har kuni 02:00 da `backup` konteyneri nusxa oladi, uni sinov bazasiga tiklab ko'radi, `age` ochiq kaliti bilan shifrlab, 30 kun saqlaydi. Maxfiy kalit serverda turmaydi. Tiklash:
+Har kuni 02:00 da `backup` konteyneri nusxa oladi, uni sinov bazasiga tiklab ko'radi, `age` ochiq kaliti bilan shifrlab, 30 kun saqlaydi. `deploy/.env` da bot tokeni va chat raqami bo'lsa, nusxa Telegram'ga ham boradi, nusxa olinmasa ogohlantiradi. Uyga vazifa rasmlari nusxaga kirmaydi: ular tez ko'payadi, Telegram esa 50 MB dan katta faylni olmaydi. Maxfiy kalit serverda turmaydi. Tiklash:
 
 ```bash
-age -d -i kalit.txt crm_2026-12-23_0200.age | pg_restore --no-owner -d crm
+age -d -i kalit.txt crm_2026-12-23_0200.age | ssh SERVER sudo -u hopeschool /home/hopeschool/crm/scripts/tiklash.sh
 ```

@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { type Icon, IconArchive, IconCalendarWeek, IconGridDots, IconHistory, IconHome, IconLogout, IconMoon, IconSchool, IconSettings, IconShieldCheck, IconSun, IconUserCircle, IconUsers } from '@tabler/icons-react';
+import { type Icon, IconArchive, IconCalendarWeek, IconChecklist, IconGridDots, IconHistory, IconHome, IconLogout, IconMoon, IconSchool, IconSettings, IconShieldCheck, IconSun, IconUserCircle, IconUserOff, IconUsers } from '@tabler/icons-react';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
@@ -20,6 +20,8 @@ const Students = lazy(() => import('./pages/Students'));
 const StudentPage = lazy(() => import('./pages/Students').then((m) => ({ default: m.StudentPage })));
 const Groups = lazy(() => import('./pages/Groups'));
 const GroupPage = lazy(() => import('./pages/Groups').then((m) => ({ default: m.GroupPage })));
+const Journal = lazy(() => import('./pages/Journal'));
+const Risks = lazy(() => import('./pages/Risks'));
 const Schedule = lazy(() => import('./pages/Schedule'));
 
 // Yangi sahifa = shu ro'yxatga bitta qator. one: bittasining sahifasi. tab: telefonda pastki menyuda turadi, qolgani "Yana" ichida.
@@ -31,9 +33,11 @@ function useMenu(): { title?: string; items: Item[] }[] {
     {
       title: "O'quv",
       items: [
+        { to: '/davomat', label: 'Davomat', icon: IconChecklist, page: <Journal />, tab: true, show: can('davomat') },
         { to: '/jadval', label: 'Jadval', icon: IconCalendarWeek, page: <Schedule />, tab: true, show: study },
-        { to: '/guruhlar', label: me.teacher ? 'Guruhlarim' : 'Guruhlar', icon: IconSchool, page: <Groups />, one: <GroupPage />, tab: true, show: study },
+        { to: '/guruhlar', label: me.teacher ? 'Guruhlarim' : 'Guruhlar', icon: IconSchool, page: <Groups />, one: <GroupPage />, tab: !can('davomat'), show: study },
         { to: '/oquvchilar', label: me.teacher ? "O'quvchilarim" : "O'quvchilar", icon: IconUsers, page: <Students />, one: <StudentPage />, tab: true, show: can('oquvchilar') },
+        { to: '/qoldirganlar', label: 'Dars qoldirganlar', icon: IconUserOff, page: <Risks />, show: can('davomat') },
       ],
     },
     {

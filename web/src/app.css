@@ -95,3 +95,68 @@ button.slot[draggable='true'] { cursor: grab; }
 .movegrid > :first-child { grid-column: 1 / -1; }
 .date { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: var(--page); font-size: 11.5px; line-height: 1.2; flex: none; }
 .date b { font-size: 16px; }
+
+/* Davomat, vazifa va baho */
+.choices { display: flex; gap: 6px; flex: none; }
+.choice { width: 42px; height: 42px; border-radius: 12px; border: 1.5px solid var(--line); background: none; color: var(--mantine-color-dimmed); display: grid; place-items: center; padding: 0; font: inherit; cursor: pointer; }
+.choices.wide .choice { flex: 1; width: auto; height: 62px; align-content: center; gap: 3px; font-size: 12.5px; font-weight: 500; }
+.choice.in[aria-pressed='true'] { background: #1d8a50; border-color: #1d8a50; color: #fff; }
+.choice.late[aria-pressed='true'] { background: #f5b52e; border-color: #f5b52e; color: #3d2a00; }
+.choice.out[aria-pressed='true'] { background: #d0272d; border-color: #d0272d; color: #fff; }
+.mark-row { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.mark-row:last-child { border-bottom: 0; }
+.days { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.day { flex: none; width: 54px; height: 58px; border-radius: 13px; border: 1px solid var(--line); background: none; color: inherit; font: inherit; cursor: pointer; display: grid; align-content: center; justify-items: center; }
+.day span { font-size: 11.5px; color: var(--mantine-color-dimmed); }
+.day b { font-size: 17px; }
+.day[aria-pressed='true'] { background: var(--mantine-color-brand-5); border-color: transparent; color: #fff; }
+.day[aria-pressed='true'] span { color: inherit; }
+.att { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.att th, .att td { border-bottom: 1px solid var(--line); padding: 0; background: var(--mantine-color-body); }
+.att thead th { position: sticky; top: 0; z-index: 2; height: 54px; font-weight: 600; font-size: 13px; min-width: 50px; }
+.att .who { position: sticky; left: 0; z-index: 1; padding: 0 14px 0 4px; min-width: 215px; text-align: left; border-right: 1px solid var(--line); }
+.att thead .who { z-index: 3; }
+.att .pct { padding: 0 10px; text-align: right; font-weight: 600; font-size: 13px; }
+.att .now { background: color-mix(in srgb, var(--mantine-color-brand-5) 9%, var(--mantine-color-body)); }
+.att thead .now b { background: var(--mantine-color-brand-5); color: #fff; border-radius: 8px; padding: 3px 8px; }
+.cell { width: 100%; height: 50px; display: grid; place-items: center; }
+.cell:hover .m, .cell[data-open] .m { outline: 2px solid var(--mantine-color-brand-4); outline-offset: 2px; }
+.m { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; position: relative; }
+.m.none { border: 1.5px solid var(--mantine-color-gray-4); }
+.m.in { background: #d8f5e3; color: #14683c; }
+.m.out { background: #fde1e2; color: #b3161c; }
+.m.exc { background: #e6e9f0; color: #475069; }
+[data-mantine-color-scheme='dark'] .m.none { border-color: #4a5368; }
+[data-mantine-color-scheme='dark'] .m.in { background: #174a30; color: #8ce7b1; }
+[data-mantine-color-scheme='dark'] .m.out { background: #5c1c22; color: #ffb3b6; }
+[data-mantine-color-scheme='dark'] .m.exc { background: #3a4256; color: #cbd3e4; }
+.m .late { position: absolute; right: -6px; top: -6px; width: 16px; height: 16px; border-radius: 8px; background: #f5b52e; color: #3d2a00; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--mantine-color-body); }
+.choices.small .choice { width: 58px; height: 50px; align-content: center; gap: 1px; font-size: 11px; font-weight: 500; }
+.choices.small .choice svg { width: 18px; height: 18px; }
+.choice.g5[aria-pressed='true'], .grade.g5 { background: #1d8a50; border-color: #1d8a50; color: #fff; }
+.choice.g4[aria-pressed='true'], .grade.g4 { background: var(--mantine-color-brand-5); border-color: var(--mantine-color-brand-5); color: #fff; }
+.choice.g3[aria-pressed='true'], .grade.g3 { background: #f5b52e; border-color: #f5b52e; color: #3d2a00; }
+.choice.g2[aria-pressed='true'], .grade.g2 { background: #d0272d; border-color: #d0272d; color: #fff; }
+.grade { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; }
+button.link { padding: 0; border: 0; background: none; font: inherit; font-size: inherit; cursor: pointer; }
+.link { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.journal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 16px; }
+@media (min-width: 75em) { .journal { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 36px; } }
+.grade-row { display: grid; grid-template-columns: minmax(150px, 5fr) minmax(0, 6fr) auto; align-items: center; gap: 12px; }
+.grade-row > :nth-child(2) { order: 1; justify-self: end; }
+button.grade-add { display: none; font-weight: 500; font-size: 13px; min-height: 28px; }
+@media (max-width: 48em) {
+  .grade-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; } .grade-row > :nth-child(2) { order: 0; }
+  button.grade-add { display: block; } .grade-note { grid-column: 1 / -1; } .grade-note.shut { display: none; }
+}
+.gpick { padding: 10px 14px; }
+.gpick[aria-pressed='true'] { border-color: var(--mantine-color-brand-5); box-shadow: inset 0 0 0 1px var(--mantine-color-brand-5); }
+.risk { padding-bottom: 14px; } .risk .line { border: 0; padding-bottom: 8px; }
+.choice:disabled, .cell:disabled { cursor: default; }
+
+/* Vazifa rasmlari */
+.photo { position: relative; width: 92px; height: 92px; }
+.photo > button:first-child { width: 100%; height: 100%; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--page); cursor: zoom-in; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-x { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 2px solid var(--mantine-color-body); border-radius: 14px; background: #333c4e; color: #fff; cursor: pointer; }
+.photo-x::after { content: ''; position: absolute; inset: -6px; }

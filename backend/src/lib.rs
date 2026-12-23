@@ -2,7 +2,9 @@ pub mod audit;
 pub mod auth;
 pub mod entity;
 pub mod groups;
+pub mod journal;
 pub mod migration;
+pub mod photo;
 pub mod settings;
 pub mod staff;
 pub mod students;
@@ -101,6 +103,16 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(students::enroll_student))
         .routes(routes!(students::accept_trial))
         .routes(routes!(students::leave_group))
+        .routes(routes!(journal::journal))
+        .routes(routes!(journal::save_marks))
+        .routes(routes!(journal::save_grade))
+        .routes(routes!(journal::save_homework))
+        .routes(routes!(photo::add_photo))
+        .routes(routes!(photo::photo, photo::remove_photo))
+        .routes(routes!(journal::student_marks))
+        .routes(routes!(journal::risks))
+        .routes(routes!(journal::save_limit))
+        .routes(routes!(journal::add_contact))
 }
 
 pub fn router(state: AppState) -> Router {

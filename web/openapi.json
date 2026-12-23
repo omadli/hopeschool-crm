@@ -476,6 +476,58 @@
         }
       }
     },
+    "/api/enrolls/{id}/contacts": {
+      "post": {
+        "summary": "Bog'lanish natijasi o'quvchining izohlarida ham ko'rinadi.",
+        "operationId": "add_contact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/enrolls/{id}/leave": {
       "post": {
         "operationId": "leave_group",
@@ -763,6 +815,238 @@
         }
       }
     },
+    "/api/groups/{id}/grades": {
+      "put": {
+        "operationId": "save_grade",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GradeForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}/homework": {
+      "put": {
+        "operationId": "save_homework",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeworkForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}/journal": {
+      "get": {
+        "operationId": "journal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Ko'pi bilan 62 kun",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}/marks": {
+      "put": {
+        "operationId": "save_marks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarksForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/groups/{id}/moves": {
       "post": {
         "operationId": "move_lessons",
@@ -797,6 +1081,79 @@
                   "items": {
                     "$ref": "#/components/schemas/MoveCheck"
                   }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}/photos": {
+      "post": {
+        "operationId": "add_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
                 }
               }
             }
@@ -1520,6 +1877,146 @@
             }
           },
           "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/{id}": {
+      "get": {
+        "summary": "Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi.",
+        "operationId": "photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "remove_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/risks": {
+      "get": {
+        "operationId": "risks",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Risks"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/risks/limit": {
+      "put": {
+        "operationId": "save_limit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -2399,6 +2896,48 @@
         }
       }
     },
+    "/api/students/{id}/marks": {
+      "get": {
+        "summary": "Oxirgi 3 oylik belgilar, yangisi oldinda. Faqat xodimga ko'rinadigan guruhlardagisi.",
+        "operationId": "student_marks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudentMark"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/students/{id}/notes": {
       "post": {
         "operationId": "add_note",
@@ -2616,6 +3155,14 @@
           }
         }
       },
+      "Came": {
+        "type": "string",
+        "enum": [
+          "keldi",
+          "kechikdi",
+          "kelmadi"
+        ]
+      },
       "Center": {
         "type": "object",
         "properties": {
@@ -2651,6 +3198,37 @@
           "site": {
             "type": "string",
             "default": ""
+          }
+        }
+      },
+      "Contact": {
+        "type": "object",
+        "required": [
+          "at",
+          "who",
+          "text"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
+      "ContactForm": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
           }
         }
       },
@@ -2895,6 +3473,35 @@
           }
         }
       },
+      "GradeForm": {
+        "type": "object",
+        "required": [
+          "day",
+          "enroll_id",
+          "remark"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "enroll_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grade": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "2 dan 5 gacha. Bo'sh: baho olib tashlanadi"
+          },
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
       "GroupForm": {
         "type": "object",
         "required": [
@@ -3073,6 +3680,22 @@
           }
         }
       },
+      "HomeworkForm": {
+        "type": "object",
+        "required": [
+          "day",
+          "text"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "ImportCheck": {
         "type": "object",
         "required": [
@@ -3235,6 +3858,85 @@
           }
         }
       },
+      "Journal": {
+        "type": "object",
+        "required": [
+          "today",
+          "days",
+          "pupils",
+          "marks"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalDay"
+            },
+            "description": "Muddat ichidagi darslar, kelgusilari ham"
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarkRow"
+            }
+          },
+          "pupils": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pupil"
+            }
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "JournalDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "start",
+          "end",
+          "room",
+          "homework",
+          "photos"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "end": {
+            "type": "string"
+          },
+          "homework": {
+            "type": "string"
+          },
+          "moved_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Ko'chirilgan bo'lsa, asl kuni"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Vazifa rasmlari: /api/photos/{id}"
+          },
+          "room": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          }
+        }
+      },
       "Kind": {
         "type": "string",
         "enum": [
@@ -3266,7 +3968,8 @@
             "required": [
               "group_id",
               "room",
-              "can_move"
+              "can_move",
+              "marked"
             ],
             "properties": {
               "can_move": {
@@ -3275,6 +3978,10 @@
               "group_id": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "marked": {
+                "type": "boolean",
+                "description": "Davomat kiritilgan"
               },
               "moved": {
                 "oneOf": [
@@ -3292,6 +3999,19 @@
             }
           }
         ]
+      },
+      "LimitForm": {
+        "type": "object",
+        "required": [
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "1 dan 10 gacha",
+            "minimum": 0
+          }
+        }
       },
       "List": {
         "type": "string",
@@ -3410,6 +4130,95 @@
           "phone": {
             "type": "string",
             "description": "To'liq raqam"
+          }
+        }
+      },
+      "MarkItem": {
+        "type": "object",
+        "required": [
+          "enroll_id",
+          "reason"
+        ],
+        "properties": {
+          "came": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Came",
+                "description": "Bo'sh: belgi olib tashlanadi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enroll_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Faqat kelmaganga"
+          }
+        }
+      },
+      "MarkRow": {
+        "type": "object",
+        "required": [
+          "enroll_id",
+          "day",
+          "reason",
+          "remark"
+        ],
+        "properties": {
+          "came": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Came"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "enroll_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grade": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
+      "MarksForm": {
+        "type": "object",
+        "required": [
+          "day",
+          "items"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarkItem"
+            }
           }
         }
       },
@@ -3769,6 +4578,137 @@
           }
         }
       },
+      "Pupil": {
+        "type": "object",
+        "required": [
+          "enroll_id",
+          "student_id",
+          "name",
+          "from",
+          "trial"
+        ],
+        "properties": {
+          "enroll_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "trial": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Risk": {
+        "type": "object",
+        "required": [
+          "enroll_id",
+          "student_id",
+          "group_id",
+          "name",
+          "parent_name",
+          "streak",
+          "excused"
+        ],
+        "properties": {
+          "contact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Contact",
+                "description": "Oxirgi kelganidan keyingi bog'lanish"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enroll_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "excused": {
+            "type": "integer",
+            "description": "Shundan sababli",
+            "minimum": 0
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent_name": {
+            "type": "string"
+          },
+          "parent_phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Telefon ruxsati bo'lmasa bo'sh"
+          },
+          "seen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Oxirgi kelgan kuni"
+          },
+          "streak": {
+            "type": "integer",
+            "description": "Ketma-ket nechta dars",
+            "minimum": 0
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Risks": {
+        "type": "object",
+        "required": [
+          "limit",
+          "rows"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Risk"
+            },
+            "description": "Bog'lanilmaganlar oldinda, keyin ko'p qoldirganlar"
+          }
+        }
+      },
       "RoleForm": {
         "type": "object",
         "required": [
@@ -4093,6 +5033,25 @@
                 "items": {
                   "$ref": "#/components/schemas/NoteRow"
                 }
+              }
+            }
+          }
+        ]
+      },
+      "StudentMark": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MarkRow"
+          },
+          {
+            "type": "object",
+            "required": [
+              "group_id"
+            ],
+            "properties": {
+              "group_id": {
+                "type": "integer",
+                "format": "int64"
               }
             }
           }

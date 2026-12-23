@@ -9,6 +9,10 @@ x-api: &api
     BEHIND_PROXY: "1"
   restart: unless-stopped
   stop_grace_period: 30s
+  # Limitlar: serverda boshqa loyihalar ham bor, bittasidagi xato qolganini to'xtatmasin.
+  mem_limit: 256m
+  cpus: 1
+  pids_limit: 200
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -18,8 +22,14 @@ services:
   db:
     image: postgres:18-alpine
     environment: { POSTGRES_USER: crm, POSTGRES_DB: crm, POSTGRES_PASSWORD: "${DB_PASSWORD}" }
+    # SSD va 1 GB xotiraga moslangan. JIT qisqa so'rovlarga foyda bermaydi, faqat sekinlashtiradi.
+    command: postgres -c shared_buffers=256MB -c effective_cache_size=768MB -c random_page_cost=1.1 -c jit=off
+    shm_size: 256m
     volumes: ["db:/var/lib/postgresql"]
     healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "crm"], interval: 3s, retries: 20 }
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 200
     restart: unless-stopped
     logging: *log
 
@@ -39,6 +49,9 @@ services:
     ports: ["${HTTP_PORT:-80}:80"]
     command: nginx -c /crm/nginx.conf -g "daemon off;"
     volumes: ["./nginx:/crm:ro"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
     restart: unless-stopped
     logging: *log
 
@@ -49,9 +62,14 @@ services:
       PGUSER: crm
       PGPASSWORD: ${DB_PASSWORD}
       BACKUP_KEY: ${BACKUP_KEY:?BACKUP_KEY (age ochiq kaliti) berilmagan}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      ADMIN_CHAT_ID: ${ADMIN_CHAT_ID:-}
       TZ: Asia/Tashkent
     volumes: ["${BACKUP_DIR:-./backups}:/backups"]
     depends_on: { db: { condition: service_healthy } }
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 100
     restart: unless-stopped
     logging: *log
 
