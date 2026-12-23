@@ -7,8 +7,8 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use sea_orm::{
-    ActiveValue::Set, Condition, DatabaseTransaction, QueryOrder, QuerySelect, QueryTrait,
-    TransactionTrait, entity::prelude::*, sea_query::SelectStatement,
+    ActiveValue::Set, Condition, DatabaseTransaction, ExprTrait, JoinType, QueryOrder, QuerySelect,
+    QueryTrait, TransactionTrait, entity::prelude::*, sea_query::SelectStatement,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -40,6 +40,9 @@ fn everyone() -> SelectStatement {
 /// O'quvchi ko'rinadigan guruh orqali ko'rinadi. Guruhsizini o'qituvchidan boshqa hamma ko'radi.
 fn scope(me: &Me) -> Condition {
     let mine = enrolled(groups::visible(me), Condition::all());
+    if !me.is_teacher() && me.branch_id.is_none() {
+        return Condition::all();
+    }
     let c = Condition::any().add(student::Column::Id.in_subquery(mine));
     if me.is_teacher() {
         return c;
@@ -236,22 +239,62 @@ pub async fn students(
         }
         base = base.filter(any);
     }
-    let count = |status| base.clone().filter(by_status(status, &near)).count(&s.db);
-    let counts = Counts {
-        all: base.clone().count(&s.db).await?,
-        faol: count(Status::Faol).await?,
-        sinov: count(Status::Sinov).await?,
-        ketgan: count(Status::Ketgan).await?,
-        guruhsiz: count(Status::Guruhsiz).await?,
-    };
-    let pager = base
+    // Har o'quvchining holati bir marta topiladi, hamma son shundan: 2 faol, 1 sinov, 0 ketgan.
+    let now = || enroll::Column::ToDay.is_null();
+    let level = Expr::case(now().and(enroll::Column::Trial.eq(false)), 2)
+        .case(now(), 1)
+        .finally(0);
+    let levels = enroll::Entity::find()
+        .select_only()
+        .column(enroll::Column::StudentId)
+        .expr_as(level.max(), "level")
+        .filter(enroll::Column::GroupId.in_subquery(near.clone()))
+        .group_by(enroll::Column::StudentId)
+        .into_query();
+    let level = || Expr::col(("e", "level"));
+    let count = |only: Expr| Expr::expr(Expr::case(only, 1)).count();
+    let none = level()
+        .is_null()
+        .and(student::Column::Id.not_in_subquery(everyone()));
+    let mut sums = base
         .clone()
+        .select_only()
+        .expr(student::Column::Id.count())
+        .expr(count(level().eq(2)))
+        .expr(count(level().eq(1)))
+        .expr(count(level().eq(0)))
+        .expr(count(none));
+    QuerySelect::query(&mut sums).join_subquery(
+        JoinType::LeftJoin,
+        levels,
+        "e",
+        Expr::col(("e", "student_id")).equals((student::Entity, student::Column::Id)),
+    );
+    let (all, faol, sinov, ketgan, guruhsiz) = sums
+        .into_tuple::<(i64, i64, i64, i64, i64)>()
+        .one(&s.db)
+        .await?
+        .unwrap_or_default();
+    let counts = Counts {
+        all: all as u64,
+        faol: faol as u64,
+        sinov: sinov as u64,
+        ketgan: ketgan as u64,
+        guruhsiz: guruhsiz as u64,
+    };
+    let total = match f.status {
+        None => counts.all,
+        Some(Status::Hozir) => counts.faol + counts.sinov,
+        Some(Status::Faol) => counts.faol,
+        Some(Status::Sinov) => counts.sinov,
+        Some(Status::Ketgan) => counts.ketgan,
+        Some(Status::Guruhsiz) => counts.guruhsiz,
+    };
+    let list = base
         .apply_if(f.status, |q, v| q.filter(by_status(v, &near)))
         .order_by_asc(student::Column::Name)
         .order_by_asc(student::Column::Id)
-        .paginate(&s.db, PAGE);
-    let n = pager.num_items_and_pages().await?;
-    let list = pager
+        .paginate(&s.db, PAGE)
         .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
         .await?;
     let mut enrolls = enrolls_of(&s.db, &me, list.iter().map(|x| x.id).collect()).await?;
@@ -261,8 +304,8 @@ pub async fn students(
     });
     Ok(Json(StudentPage {
         rows: rows.collect(),
-        total: n.number_of_items,
-        pages: n.number_of_pages,
+        total,
+        pages: total.div_ceil(PAGE),
         counts,
     }))
 }

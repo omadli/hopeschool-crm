@@ -14,8 +14,8 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use sea_orm::{
-    ActiveValue::Set, DatabaseConnection, IntoActiveModel, QueryOrder, TransactionTrait,
-    entity::prelude::*,
+    ActiveValue::Set, DatabaseConnection, ExprTrait, FromQueryResult, QueryOrder, QuerySelect,
+    TransactionTrait, entity::prelude::*,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -208,47 +208,73 @@ pub async fn end_sessions<C: ConnectionTrait>(
 }
 
 async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Me>, DbErr> {
+    #[derive(FromQueryResult)]
+    struct Row {
+        session_id: i64,
+        seen_at: DateTime<Utc>,
+        account_id: i64,
+        phone: String,
+        must_change: bool,
+        staff_id: i64,
+        staff_name: String,
+        branch_id: Option<i64>,
+        #[sea_orm(nested)]
+        role: role::Model,
+    }
     let now = Utc::now();
-    let Some(open) = session::Entity::find()
+    // Har so'rovda ishlaydi, shuning uchun to'rt jadval bitta murojaatda o'qiladi.
+    let mut query = role::Entity::find()
+        .column_as(session::Column::Id, "session_id")
+        .column(session::Column::SeenAt)
+        .column(session::Column::AccountId)
+        .columns([account::Column::Phone, account::Column::MustChange])
+        .column_as(staff::Column::Id, "staff_id")
+        .column_as(staff::Column::Name, "staff_name")
+        .column(staff::Column::BranchId)
         .filter(session::Column::TokenHash.eq(digest(token)))
         .filter(session::Column::EndedAt.is_null())
         .filter(session::Column::ExpiresAt.gt(now))
-        .one(db)
-        .await?
-    else {
-        return Ok(None);
-    };
-    let Some(account) = account::Entity::find_by_id(open.account_id).one(db).await? else {
-        return Ok(None);
-    };
-    let Some(person) = staff::Entity::find()
-        .filter(staff::Column::AccountId.eq(account.id))
-        .filter(staff::Column::ArchivedAt.is_null())
-        .one(db)
-        .await?
-    else {
-        return Ok(None);
-    };
-    let Some(role) = role::Entity::find_by_id(person.role_id).one(db).await? else {
+        .filter(staff::Column::ArchivedAt.is_null());
+    let owner = Expr::col((staff::Entity, staff::Column::AccountId));
+    QuerySelect::query(&mut query)
+        .inner_join(
+            staff::Entity,
+            Expr::col((staff::Entity, staff::Column::RoleId))
+                .equals((role::Entity, role::Column::Id)),
+        )
+        .inner_join(
+            account::Entity,
+            owner.clone().equals((account::Entity, account::Column::Id)),
+        )
+        .inner_join(
+            session::Entity,
+            owner.equals((session::Entity, session::Column::AccountId)),
+        );
+    let Some(row) = query.into_model::<Row>().one(db).await? else {
         return Ok(None);
     };
     // Har so'rovda yozmaslik uchun 5 daqiqada bir marta uzaytiriladi.
-    if now - open.seen_at > Duration::minutes(5) {
-        let mut row = open.clone().into_active_model();
-        row.seen_at = Set(now);
-        row.expires_at = Set(now + Duration::days(DAYS));
-        session::Entity::update(row).exec(db).await?;
+    if now - row.seen_at > Duration::minutes(5) {
+        session::Entity::update_many()
+            .col_expr(session::Column::SeenAt, Expr::value(now))
+            .col_expr(
+                session::Column::ExpiresAt,
+                Expr::value(now + Duration::days(DAYS)),
+            )
+            .filter(session::Column::Id.eq(row.session_id))
+            .exec(db)
+            .await?;
     }
     Ok(Some(Me {
-        staff_id: person.id,
-        account_id: account.id,
-        session_id: open.id,
-        name: person.name,
-        phone: account.phone,
-        can: parse_can(&role.can),
-        role,
-        branch_id: person.branch_id,
-        must_change: account.must_change,
+        staff_id: row.staff_id,
+        account_id: row.account_id,
+        session_id: row.session_id,
+        name: row.staff_name,
+        phone: row.phone,
+        can: parse_can(&row.role.can),
+        role: row.role,
+        branch_id: row.branch_id,
+        must_change: row.must_change,
     }))
 }
 

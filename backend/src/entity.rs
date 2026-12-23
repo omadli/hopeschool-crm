@@ -400,6 +400,8 @@ pub mod mark {
         pub id: i64,
         pub lesson_id: i64,
         pub enroll_id: i64,
+        /// Dars kuni
+        pub day: Date,
         /// Bo'sh: hali belgilanmagan
         pub came: Option<Came>,
         /// Kelmagani sababi. Yozilmasa sababsiz

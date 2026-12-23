@@ -7,8 +7,11 @@ use axum::{
 };
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use sea_orm::{
-    ActiveValue::Set, Condition, DatabaseTransaction, QueryOrder, QuerySelect, QueryTrait,
-    TransactionTrait, entity::prelude::*, sea_query::OnConflict,
+    ActiveValue::Set,
+    Condition, DatabaseTransaction, ExprTrait, FromQueryResult, QueryOrder, QuerySelect,
+    QueryTrait, TransactionTrait,
+    entity::prelude::*,
+    sea_query::{Func, OnConflict, Query as Sql},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -38,9 +41,8 @@ fn between(from: NaiveDate, to: NaiveDate) -> Condition {
 }
 async fn names<C: ConnectionTrait>(
     db: &C,
-    enrolls: &[enroll::Model],
+    ids: impl Iterator<Item = i64>,
 ) -> Result<BTreeMap<i64, student::Model>, DbErr> {
-    let ids = enrolls.iter().map(|e| e.student_id);
     let rows = student::Entity::find()
         .filter(student::Column::Id.is_in(ids))
         .all(db)
@@ -77,6 +79,18 @@ pub struct MarkRow {
     pub grade: Option<i32>,
     pub remark: String,
 }
+impl From<mark::Model> for MarkRow {
+    fn from(m: mark::Model) -> Self {
+        Self {
+            enroll_id: m.enroll_id,
+            day: m.day,
+            came: m.came,
+            reason: m.reason,
+            grade: m.grade,
+            remark: m.remark,
+        }
+    }
+}
 #[derive(Serialize, ToSchema)]
 pub struct Journal {
     pub today: NaiveDate,
@@ -96,7 +110,7 @@ pub async fn journal(
     let days = r.days()?;
     let txn = s.db.begin().await?;
     groups::find(&txn, &me, id).await?;
-    let t = groups::load_since(&txn, r.from).await?;
+    let t = groups::load_since(&txn, r.from, Some(id)).await?;
     let rooms = groups::room_names(&txn).await?;
     let lessons = lesson::Entity::find()
         .filter(lesson::Column::GroupId.eq(id))
@@ -129,7 +143,7 @@ pub async fn journal(
         .filter(between(r.from, r.to))
         .all(&txn)
         .await?;
-    let kids = names(&txn, &enrolls).await?;
+    let kids = names(&txn, enrolls.iter().map(|e| e.student_id)).await?;
     let mut pupils: Vec<Pupil> = enrolls
         .into_iter()
         .map(|e| Pupil {
@@ -145,26 +159,15 @@ pub async fn journal(
         })
         .collect();
     pupils.sort_by(|a, b| (&a.name, a.enroll_id).cmp(&(&b.name, b.enroll_id)));
-    let day_of: BTreeMap<i64, NaiveDate> = lessons.iter().map(|l| (l.id, l.day)).collect();
     let marks = mark::Entity::find()
-        .filter(mark::Column::LessonId.is_in(day_of.keys().copied()))
+        .filter(mark::Column::LessonId.is_in(lessons.iter().map(|l| l.id)))
         .all(&txn)
         .await?;
     Ok(Json(Journal {
         today: t.today,
         days,
         pupils,
-        marks: marks
-            .into_iter()
-            .map(|m| MarkRow {
-                enroll_id: m.enroll_id,
-                day: day_of[&m.lesson_id],
-                came: m.came,
-                reason: m.reason,
-                grade: m.grade,
-                remark: m.remark,
-            })
-            .collect(),
+        marks: marks.into_iter().map(Into::into).collect(),
     }))
 }
 
@@ -182,7 +185,7 @@ async fn open(db: &DatabaseConnection, me: &Me, id: i64, day: NaiveDate) -> Resu
     }
     let txn = groups::lock(db).await?;
     let group = groups::live(&txn, me, id).await?;
-    let t = groups::load_since(&txn, day).await?;
+    let t = groups::load_since(&txn, day, Some(id)).await?;
     let class = t.class(id).ok_or(ApiError::NotFound)?;
     let slot = t
         .lesson(class, day)
@@ -240,7 +243,7 @@ impl Open {
         if ids.iter().any(|id| enrolls.iter().all(|e| e.id != *id)) {
             return Err(ApiError::Conflict("O'quvchi bu kuni guruhda bo'lmagan"));
         }
-        let kids = names(&self.txn, &enrolls).await?;
+        let kids = names(&self.txn, enrolls.iter().map(|e| e.student_id)).await?;
         let marks = mark::Entity::find()
             .filter(mark::Column::LessonId.eq(self.lesson.id))
             .filter(mark::Column::EnrollId.is_in(ids))
@@ -265,6 +268,7 @@ impl Open {
             None => mark::ActiveModel {
                 lesson_id: Set(self.lesson.id),
                 enroll_id: Set(enroll),
+                day: Set(self.lesson.day),
                 came: Set(None),
                 reason: Set(String::new()),
                 grade: Set(None),
@@ -439,46 +443,27 @@ pub async fn student_marks(
     me.need(Area::Davomat, 1)?;
     let txn = s.db.begin().await?;
     students::find(&txn, &me, id).await?;
-    let mine = enroll::Entity::find()
+    let mine: Vec<(i64, i64)> = enroll::Entity::find()
         .select_only()
-        .column(enroll::Column::Id)
+        .columns([enroll::Column::Id, enroll::Column::GroupId])
         .filter(enroll::Column::StudentId.eq(id))
         .filter(enroll::Column::GroupId.in_subquery(groups::visible(&me)))
-        .into_query();
-    let mut rows = marks_since(&txn, mine, 92).await?;
-    rows.sort_by_key(|(l, _)| std::cmp::Reverse((l.day, l.id)));
-    let list = rows.into_iter().map(|(l, m)| StudentMark {
-        group_id: l.group_id,
-        mark: MarkRow {
-            enroll_id: m.enroll_id,
-            day: l.day,
-            came: m.came,
-            reason: m.reason,
-            grade: m.grade,
-            remark: m.remark,
-        },
+        .into_tuple()
+        .all(&txn)
+        .await?;
+    let group_of: BTreeMap<i64, i64> = mine.into_iter().collect();
+    let rows = mark::Entity::find()
+        .filter(mark::Column::EnrollId.is_in(group_of.keys().copied()))
+        .filter(mark::Column::Day.gte(today() - Days::new(92)))
+        .order_by_desc(mark::Column::Day)
+        .order_by_desc(mark::Column::Id)
+        .all(&txn)
+        .await?;
+    let list = rows.into_iter().map(|m| StudentMark {
+        group_id: group_of[&m.enroll_id],
+        mark: m.into(),
     });
     Ok(Json(list.collect()))
-}
-async fn marks_since<C: ConnectionTrait>(
-    db: &C,
-    enrolls: sea_orm::sea_query::SelectStatement,
-    days: u64,
-) -> Result<Vec<(lesson::Model, mark::Model)>, DbErr> {
-    let recent = lesson::Entity::find().filter(lesson::Column::Day.gte(today() - Days::new(days)));
-    let ids = recent.clone().select_only().column(lesson::Column::Id);
-    let marks = mark::Entity::find()
-        .filter(mark::Column::EnrollId.in_subquery(enrolls))
-        .filter(mark::Column::LessonId.in_subquery(ids.into_query()))
-        .all(db)
-        .await?;
-    let lessons = lesson::Entity::find()
-        .filter(lesson::Column::Id.is_in(marks.iter().map(|m| m.lesson_id)))
-        .all(db)
-        .await?;
-    let lessons: BTreeMap<i64, _> = lessons.into_iter().map(|l| (l.id, l)).collect();
-    let pair = |m: mark::Model| Some((lessons.get(&m.lesson_id)?.clone(), m));
-    Ok(marks.into_iter().filter_map(pair).collect())
 }
 
 // --- ketma-ket dars qoldirganlar ---
@@ -518,78 +503,105 @@ pub struct Risks {
     /// Bog'lanilmaganlar oldinda, keyin ko'p qoldirganlar
     pub rows: Vec<Risk>,
 }
-/// Belgilar yangisidan eskisiga: (ketma-ket kelmagan, shundan sababli, oxirgi kelgan kuni).
-fn streak(marks: &[(NaiveDate, Came, bool)]) -> (usize, usize, Option<NaiveDate>) {
-    let away: Vec<_> = marks
-        .iter()
-        .take_while(|(_, c, _)| *c == Came::Kelmadi)
-        .collect();
-    let excused = away.iter().filter(|(_, _, why)| *why).count();
-    (
-        away.len(),
-        excused,
-        marks.get(away.len()).map(|(d, _, _)| *d),
-    )
+/// Oxirgi kelganidan keyingi qoldirgan darslari.
+#[derive(sea_orm::FromQueryResult)]
+struct Streak {
+    enroll_id: i64,
+    student_id: i64,
+    group_id: i64,
+    seen: Option<NaiveDate>,
+    streak: i64,
+    excused: i64,
+}
+/// Har o'quvchining belgilari oxirgisidan boshlab, birinchi kelgan kunigacha o'qiladi.
+async fn streaks<C: ConnectionTrait>(db: &C, me: &Me, limit: usize) -> Result<Vec<Streak>, DbErr> {
+    let own = || {
+        let link = Expr::col((mark::Entity, mark::Column::EnrollId));
+        mark::Entity::find()
+            .select_only()
+            .filter(link.equals((enroll::Entity, enroll::Column::Id)))
+    };
+    let seen = own()
+        .column(mark::Column::Day)
+        .filter(mark::Column::Came.is_in([Came::Keldi, Came::Kechikdi]))
+        .order_by_desc(mark::Column::Day)
+        .limit(1)
+        .into_query();
+    // Chegara "e" ni alohida hisoblatadi: aks holda PostgreSQL "seen" ni har belgi uchun qayta qidiradi.
+    let last = enroll::Entity::find()
+        .select_only()
+        .column_as(enroll::Column::Id, "enroll_id")
+        .columns([enroll::Column::StudentId, enroll::Column::GroupId])
+        .expr_as(Expr::SubQuery(None, Box::new(seen.into())), "seen")
+        .filter(enroll::Column::ToDay.is_null())
+        .filter(enroll::Column::GroupId.in_subquery(groups::visible(me)))
+        .limit(1_000_000)
+        .into_query();
+    let missed = |only: Condition| {
+        let m = |c: mark::Column| Expr::col((mark::Entity, c));
+        let after = Func::coalesce([
+            Expr::col(("e", "seen")),
+            Expr::val(NaiveDate::from_ymd_opt(2000, 1, 1).expect("sana")),
+        ]);
+        let count = mark::Entity::find()
+            .select_only()
+            .expr(mark::Column::Id.count())
+            .filter(m(mark::Column::EnrollId).equals(("e", "enroll_id")))
+            .filter(m(mark::Column::Day).gt(after))
+            .filter(mark::Column::Came.eq(Came::Kelmadi))
+            .filter(only)
+            .into_query();
+        Expr::SubQuery(None, Box::new(count.into()))
+    };
+    let excused = Condition::all().add(mark::Column::Reason.ne(""));
+    let query = Sql::select()
+        .columns(["enroll_id", "student_id", "group_id", "seen"].map(|c| ("e", c)))
+        .expr_as(missed(Condition::all()), "streak")
+        .expr_as(missed(excused), "excused")
+        .from_subquery(last, "e")
+        .and_where(missed(Condition::all()).gte(limit as i64))
+        .to_owned();
+    Streak::find_by_statement(db.get_database_backend().build(&query))
+        .all(db)
+        .await
 }
 #[utoipa::path(get, path = "/api/risks", responses((status = 200, description = "Bajarildi", body = Risks), (status = 403, description = "Xato", body = ErrorBody)))]
 pub async fn risks(State(s): State<AppState>, me: Me) -> Result<Json<Risks>, ApiError> {
     me.need(Area::Davomat, 1)?;
     let txn = s.db.begin().await?;
     let limit = limit(&txn).await?;
-    let now = enroll::Entity::find()
-        .filter(enroll::Column::ToDay.is_null())
-        .filter(enroll::Column::GroupId.in_subquery(groups::visible(&me)));
-    let ids = now.clone().select_only().column(enroll::Column::Id);
-    let mut marks: BTreeMap<i64, Vec<(NaiveDate, Came, bool)>> = BTreeMap::new();
-    for (l, m) in marks_since(&txn, ids.into_query(), 180).await? {
-        if let Some(came) = m.came {
-            let list = marks.entry(m.enroll_id).or_default();
-            list.push((l.day, came, !m.reason.is_empty()));
-        }
-    }
-    let mut found = BTreeMap::new();
-    for (id, mut list) in marks {
-        list.sort_by_key(|m| std::cmp::Reverse(m.0));
-        let got = streak(&list);
-        if got.0 >= limit {
-            found.insert(id, got);
-        }
-    }
-    let enrolls = now
-        .filter(enroll::Column::Id.is_in(found.keys().copied()))
-        .all(&txn)
-        .await?;
-    let kids = names(&txn, &enrolls).await?;
+    let found = streaks(&txn, &me, limit).await?;
+    let ids = found.iter().map(|e| e.student_id);
+    let kids = names(&txn, ids).await?;
     let notes = student_note::Entity::find()
-        .filter(student_note::Column::EnrollId.is_in(found.keys().copied()))
+        .filter(student_note::Column::EnrollId.is_in(found.iter().map(|e| e.enroll_id)))
         .order_by_asc(student_note::Column::Id)
         .all(&txn)
         .await?;
     let phones = me.can(Area::Telefon, 1);
-    let rows = enrolls.into_iter().filter_map(|e| {
+    let rows = found.into_iter().filter_map(|e| {
         let kid = kids.get(&e.student_id)?.clone();
-        let (streak, excused, seen) = found[&e.id];
         let contact = notes
             .iter()
             .rev()
-            .find(|n| n.enroll_id == Some(e.id))
-            .filter(|n| seen.is_none_or(|d| tashkent(n.at).0 > d))
+            .find(|n| n.enroll_id == Some(e.enroll_id))
+            .filter(|n| e.seen.is_none_or(|d| tashkent(n.at).0 > d))
             .map(|n| Contact {
                 at: n.at,
                 who: n.who.clone(),
                 text: n.text.clone(),
             });
         Some(Risk {
-            enroll_id: e.id,
+            enroll_id: e.enroll_id,
             student_id: e.student_id,
             group_id: e.group_id,
             name: kid.name,
             parent_name: kid.parent_name,
             phone: kid.phone.filter(|_| phones),
             parent_phone: kid.parent_phone.filter(|_| phones),
-            streak,
-            excused,
-            seen,
+            streak: e.streak as usize,
+            excused: e.excused as usize,
+            seen: e.seen,
             contact,
         })
     });
@@ -665,25 +677,4 @@ pub async fn add_contact(
     .exec(&s.db)
     .await?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn counts_only_the_last_run() {
-        let d = |n| NaiveDate::from_ymd_opt(2027, 3, n).unwrap();
-        use Came::*;
-        let marks = [
-            (d(9), Kelmadi, true),
-            (d(7), Kelmadi, false),
-            (d(5), Kechikdi, false),
-            (d(3), Kelmadi, false),
-        ];
-        assert_eq!(streak(&marks), (2, 1, Some(d(5))));
-        assert_eq!(streak(&marks[..2]), (2, 1, None));
-        assert_eq!(streak(&marks[2..]), (0, 0, Some(d(5))));
-        assert_eq!(streak(&[]), (0, 0, None));
-    }
 }

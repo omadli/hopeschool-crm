@@ -8,8 +8,8 @@ use axum::{
 use chrono::{NaiveDate, Utc};
 use sea_orm::QueryTrait;
 use sea_orm::{
-    ActiveValue::Set, Condition, DatabaseTransaction, QueryOrder, QuerySelect, TransactionTrait,
-    entity::prelude::*, sea_query::SelectStatement,
+    ActiveValue::Set, Condition, DatabaseTransaction, ExprTrait, QueryOrder, QuerySelect,
+    TransactionTrait, entity::prelude::*, sea_query::SelectStatement,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -105,12 +105,30 @@ pub async fn lock(db: &DatabaseConnection) -> Result<DatabaseTransaction, DbErr>
     Ok(txn)
 }
 pub async fn load<C: ConnectionTrait>(db: &C) -> Result<Table, DbErr> {
-    load_since(db, today()).await
+    let mut table = load_since(db, today(), None).await?;
+    let open: Vec<(i64, i64)> = enroll::Entity::find()
+        .select_only()
+        .column(enroll::Column::GroupId)
+        .column(enroll::Column::StudentId)
+        .filter(enroll::Column::ToDay.is_null())
+        .into_tuple()
+        .all(db)
+        .await?;
+    for (g, s) in open {
+        table.members.entry(g).or_default().insert(s);
+    }
+    Ok(table)
 }
+/// Faqat ko'rsatish uchun: o'quvchilar to'qnashuvi (`kids`) kerak bo'lsa `load` olinadi.
+/// `only`: o'tilgan darslar faqat shu guruhniki, boshqa guruh bilan solishtirib bo'lmaydi.
 /// O'tilgan darslar `since` kunidan olinadi. Ko'chirishga oxirgi 14 kun kerak, shuncha doim bor.
-pub async fn load_since<C: ConnectionTrait>(db: &C, since: NaiveDate) -> Result<Table, DbErr> {
+pub async fn load_since<C: ConnectionTrait>(
+    db: &C,
+    since: NaiveDate,
+    only: Option<i64>,
+) -> Result<Table, DbErr> {
     let (today, now) = tashkent(Utc::now());
-    let since = since.min(today - chrono::Days::new(14));
+    let since = Ord::min(since, today - chrono::Days::new(14));
     let groups = study_group::Entity::find()
         .filter(study_group::Column::ArchivedAt.is_null())
         .order_by_asc(study_group::Column::Id)
@@ -143,20 +161,7 @@ pub async fn load_since<C: ConnectionTrait>(db: &C, since: NaiveDate) -> Result<
     for r in rows.all(db).await? {
         rooms.entry(r.branch_id).or_default().push(r.id);
     }
-    let mut members: BTreeMap<i64, _> = BTreeMap::new();
-    let open: Vec<(i64, i64)> = enroll::Entity::find()
-        .select_only()
-        .column(enroll::Column::GroupId)
-        .column(enroll::Column::StudentId)
-        .filter(enroll::Column::ToDay.is_null())
-        .into_tuple()
-        .all(db)
-        .await?;
-    for (g, s) in open {
-        let set: &mut std::collections::BTreeSet<i64> = members.entry(g).or_default();
-        set.insert(s);
-    }
-    let held = held(db, since).await?;
+    let held = held(db, since, only).await?;
     Ok(Table {
         today,
         now,
@@ -182,48 +187,54 @@ pub async fn load_since<C: ConnectionTrait>(db: &C, since: NaiveDate) -> Result<
             .all(db)
             .await?,
         rooms,
-        members,
+        members: BTreeMap::new(),
     })
 }
 /// Belgi, baho yoki vazifa kiritilgan darslar. Hammasi olib tashlansa, dars yana oddiy bo'ladi.
 async fn held<C: ConnectionTrait>(
     db: &C,
     since: NaiveDate,
+    only: Option<i64>,
 ) -> Result<BTreeMap<(i64, NaiveDate), Held>, DbErr> {
-    let recent = lesson::Entity::find().filter(lesson::Column::Day.gte(since));
-    let ids = || {
-        let all = recent.clone().select_only();
-        all.column(lesson::Column::Id).into_query()
+    // Har darsga indeksdan bitta qarash: belgilar jadvali to'liq o'qilmaydi.
+    let has = |only: Condition| {
+        let own = Expr::col((mark::Entity, mark::Column::LessonId))
+            .equals((lesson::Entity, lesson::Column::Id));
+        let any = mark::Entity::find().select_only().expr(Expr::val(1));
+        Expr::exists(any.filter(own).filter(only).into_query())
     };
-    let with = |only: Condition| {
-        mark::Entity::find()
-            .select_only()
-            .column(mark::Column::LessonId)
-            .distinct()
-            .filter(mark::Column::LessonId.in_subquery(ids()))
-            .filter(only)
-            .into_tuple::<i64>()
-            .all(db)
-    };
-    let came = with(Condition::all().add(mark::Column::Came.is_not_null())).await?;
+    let came = Condition::all().add(mark::Column::Came.is_not_null());
     let graded = Condition::any()
         .add(mark::Column::Grade.is_not_null())
         .add(mark::Column::Remark.ne(""));
-    let graded = with(graded).await?;
-    let came: std::collections::BTreeSet<i64> = came.into_iter().collect();
-    let rows = recent.clone().all(db).await?.into_iter();
+    let rows = lesson::Entity::find()
+        .expr_as(has(came), "came")
+        .expr_as(has(graded), "graded")
+        .filter(lesson::Column::Day.gte(since))
+        .apply_if(only, |q, g| q.filter(lesson::Column::GroupId.eq(g)));
+    #[derive(sea_orm::FromQueryResult)]
+    struct Row {
+        #[sea_orm(nested)]
+        lesson: lesson::Model,
+        came: bool,
+        graded: bool,
+    }
+    let rows = rows.into_model::<Row>().all(db).await?.into_iter();
     Ok(rows
-        .filter(|l| came.contains(&l.id) || graded.contains(&l.id) || !l.homework.is_empty())
-        .map(|l| {
-            let slot = Slot {
-                day: l.day,
-                start: l.start,
-                end: l.end,
-                room_id: l.room_id,
-            };
-            let marked = came.contains(&l.id);
-            ((l.group_id, l.day), Held { slot, marked })
-        })
+        .filter(|r| r.came || r.graded || !r.lesson.homework.is_empty())
+        .map(
+            |Row {
+                 lesson: l, came, ..
+             }| {
+                let slot = Slot {
+                    day: l.day,
+                    start: l.start,
+                    end: l.end,
+                    room_id: l.room_id,
+                };
+                ((l.group_id, l.day), Held { slot, marked: came })
+            },
+        )
         .collect())
 }
 pub async fn taught_by<C: ConnectionTrait>(db: &C, staff: i64) -> Result<Option<String>, DbErr> {
@@ -960,7 +971,7 @@ pub async fn schedule(
 ) -> Result<Json<Schedule>, ApiError> {
     may_look(&me)?;
     let days = r.days()?;
-    let t = load_since(&s.db, r.from).await?;
+    let t = load_since(&s.db, r.from, None).await?;
     let rooms = room_names(&s.db).await?;
     let mine: Vec<&Class> = t
         .classes

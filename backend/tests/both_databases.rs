@@ -1219,7 +1219,14 @@ async fn journal(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browse
         rows.filter(|r| r["group_id"] == id).cloned().collect()
     };
     assert!(mine(owner.get("/api/risks").await.1).is_empty());
-    for (day, came) in [(3, "keldi"), (2, "kelmadi"), (1, "kelmadi")] {
+    for (day, came) in [(2, "kelmadi"), (1, "kelmadi"), (3, "keldi")] {
+        if day == 3 {
+            let rows = mine(teacher.get("/api/risks").await.1);
+            assert_eq!(
+                (&rows[0]["streak"], &rows[0]["seen"]),
+                (&json!(3), &Value::Null)
+            );
+        }
         let body = mark(ago(day), &barno, json!(came), "");
         assert_eq!(teacher.send("PUT", &marks, body).await.0, OK);
     }

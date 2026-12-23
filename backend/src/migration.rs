@@ -455,6 +455,8 @@ impl MigrationTrait for M0004 {
                 .col(id())
                 .col(big_integer("lesson_id"))
                 .col(big_integer("enroll_id"))
+                // Dars kuni. Shu yerda ham turadi: o'quvchining oxirgi belgilari indeksdan topiladi.
+                .col(date("day"))
                 .col(string_null("came"))
                 .col(text("reason"))
                 .col(integer_null("grade").check(Expr::col("grade").between(2, 5)))
@@ -472,7 +474,9 @@ impl MigrationTrait for M0004 {
             "CREATE UNIQUE INDEX ux_lesson_day ON lesson (group_id, day)",
             "CREATE INDEX ix_lesson_day ON lesson (day)",
             "CREATE UNIQUE INDEX ux_mark ON mark (lesson_id, enroll_id)",
-            "CREATE INDEX ix_mark_enroll ON mark (enroll_id)",
+            "CREATE INDEX ix_mark_enroll ON mark (enroll_id, day)",
+            "CREATE INDEX ix_student_name ON student (name, id)",
+            "CREATE INDEX ix_enroll_now ON enroll (group_id, trial, student_id) WHERE to_day IS NULL",
             // Dars qoldirgani bo'yicha bog'lanish ham o'quvchi izohi, faqat qaysi o'qishiga tegishli ekani yoziladi.
             "ALTER TABLE student_note ADD COLUMN enroll_id bigint",
             "CREATE INDEX ix_note_enroll ON student_note (enroll_id)",

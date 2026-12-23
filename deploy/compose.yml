@@ -22,6 +22,9 @@ services:
   db:
     image: postgres:18-alpine
     environment: { POSTGRES_USER: crm, POSTGRES_DB: crm, POSTGRES_PASSWORD: "${DB_PASSWORD}" }
+    # SSD va 1 GB xotiraga moslangan. JIT qisqa so'rovlarga foyda bermaydi, faqat sekinlashtiradi.
+    command: postgres -c shared_buffers=256MB -c effective_cache_size=768MB -c random_page_cost=1.1 -c jit=off
+    shm_size: 256m
     volumes: ["db:/var/lib/postgresql"]
     healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "crm"], interval: 3s, retries: 20 }
     mem_limit: 1g
