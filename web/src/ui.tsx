@@ -81,7 +81,7 @@ export function Form({ save, submit, label = 'Saqlash', children }: { save: Retu
 
 type PhoneProps = { value: string; onChange: (d: string) => void; label: string; error?: ReactNode; size?: string; autoFocus?: boolean; autoComplete?: string; withAsterisk?: boolean };
 export const Phone = ({ value, onChange, ...p }: PhoneProps) => (
-  <TextInput {...p} data-autofocus={p.autoFocus} type="tel" inputMode="tel" leftSection={<Text size="sm">+998</Text>} leftSectionWidth={58} placeholder="90 123 45 67" value={mask(value)} onChange={(e) => onChange(digits(e.currentTarget.value))} />
+  <TextInput {...p} data-autofocus={p.autoFocus} type="tel" inputMode="tel" leftSection="+998" leftSectionWidth="calc(var(--input-padding) + 4.6ch)" classNames={{ wrapper: 'phone' }} placeholder="90 123 45 67" value={mask(value)} onChange={(e) => onChange(digits(e.currentTarget.value))} />
 );
 
 /** Filtrlar manzilda turadi: sahifa yangilansa ham, havola yuborilsa ham saqlanadi. */

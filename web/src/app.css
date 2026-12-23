@@ -58,3 +58,7 @@ button.tile { border: 0; font-family: inherit; color: inherit; cursor: pointer; 
 
 /* Telefonda barmoq uchun yetarli joy */
 @media (max-width: 48em) { .mantine-Button-root { min-height: 42px; } .mantine-ActionIcon-root { min-width: 40px; min-height: 40px; } .chip { height: 40px; border-radius: 20px; } }
+/* +998 yozilgan raqam bilan bir xil ko'rinadi: bitta raqamning davomi. */
+.phone { --input-section-color: var(--mantine-color-text); font-size: var(--input-fz); }
+.phone .mantine-Input-section { padding-top: 1px; padding-inline-start: var(--input-padding); line-height: calc(var(--input-height) - 2px); justify-content: flex-start; }
+.phone, .phone input { font-variant-numeric: tabular-nums; }
