@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 use crate::{
     audit,
     auth::{Area, parse_can},
-    entity::{account, branch, course, mark::Came, role, staff, student},
+    entity::{account, branch, course, enroll, mark, mark::Came, role, staff, student},
     family::{self, Family, Kid},
-    groups,
+    groups, journal,
     look::{self, BOLD, Widget, blue, key, quote},
     settings,
     timetable::{day_text, today},
@@ -308,6 +308,7 @@ fn tasks(f: &Family) -> String {
     or(lines.collect(), "Hali uyga vazifa berilmagan")
 }
 
+/// Kunning hisobi: darslar, davomati belgilanmaganlari va kelmaganlar.
 /// O'qituvchiga o'z darslari, filial xodimiga filialiniki, qolganlarga hammasi.
 async fn lessons<C: ConnectionTrait>(
     db: &C,
@@ -332,25 +333,106 @@ async fn lessons<C: ConnectionTrait>(
         .filter_map(|c| Some((t.lesson(c, day)?, c)))
         .collect();
     list.sort_by(|a, b| (&a.0.start, &a.1.name).cmp(&(&b.0.start, &b.1.name)));
-    let lines = list.iter().map(|(s, c)| {
+    let can = parse_can(&r.can);
+    let sees =
+        r.key.as_deref() == Some("owner") || can.get(&Area::Davomat).is_some_and(|v| *v >= 1);
+    let marks = if sees {
+        came(db, day, list.iter().map(|x| x.1.id)).await?
+    } else {
+        vec![]
+    };
+    let marked = |id: i64| t.held.get(&(id, day)).is_some_and(|h| h.marked);
+    let (mut done, mut late) = (0, 0);
+    let mut lines = vec![];
+    for (s, c) in &list {
         let who = if teacher {
             String::new()
         } else {
             format!(", {}", names.get(&c.teacher_id).map_or("", String::as_str))
         };
         let room = rooms.get(&s.room_id).map_or("", String::as_str);
-        let sign = if t.held.get(&(c.id, day)).is_some_and(|h| h.marked) {
-            "✅"
+        let own = || marks.iter().filter(|m| m.0 == c.id);
+        let (sign, more) = if marked(c.id) {
+            done += 1;
+            let here = own().filter(|m| m.2 != Came::Kelmadi).count();
+            let text = format!(", {} tadan {here} tasi keldi", own().count());
+            ("✅", if sees { text } else { String::new() })
+        } else if s.end <= t.now {
+            late += 1;
+            ("⛔", ", davomat belgilanmagan".into())
         } else {
-            "⏳"
+            ("⏳", String::new())
         };
-        format!("{sign} {}–{} {}, {room}{who}", s.start, s.end, c.name)
+        lines.push(format!(
+            "{sign} {}–{} {}, {room}{who}{more}",
+            s.start, s.end, c.name
+        ));
+    }
+    let mut head = format!("{BOLD}📚 {}", day_text(day));
+    if !list.is_empty() {
+        head += &format!(
+            "\n\n{} ta dars, {done} tasida davomat belgilangan",
+            list.len()
+        );
+    }
+    if late > 0 {
+        head += &format!("\n⛔ {late} tasi tugagan, davomati yo'q");
+    }
+    let mut text = format!("{head}\n\n{}", or(lines, "Bugun dars yo'q"));
+    let gone = marks.iter().filter(|m| m.2 == Came::Kelmadi);
+    let gone: Vec<String> = gone
+        .map(|(id, name, _, reason)| {
+            let group = list
+                .iter()
+                .find(|x| x.1.id == *id)
+                .map_or("", |x| &x.1.name);
+            let why = if reason.is_empty() {
+                String::new()
+            } else {
+                format!(" ({reason})")
+            };
+            format!("• {name}, {group}{why}")
+        })
+        .collect();
+    if !gone.is_empty() {
+        text += &format!("\n\n❌ Kelmaganlar: {}\n{}", gone.len(), gone.join("\n"));
+    }
+    Ok(short(&text, 3900))
+}
+/// Shu kungi belgilar: guruh, o'quvchi, keldimi, sababi.
+async fn came<C: ConnectionTrait>(
+    db: &C,
+    day: chrono::NaiveDate,
+    groups: impl Iterator<Item = i64>,
+) -> Result<Vec<(i64, String, Came, String)>, DbErr> {
+    let open: BTreeMap<i64, (i64, i64)> = enroll::Entity::find()
+        .filter(enroll::Column::GroupId.is_in(groups))
+        .filter(journal::on_day(day))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|e| (e.id, (e.group_id, e.student_id)))
+        .collect();
+    let marks = mark::Entity::find()
+        .filter(mark::Column::Day.eq(day))
+        .filter(mark::Column::Came.is_not_null())
+        .filter(mark::Column::EnrollId.is_in(open.keys().copied()))
+        .all(db)
+        .await?;
+    let names: BTreeMap<i64, String> = student::Entity::find()
+        .filter(student::Column::Id.is_in(open.values().map(|x| x.1)))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s.name))
+        .collect();
+    let rows = marks.into_iter().filter_map(|m| {
+        let (group, kid) = open.get(&m.enroll_id)?;
+        Some((*group, names.get(kid)?.clone(), m.came?, m.reason))
     });
-    let text = or(lines.collect(), "Bugun dars yo'q");
-    Ok(short(
-        &format!("{BOLD}📚 {}\n\n{text}", day_text(day)),
-        3900,
-    ))
+    let mut rows: Vec<_> = rows.collect();
+    rows.sort_by(|a, b| a.1.cmp(&b.1));
+    Ok(rows)
 }
 
 pub async fn about<C: ConnectionTrait>(db: &C) -> Result<String, DbErr> {
