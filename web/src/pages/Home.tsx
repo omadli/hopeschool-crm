@@ -1,10 +1,11 @@
 import { Badge, SimpleGrid, Text, ThemeIcon } from '@mantine/core';
-import { IconCalendarEvent, IconCheck, IconChevronRight, IconPhoneCall, IconRocket } from '@tabler/icons-react';
+import { IconBell, IconCalendarEvent, IconCheck, IconChevronRight, IconPhoneCall, IconRocket } from '@tabler/icons-react';
 import { Link } from 'react-router';
-import { useBranches, useCenter, usePeople, useRisks, useSchedule, useStudents } from '../api.gen';
+import { useBranches, useCenter, usePeople, useRisks, useSchedule, useStudents, useTodos } from '../api.gen';
 import { time, today, useMine, useMyGroups } from '../lib';
 import { Card, Empty, Face, Head, Line, Load } from '../ui';
 import { Streak } from '../study';
+import { Todo } from './Todos';
 
 /** Tizimni ishga tushirish: bajarilgani o'zi belgilanadi, hammasi bo'lsa ro'yxat yo'qoladi. */
 function Start() {
@@ -51,12 +52,19 @@ function Missing() {
   );
 }
 
+function Due() {
+  const rows = useTodos({ query: { refetchInterval: 60_000 } }).data?.mine.filter((x) => x.due) ?? [];
+  if (!rows.length) return null;
+  return <Card icon={IconBell} title="Eslatmalar" hint={`${rows.length} ta ish kutmoqda`} right={<Text component={Link} to="/eslatmalar" size="sm" c="brand" fw={600}>Hammasi</Text>}>{rows.slice(0, 5).map((x) => <Todo key={x.id} x={x} />)}</Card>;
+}
+
 export function Home() {
   const { me, can, study, settings } = useMine(); const branch = useBranches().data?.find((b) => b.id === me.branch_id);
   return (
     <>
       <Head title={`Salom, ${me.name.split(' ')[0]}!`} hint={[me.role, branch?.name].filter(Boolean).join(', ')} />
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
+        <Due />
         {settings && <Start />}
         {study && <Today />}
         {can('davomat') && <Missing />}

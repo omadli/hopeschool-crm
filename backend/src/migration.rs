@@ -17,6 +17,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0006),
             Box::new(M0007),
             Box::new(M0008),
+            Box::new(M0009),
         ]
     }
 }
@@ -671,6 +672,46 @@ impl MigrationTrait for M0008 {
             "CREATE INDEX ix_letter_to_chat ON letter_to (telegram_id, id)",
             "CREATE INDEX ix_letter_to_wait ON letter_to (id) WHERE sent_at IS NULL AND error = ''",
             "CREATE INDEX ix_letter_staff ON letter (staff_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0009;
+
+impl MigrationName for M0009 {
+    fn name(&self) -> &str {
+        "m0009_eslatmalar"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0009 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("todo")
+                .col(id())
+                .col(big_integer("staff_id"))
+                .col(big_integer("author_id"))
+                .col(text("text"))
+                .col(string("repeat"))
+                .col(timestamp_with_time_zone("start_at"))
+                .col(timestamp_with_time_zone_null("next_at"))
+                .col(timestamp_with_time_zone_null("due_at"))
+                .col(timestamp_with_time_zone_null("done_at"))
+                .col(timestamp_with_time_zone_null("archived_at"))
+                .foreign_key(&mut link("staff_id", "staff"))
+                .foreign_key(&mut link("author_id", "staff"))
+                .to_owned(),
+        )
+        .await?;
+        for sql in [
+            "CREATE INDEX ix_todo_next ON todo (next_at) WHERE next_at IS NOT NULL",
+            "CREATE INDEX ix_todo_staff ON todo (staff_id)",
+            "CREATE INDEX ix_todo_author ON todo (author_id)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

@@ -434,6 +434,29 @@ pub mod message {
     no_relations!();
 }
 /// Xodim yozgan xabar. Kimga ketgani `letter_to`da.
+pub mod todo {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "todo")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        /// Kimga
+        pub staff_id: i64,
+        pub author_id: i64,
+        pub text: String,
+        pub repeat: crate::todo::Repeat,
+        /// Birinchi navbat: takrorlanish shundan sanaladi
+        pub start_at: DateTimeUtc,
+        /// Botdan yuboriladigan vaqt
+        pub next_at: Option<DateTimeUtc>,
+        /// Eslatilgan, hali bajarilmagan navbat
+        pub due_at: Option<DateTimeUtc>,
+        pub done_at: Option<DateTimeUtc>,
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
 pub mod letter {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]

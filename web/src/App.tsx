@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { type Icon, IconArchive, IconCalendarWeek, IconChecklist, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMessage2, IconMoon, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserOff, IconUsers } from '@tabler/icons-react';
+import { type Icon, IconArchive, IconCalendarWeek, IconChecklist, IconGridDots, IconHeart, IconHistory, IconHome, IconBell, IconLogout, IconMessage2, IconMoon, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserOff, IconUsers } from '@tabler/icons-react';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
@@ -24,6 +24,7 @@ const StudentPage = lazy(() => import('./pages/Students').then((m) => ({ default
 const Groups = lazy(() => import('./pages/Groups'));
 const GroupPage = lazy(() => import('./pages/Groups').then((m) => ({ default: m.GroupPage })));
 const Journal = lazy(() => import('./pages/Journal'));
+const Todos = lazy(() => import('./pages/Todos'));
 const Letters = lazy(() => import('./pages/Letters'));
 const Risks = lazy(() => import('./pages/Risks'));
 const Schedule = lazy(() => import('./pages/Schedule'));
@@ -40,7 +41,7 @@ function useMenu(): { title?: string; items: Item[] }[] {
     { to: '/profil', label: 'Profilim', icon: IconUserCircle, page: <Profile />, tab: true, show: true },
   ] }];
   return [
-    { items: [{ to: '/', label: 'Bosh sahifa', icon: IconHome, page: <Home />, tab: true, show: true }] },
+    { items: [{ to: '/', label: 'Bosh sahifa', icon: IconHome, page: <Home />, tab: true, show: true }, { to: '/eslatmalar', label: 'Eslatmalar', icon: IconBell, page: <Todos />, show: true }] },
     {
       title: "O'quv",
       items: [

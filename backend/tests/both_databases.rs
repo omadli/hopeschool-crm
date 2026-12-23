@@ -148,6 +148,7 @@ async fn works_the_same_on_both_databases() {
     group_chat(&db, &mut owner, &study).await;
     parents_bot(&db, &mut owner, &study).await;
     letters(&db, &mut owner, &study).await;
+    todos(&db, &mut owner).await;
     telegram_cabinet(&db, &mut owner).await;
     webhook(&db, &apps).await;
 }
@@ -2399,6 +2400,118 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     // Bloklagan ota-ona keyingi tekshiruvlar uchun qaytadi.
     let sql = "UPDATE chat SET off_at = NULL";
     db.execute_unprepared(sql).await.unwrap();
+}
+
+/// Eslatma: faqat egasi va bergan odam ko'radi, vaqti kelganda bir marta boradi, takrorlanadigani davom etadi.
+async fn todos(db: &DatabaseConnection, owner: &mut Browser) {
+    use crm::{bot::Bot, todo};
+    let (fake, url) = Fake::start().await;
+    let bot = Arc::new(Bot::new(&url, "TOKEN", None).unwrap());
+    let app = router(AppState {
+        db: db.clone(),
+        webhook_secret: "sir".into(),
+        behind_proxy: true,
+        bot: Some(bot.clone()),
+    });
+    let mut ali = Browser::new(&app, "10.0.0.7");
+    assert_eq!(ali.login("910000000", PASSWORD).await, OK);
+    let uri = "/api/todos";
+    let day = crm::timetable::today() + Days::new(1);
+    let form = |text: &str, repeat: &str, to: Value| json!({"text": text, "day": day, "time": "09:00", "repeat": repeat, "staff_id": to});
+    let (_, got) = owner.get(uri).await;
+    let people = got["people"].as_array().unwrap();
+    let ali_id = people.iter().find(|p| p["name"] == "Ali").unwrap()["id"].clone();
+    // O'qituvchi o'ziga qo'yadi, boshqaga topshirolmaydi.
+    let (_, got) = ali.get(uri).await;
+    assert_eq!(got["people"], json!([]));
+    let boss = form("Salom", "bir", json!(1));
+    assert_eq!(ali.send("POST", uri, boss).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        ali.send("POST", uri, form(" \u{1} ", "bir", Value::Null))
+            .await
+            .0,
+        BAD
+    );
+    let mut past = form("Kecha", "bir", Value::Null);
+    past["day"] = json!(day - Days::new(2));
+    assert_eq!(ali.send("POST", uri, past).await.0, BAD);
+    assert_eq!(
+        ali.send("POST", uri, form("O'zimga", "kun", Value::Null))
+            .await
+            .0,
+        OK
+    );
+    let (status, got) = owner
+        .send("POST", uri, form("Daftar <olish>", "bir", ali_id))
+        .await;
+    assert_eq!(status, OK, "{got}");
+
+    let at = |n: u64, time: &str| {
+        let time = chrono::NaiveTime::parse_from_str(time, "%H:%M").unwrap();
+        ((day + Days::new(n)).and_time(time) - chrono::Duration::hours(5)).and_utc()
+    };
+    let tick = async |now| {
+        todo::tick(db, &bot, now).await.unwrap();
+        fake.take("sendMessage")
+    };
+    assert!(tick(at(0, "08:59")).await.is_empty());
+    let got = tick(at(0, "09:00")).await;
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(
+        got[1].contains("Daftar &lt;olish&gt;") && got[1].contains("topshirgan"),
+        "{got:?}"
+    );
+    assert!(tick(at(0, "09:01")).await.is_empty());
+    let (_, got) = ali.get(uri).await;
+    let mine = got["mine"].as_array().unwrap();
+    assert!(
+        mine.len() == 2 && mine.iter().all(|t| t["due"] == true),
+        "{got}"
+    );
+    let id = |text: &str| mine.iter().find(|t| t["text"] == text).unwrap()["id"].clone();
+    let (own, task) = (id("O'zimga"), id("Daftar <olish>"));
+
+    // Bergan odam bajardi deya olmaydi, olgan odam o'chira olmaydi. Begonaniki topilmaydi.
+    let act = |id: &Value, what: &str| format!("{uri}/{id}/{what}");
+    assert_eq!(
+        owner.send("POST", &act(&task, "done"), json!({})).await.0,
+        MISSING
+    );
+    assert_eq!(
+        ali.send("POST", &act(&task, "remove"), json!({})).await.0,
+        MISSING
+    );
+    assert_eq!(
+        owner.send("POST", &act(&own, "remove"), json!({})).await.0,
+        MISSING
+    );
+    for id in [&task, &own] {
+        assert_eq!(ali.send("POST", &act(id, "done"), json!({})).await.0, OK);
+    }
+    let (_, got) = owner.get(uri).await;
+    assert_eq!(
+        (
+            &got["given"][0]["done"],
+            got["given"].as_array().unwrap().len()
+        ),
+        (&json!(true), 1),
+        "{got}"
+    );
+    // Har kungisi yana keladi, bir martaligi kelmaydi. O'chirilgani jim.
+    assert_eq!(tick(at(1, "09:00")).await.len(), 1);
+    let uri_own = format!("{uri}/{own}");
+    let (status, got) = ali
+        .send("PUT", &uri_own, form("Yangi matn", "oy", Value::Null))
+        .await;
+    assert_eq!(status, OK, "{got}");
+    let got = tick(at(0, "09:00")).await;
+    assert!(got.len() == 1 && got[0].contains("Yangi matn"), "{got:?}");
+    assert_eq!(
+        ali.send("POST", &act(&own, "remove"), json!({})).await.0,
+        OK
+    );
+    assert!(tick(at(60, "09:00")).await.is_empty());
+    assert_eq!(ali.get(uri).await.1["mine"].as_array().unwrap().len(), 1);
 }
 
 async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
