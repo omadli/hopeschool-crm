@@ -94,6 +94,6 @@ jobs:
           umask 077
           echo "$KEY" > key
           echo "$HOST $HOST_KEY" > known
-          ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=known -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 "crm@$HOST" "$GITHUB_SHA"
+          ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=known -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 "hopeschool@$HOST" "$GITHUB_SHA"
       - name: Sayt ochiladimi
         run: curl -fsS --retry 5 --retry-all-errors "https://${{ vars.DEPLOY_HOST }}/api/health/ready"

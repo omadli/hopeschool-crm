@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# CI kaliti serverda faqat shu faylni ishga tushira oladi (~/.ssh/authorized_keys: command="/home/crm/ci.sh",restrict).
+# CI kaliti serverda faqat shu faylni ishga tushira oladi (~/.ssh/authorized_keys: command="/home/hopeschool/ci.sh",restrict).
 # Kalit o'g'irlansa ham, asosiy koddagi biror commitni qo'yishdan boshqa ish qilolmaydi.
 set -Eeuo pipefail
 sha="${SSH_ORIGINAL_COMMAND:-}"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Commit raqami kerak"; exit 1; }
-cd "${APP:-$HOME/app}"
+cd "${APP:-$HOME/crm}"
 git fetch -q origin main
 git merge-base --is-ancestor "$sha" origin/main || { echo "Bu commit asosiy kodda yo'q"; exit 1; }
 git checkout -q --detach "$sha"
