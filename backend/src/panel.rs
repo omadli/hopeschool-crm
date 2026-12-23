@@ -5,6 +5,7 @@ use sea_orm::{QueryOrder, entity::prelude::*};
 use serde_json::{Value, json};
 
 use crate::{
+    auth::{Area, parse_can},
     entity::{account, branch, course, mark::Came, role, staff},
     family::{self, Family, Kid},
     groups, settings,
@@ -18,10 +19,13 @@ const TASKS: &str = "📝 Uyga vazifa";
 const LESSONS: &str = "📋 Bugungi darslar";
 const ABOUT: &str = "ℹ️ Markaz haqida";
 
+type Write = fn(&Family) -> String;
+
 /// Botga yozgan odam kim: farzandlari va ishlaydigan bo'lsa, xodimligi.
 pub struct Person {
     kids: Vec<Kid>,
-    worker: Option<staff::Model>,
+    /// Xodim va roli
+    worker: Option<(staff::Model, role::Model)>,
 }
 impl Person {
     pub async fn find<C: ConnectionTrait>(db: &C, phone: &str) -> Result<Self, DbErr> {
@@ -31,16 +35,31 @@ impl Person {
             .await?;
         let worker = match account {
             Some(a) => {
-                staff::Entity::find()
+                let own = staff::Entity::find()
                     .filter(staff::Column::AccountId.eq(a.id))
                     .filter(staff::Column::ArchivedAt.is_null())
                     .one(db)
-                    .await?
+                    .await?;
+                match own {
+                    Some(w) => role::Entity::find_by_id(w.role_id)
+                        .one(db)
+                        .await?
+                        .map(|r| (w, r)),
+                    None => None,
+                }
             }
             None => None,
         };
         let kids = family::kids(db, phone).await?;
         Ok(Self { kids, worker })
+    }
+    /// Jadvalni saytda ham ko'ra oladigan xodim.
+    fn schedule(&self) -> Option<&(staff::Model, role::Model)> {
+        self.worker.as_ref().filter(|(_, r)| {
+            let can = parse_can(&r.can);
+            let sees = |a| can.get(&a).is_some_and(|v| *v >= 1);
+            r.key.as_deref() == Some("owner") || sees(Area::Guruhlar) || sees(Area::Davomat)
+        })
     }
     pub fn menu(&self) -> Value {
         let mut rows = vec![];
@@ -48,7 +67,7 @@ impl Person {
             rows.push(vec![PLAN, VISITS]);
             rows.push(vec![GRADES, TASKS]);
         }
-        if self.worker.is_some() {
+        if self.schedule().is_some() {
             rows.push(vec![LESSONS]);
         }
         rows.push(vec![ABOUT]);
@@ -66,7 +85,7 @@ impl Person {
             )
         } else if !own.is_empty() {
             format!("✅ Ulandi. {own}, baho va uyga vazifa shu yerga keladi.")
-        } else if let Some(w) = &self.worker {
+        } else if let Some((w, _)) = &self.worker {
             format!("✅ Ulandi. Assalomu alaykum, {}!", w.name)
         } else {
             "Raqamingiz saqlandi, lekin markaz ro'yxatida topilmadi. Markazga shu raqamingizni ayting, qo'shilgach xabarlar o'zi kela boshlaydi.".into()
@@ -78,15 +97,17 @@ impl Person {
         db: &C,
         button: &str,
     ) -> Result<Option<String>, DbErr> {
-        if let (LESSONS, Some(w)) = (button, &self.worker) {
-            return lessons(db, w).await.map(Some);
+        if let (true, Some((w, r))) = (is(button, LESSONS), self.schedule()) {
+            return lessons(db, w, r).await.map(Some);
         }
-        let write: fn(&Family) -> String = match button {
-            PLAN => plan,
-            VISITS => visits,
-            GRADES => grades,
-            TASKS => tasks,
-            _ => return Ok(None),
+        let writers: [(&str, Write); 4] = [
+            (PLAN, plan),
+            (VISITS, visits),
+            (GRADES, grades),
+            (TASKS, tasks),
+        ];
+        let Some((_, write)) = writers.iter().find(|(name, _)| is(button, name)) else {
+            return Ok(None);
         };
         let mut parts = vec![];
         for kid in &self.kids {
@@ -96,8 +117,16 @@ impl Person {
         Ok((!parts.is_empty()).then(|| short(&parts.join("\n\n──────\n\n"), 3900)))
     }
 }
+/// Belgisi emas, so'zi solishtiriladi: ayrim telefonlar belgini boshqacha qaytaradi.
+fn is(text: &str, button: &str) -> bool {
+    let words = |t: &str| {
+        t.trim_start_matches(|c: char| !c.is_alphabetic())
+            .to_owned()
+    };
+    words(text) == words(button)
+}
 pub fn is_about(text: &str) -> bool {
-    text == ABOUT
+    is(text, ABOUT)
 }
 pub fn guest() -> Value {
     json!({
@@ -209,9 +238,12 @@ fn tasks(f: &Family) -> String {
 }
 
 /// O'qituvchiga o'z darslari, filial xodimiga filialiniki, qolganlarga hammasi.
-async fn lessons<C: ConnectionTrait>(db: &C, w: &staff::Model) -> Result<String, DbErr> {
-    let role = role::Entity::find_by_id(w.role_id).one(db).await?;
-    let teacher = role.is_some_and(|r| r.key.as_deref() == Some("teacher"));
+async fn lessons<C: ConnectionTrait>(
+    db: &C,
+    w: &staff::Model,
+    r: &role::Model,
+) -> Result<String, DbErr> {
+    let teacher = r.key.as_deref() == Some("teacher");
     let day = today();
     let t = groups::load_since(db, day, None).await?;
     let rooms = groups::room_names(db).await?;

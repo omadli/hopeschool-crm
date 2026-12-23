@@ -1934,6 +1934,21 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         text.contains("Oila") && keys.contains("Bugungi darslar"),
         "{text}"
     );
+    // Belgisiz kelsa ham taniydi. Roli jadvalni ko'rmasa, botda ham ko'rmaydi.
+    assert!(press(506, "Bugungi darslar").await.0.contains("Oila"));
+    let role = "(SELECT role_id FROM staff WHERE name = 'Ali')";
+    let old = crm::entity::role::Entity::find().all(db).await.unwrap();
+    let sql = format!("UPDATE role SET can = '{{}}' WHERE id = {role}");
+    db.execute_unprepared(&sql).await.unwrap();
+    let (text, keys) = press(506, "📋 Bugungi darslar").await;
+    assert!(
+        !text.contains("Oila") && !keys.contains("Bugungi darslar"),
+        "{text}"
+    );
+    for r in old {
+        let sql = format!("UPDATE role SET can = '{}' WHERE id = {}", r.can, r.id);
+        db.execute_unprepared(&sql).await.unwrap();
+    }
     let (text, _) = press(503, "📋 Bugungi darslar").await;
     assert!(!text.contains("20:00"), "{text}");
 
