@@ -14,6 +14,7 @@ import { BrowserRouter } from 'react-router';
 import { App } from './App';
 import { getMeQueryKey, useCenter } from './api.gen';
 import { HttpError } from './http';
+import { enter, telegram } from './telegram';
 import { PALETTES } from './theme';
 
 const theme = createTheme({
@@ -45,10 +46,11 @@ function Root() {
   const color = useCenter().data?.color ?? 'blue';
   const mine = useMemo(() => mergeThemeOverrides(theme, { colors: { brand: (PALETTES[color] ?? PALETTES.blue).colors } }), [color]);
   return (
-    <MantineProvider theme={mine} defaultColorScheme="light">
+    <MantineProvider theme={mine} defaultColorScheme={telegram.dark ? 'dark' : 'light'}>
       <Notifications position="bottom-right" autoClose={2500} limit={2} />
       <DatesProvider settings={{ locale: 'uz-latn', firstDayOfWeek: 1, weekendDays: [0] }}><BrowserRouter><App /></BrowserRouter></DatesProvider>
     </MantineProvider>
   );
 }
+await enter(client);
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><Root /></QueryClientProvider>);

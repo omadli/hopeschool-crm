@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { changePassword, getMeQueryKey, signIn, useCenter } from '../api.gen';
 import { leave, useSave } from '../lib';
 import logo from '../logo.png';
+import { telegram } from '../telegram';
 import { Fail, Form, Phone } from '../ui';
 
 const Gate = ({ title, hint, children }: { title: string; hint: string; children: ReactNode }) => (
@@ -31,7 +32,7 @@ async function deviceId() {
 export function Login() {
   const all = useQueryClient(); const center = useCenter().data;
   const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(telegram.error);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (phone.length < 9) return setError("Raqamni to'liq yozing");
@@ -54,7 +55,7 @@ export function Login() {
         <PasswordInput label="Parol" size="md" autoComplete="current-password" placeholder="Parolingiz" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
         <Fail text={error} />
         <Button type="submit" size="md" loading={busy}>Kirish</Button>
-        <Text size="xs" c="dimmed" ta="center">Parolni unutgan bo'lsangiz, markaz rahbari yangisini beradi.</Text>
+        <Text size="xs" c="dimmed" ta="center">Parolsiz kirish uchun Telegram botimizga raqamingizni yuboring. Parolni markaz rahbari beradi.</Text>
       </Stack></form>
     </Gate>
   );

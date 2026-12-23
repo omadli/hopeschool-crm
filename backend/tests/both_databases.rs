@@ -146,6 +146,7 @@ async fn works_the_same_on_both_databases() {
     family(&db, &apps, &mut owner, &study).await;
     group_chat(&db, &mut owner, &study).await;
     parents_bot(&db, &mut owner, &study).await;
+    telegram_cabinet(&db, &mut owner).await;
     webhook(&db, &apps).await;
 }
 
@@ -155,6 +156,7 @@ async fn closed_by_default(app: &Router) {
         ("get", "/api/health/ready"),
         ("get", "/api/center"),
         ("post", "/api/login"),
+        ("post", "/api/login/telegram"),
     ];
     let api = serde_json::to_value(crm::openapi()).unwrap();
     let mut closed = 0;
@@ -2161,4 +2163,143 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         let row = crm::entity::bot_state::Entity::find_by_id(key.to_owned());
         assert_eq!(row.one(db).await.unwrap().is_some(), open, "{key}");
     }
+}
+
+/// Kabinet Telegram ichida: raqamini botga ulagan odam parolsiz kiradi.
+async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
+    use crm::{bot::Bot, entity::login};
+    use hmac::{Hmac, KeyInit, Mac};
+    type Sign = Hmac<sha2::Sha256>;
+    let mut bot = Bot::new("http://127.0.0.1:1", "TOKEN", None).unwrap();
+    bot.site = Some("https://sinov.example".into());
+    let app = router(AppState {
+        db: db.clone(),
+        webhook_secret: "sir".into(),
+        behind_proxy: true,
+        bot: Some(Arc::new(bot)),
+    });
+    let data = |id: i64, age: i64| {
+        let at = chrono::Utc::now().timestamp() - age;
+        let user = format!("{{\"id\":{id}}}");
+        let text = format!("auth_date={at}\nsignature=x\nuser={user}");
+        let key = Sign::new_from_slice(b"WebAppData").unwrap();
+        let key = key.chain_update("TOKEN").finalize().into_bytes();
+        let sign = Sign::new_from_slice(&key).unwrap().chain_update(text);
+        let bytes = sign.finalize().into_bytes();
+        let hash: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        json!({"data": format!("user=%7B%22id%22%3A{id}%7D&auth_date={at}&signature=x&hash={hash}")})
+    };
+    let guest = || Browser::new(&app, "10.0.0.8");
+    let uri = "/api/login/telegram";
+    let sql = "UPDATE student SET phone = NULL WHERE name = 'Nodira'";
+    db.execute_unprepared(sql).await.unwrap();
+
+    // Eskirgan, soxta, ulanmagan va ro'yxatda yo'q odam kira olmaydi. Boshqa saytdan ham bo'lmaydi.
+    let mut forged = data(502, 0);
+    forged["data"] = json!(forged["data"].as_str().unwrap().replace("502", "506"));
+    for body in [data(502, 3700), forged, data(599, 0), data(505, 0)] {
+        let mut b = guest();
+        assert_eq!(b.send("POST", uri, body).await.0, CONFLICT);
+        assert_eq!(b.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
+    }
+    let mut b = guest();
+    let got = b.send_from("cross-site", "POST", uri, data(502, 0)).await;
+    assert_eq!(got.0, StatusCode::FORBIDDEN);
+
+    // Qayta ochganda yangi kirish yozilmaydi.
+    let count = || login::Entity::find().filter(login::Column::How.eq("telegram"));
+    let mut parent = guest();
+    for _ in 0..2 {
+        let (status, me) = parent.send("POST", uri, data(502, 0)).await;
+        assert_eq!(status, OK, "{me}");
+        assert_eq!(me["kids"].as_array().unwrap().len(), 2, "{me}");
+    }
+    assert_eq!(count().count(db).await.unwrap(), 1);
+    let (_, page) = owner.get("/api/logins").await;
+    assert_eq!(page["rows"][0]["telegram"], true, "{page}");
+    // Raqam boshqa Telegram'ga o'tgan: eskisi endi kira olmaydi.
+    assert_eq!(guest().send("POST", uri, data(501, 0)).await.0, CONFLICT);
+
+    // Shu telefonda boshqa akkaunt ochilsa, oldingisi yopiladi. Bu ota-onaga parol hech qachon berilmagan.
+    let before = parent.clone();
+    // Raqami CRM'da almashtirilgan bo'lsa, avval yangisini botga yuboradi.
+    assert_eq!(guest().send("POST", uri, data(504, 0)).await.0, CONFLICT);
+    for sql in [
+        "UPDATE student SET parent_phone = '955550066' WHERE name = 'Begona'",
+        "UPDATE chat SET phone = '955550066' WHERE telegram_id = 504",
+    ] {
+        db.execute_unprepared(sql).await.unwrap();
+    }
+    let (status, me) = parent.send("POST", uri, data(504, 0)).await;
+    assert_eq!(
+        (status, &me["kids"][0]["name"]),
+        (OK, &json!("Begona")),
+        "{me}"
+    );
+    assert_eq!(me["password"], false, "{me}");
+    assert_eq!(parent.get("/api/students").await.0, StatusCode::FORBIDDEN);
+    let mut before = before;
+    assert_eq!(before.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
+
+    // Xodim ham parolsiz. Vaqtinchalik parol bilan kirgan odam esa baribir uni almashtiradi.
+    let sql = "UPDATE account SET must_change = TRUE WHERE phone = '910000000'";
+    db.execute_unprepared(sql).await.unwrap();
+    let mut ali = guest();
+    let (status, me) = ali.send("POST", uri, data(506, 0)).await;
+    assert_eq!((status, &me["must_change"]), (OK, &json!(false)), "{me}");
+    assert_eq!(ali.get("/api/groups").await.0, OK);
+    let row = crm::entity::account::Entity::find()
+        .filter(crm::entity::account::Column::Phone.eq("910000000"));
+    assert!(row.one(db).await.unwrap().unwrap().must_change);
+    // Ishdan ketgan xodimning ochiq kirishi ham, yangisi ham yopiq.
+    let sql = "UPDATE staff SET archived_at = CURRENT_TIMESTAMP WHERE name = 'Ali'";
+    db.execute_unprepared(sql).await.unwrap();
+    assert_ne!(ali.get("/api/groups").await.0, OK);
+    assert_eq!(guest().send("POST", uri, data(506, 0)).await.0, CONFLICT);
+
+    // Bolaning raqami deb onasiniki yozilgan: bot kimligini so'raydi.
+    let sql = "UPDATE student SET phone = '955550077', parent_phone = NULL WHERE name = 'Nodira'";
+    db.execute_unprepared(sql).await.unwrap();
+    let update = std::cell::Cell::new(7000);
+    let write = async |more: Value| {
+        update.set(update.get() + 1);
+        let mut m = json!({"chat": {"id": 507, "type": "private"}, "from": {"id": 507}});
+        m.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let body = json!({"update_id": update.get(), "message": m});
+        let hook = "/api/telegram/webhook";
+        guest().send_from("sir", "POST", hook, body).await.1
+    };
+    let got = write(json!({"contact": {"phone_number": "998955550077", "user_id": 507}})).await;
+    assert!(
+        got["text"].as_str().unwrap().starts_with("Siz kimsiz?"),
+        "{got}"
+    );
+    let got = write(json!({"text": "👪 Ota-onasiman"})).await;
+    assert!(
+        got["text"]
+            .as_str()
+            .unwrap()
+            .contains("Farzandingiz: Nodira"),
+        "{got}"
+    );
+    let (_, page) = owner.get("/api/students?q=Nodira").await;
+    assert_eq!(page["rows"][0]["parent_phone"], "955550077", "{page}");
+    // Ota-ona raqami bor bo'lsa, so'ramaydi ham, o'zgartirmaydi ham.
+    let sql = "UPDATE student SET parent_phone = '955550009' WHERE name = 'Nodira'";
+    db.execute_unprepared(sql).await.unwrap();
+    for text in ["/start", "👪 Ota-onasiman"] {
+        let got = write(json!({"text": text})).await;
+        assert!(
+            !got["text"].as_str().unwrap().contains("Farzandingiz"),
+            "{got}"
+        );
+    }
+    let (_, page) = owner.get("/api/students?q=Nodira").await;
+    assert_eq!(page["rows"][0]["parent_phone"], "955550009", "{page}");
+    // Kabinet tugmasi: matn yonida Telegram ichida ochiladigan havola.
+    let got = write(json!({"text": "🔐 Kabinet"})).await;
+    let url = &got["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"];
+    assert_eq!(url, "https://sinov.example/", "{got}");
 }

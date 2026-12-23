@@ -8,7 +8,7 @@ use reqwest::multipart::Form;
 use sea_orm::{
     ActiveValue::Set, Condition, QueryOrder, QuerySelect, entity::prelude::*, sea_query::OnConflict,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
     bot::{self, Bot, Fail},
@@ -235,15 +235,20 @@ async fn send(
     to: i64,
     text: &str,
     photos: &[String],
+    open: Option<Value>,
     now: DateTime<Utc>,
 ) -> Result<(), Fail> {
     // Kechasi ovozsiz.
     let hour = (now + chrono::Duration::hours(5)).hour();
     let quiet = !(7..22).contains(&hour);
-    let form = || {
+    let plain = || {
         Form::new()
             .text("chat_id", to.to_string())
             .text("disable_notification", quiet.to_string())
+    };
+    let form = || match &open {
+        Some(button) => plain().text("reply_markup", button.to_string()),
+        None => plain(),
     };
     // Rasm tagidagi yozuv 1024 belgidan oshmaydi.
     let short = text.encode_utf16().count() <= 1000;
@@ -266,7 +271,9 @@ async fn send(
                 json!({"type": "photo", "media": id, "caption": caption})
             });
             let list = json!(list.collect::<Vec<_>>()).to_string();
-            bot.call("sendMediaGroup", form().text("media", list)).await
+            // Bir nechta rasmga tugma qo'yib bo'lmaydi, Telegram ruxsat bermaydi.
+            bot.call("sendMediaGroup", plain().text("media", list))
+                .await
         }
     };
     match got {
@@ -279,6 +286,15 @@ async fn send(
         }
         other => other.map(|_| ()),
     }
+}
+
+/// Xabar qaysi farzand haqida bo'lsa, kabinet shunisida ochiladi.
+async fn kid_page(db: &DatabaseConnection, bot: &Bot, enroll: i64) -> Result<Option<Value>, DbErr> {
+    let e = enroll::Entity::find_by_id(enroll).one(db).await?;
+    Ok(e.and_then(|e| {
+        let path = format!("/farzandlarim?farzand={}", e.student_id);
+        bot.open("Kabinetda ochish", &path)
+    }))
 }
 
 /// Vaqti kelganlarini yuboradi. Bitta odamga ketmasa, qolganlari kutib qolmaydi.
@@ -331,7 +347,8 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
         } else {
             format!("✏️ Tuzatildi\n\n{text}")
         };
-        match send(bot, m.telegram_id, &text, &photos, now).await {
+        let open = kid_page(db, bot, m.enroll_id).await?;
+        match send(bot, m.telegram_id, &text, &photos, open, now).await {
             Ok(()) => {
                 message::Entity::update_many()
                     .col_expr(message::Column::Last, Expr::value(whole))
@@ -434,7 +451,7 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
                 class.name,
                 rooms.get(&slot.room_id).map_or("", String::as_str)
             );
-            match send(bot, c.telegram_id, &text, &[], now).await {
+            match send(bot, c.telegram_id, &text, &[], None, now).await {
                 Ok(()) => {}
                 Err(Fail::Refused(why)) if !why.contains("Unauthorized") => {
                     refused(db, c.telegram_id, &why).await?;
@@ -450,15 +467,20 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
 }
 
 /// `site`: tashqi manzil. Berilmasa, bot xabar qabul qilmaydi (kompyuterdagi nusxa saytnikini tortib olmasin).
-pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, site: Option<String>, secret: Arc<str>) {
-    if let Some(site) = site {
-        let hook = || {
-            Form::new()
+pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
+    if let Some(site) = &bot.site {
+        let connect = async || {
+            let hook = Form::new()
                 .text("url", format!("{site}/api/telegram/webhook"))
                 .text("secret_token", secret.to_string())
-                .text("allowed_updates", r#"["message","my_chat_member"]"#)
+                .text("allowed_updates", r#"["message","my_chat_member"]"#);
+            bot.call("setWebhook", hook).await?;
+            // Yozish joyi yonidagi tugma: kabinet Telegram ichida ochiladi.
+            let menu = json!({"type": "web_app", "text": "Kabinet", "web_app": {"url": site}});
+            let menu = Form::new().text("menu_button", menu.to_string());
+            bot.call("setChatMenuButton", menu).await
         };
-        while let Err(e) = bot.call("setWebhook", hook()).await {
+        while let Err(e) = connect().await {
             // Ikkala nusxa birga ulansa, Telegram bittasidan bir soniya kutishni so'raydi.
             let pause = match e {
                 Fail::Wait(n) => n.unsigned_abs(),

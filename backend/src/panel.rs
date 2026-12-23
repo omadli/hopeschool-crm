@@ -5,8 +5,9 @@ use sea_orm::{QueryOrder, entity::prelude::*};
 use serde_json::{Value, json};
 
 use crate::{
+    audit,
     auth::{Area, parse_can},
-    entity::{account, branch, course, mark::Came, role, staff},
+    entity::{account, branch, course, mark::Came, role, staff, student},
     family::{self, Family, Kid},
     groups, settings,
     timetable::{day_text, today},
@@ -17,6 +18,9 @@ const VISITS: &str = "✅ Davomat";
 const GRADES: &str = "⭐ Baholar";
 const TASKS: &str = "📝 Uyga vazifa";
 const LESSONS: &str = "📋 Bugungi darslar";
+const CABINET: &str = "🔐 Kabinet";
+const PARENT: &str = "👪 Ota-onasiman";
+const PUPIL: &str = "🎓 O'zim o'qiyman";
 const ABOUT: &str = "ℹ️ Markaz haqida";
 
 type Write = fn(&Family) -> String;
@@ -70,8 +74,43 @@ impl Person {
         if self.schedule().is_some() {
             rows.push(vec![LESSONS]);
         }
-        rows.push(vec![ABOUT]);
+        rows.push(vec![CABINET, ABOUT]);
         json!({"keyboard": rows, "resize_keyboard": true, "is_persistent": true})
+    }
+    /// Bolaning o'z telefoni yo'q bo'lsa, uning raqami deb onasiniki yoziladi. Kimligini o'zidan so'raymiz.
+    pub fn ask_who(&self) -> Option<(String, Value)> {
+        let names = self.alone();
+        let text = format!(
+            "Siz kimsiz?\n\nBu raqam markazda o'quvchining raqami deb yozilgan: {}",
+            names.join(", ")
+        );
+        let keys = json!({"keyboard": [[PARENT, PUPIL]], "resize_keyboard": true});
+        (!names.is_empty()).then_some((text, keys))
+    }
+    fn alone(&self) -> Vec<&str> {
+        let own = self.kids.iter().filter(|k| k.alone);
+        own.map(|k| k.name.as_str()).collect()
+    }
+    /// Raqamni ota-onaga ham yozadi. Ota-ona raqami bor o'quvchiga tegmaydi: bola o'zini ota-ona qila olmaydi.
+    pub async fn become_parent<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        phone: &str,
+    ) -> Result<(), DbErr> {
+        let alone = self.alone();
+        if alone.is_empty() {
+            return Ok(());
+        }
+        student::Entity::update_many()
+            .col_expr(student::Column::ParentPhone, Expr::value(phone))
+            .filter(student::Column::Phone.eq(phone))
+            .filter(student::Column::ParentPhone.is_null())
+            .filter(student::Column::ArchivedAt.is_null())
+            .exec(db)
+            .await?;
+        let what = format!("O'quvchi: {}", alone.join(", "));
+        let change = "Botda \"Ota-onasiman\" dedi: raqam ota-onaga ham yozildi";
+        audit::write(db, None, audit::Kind::Edit, what, vec![change.into()]).await
     }
     pub fn hello(&self) -> String {
         let list = |parent: bool| {
@@ -127,6 +166,12 @@ fn is(text: &str, button: &str) -> bool {
 }
 pub fn is_about(text: &str) -> bool {
     is(text, ABOUT)
+}
+pub fn is_cabinet(text: &str) -> bool {
+    is(text, CABINET)
+}
+pub fn is_parent(text: &str) -> bool {
+    is(text, PARENT)
 }
 pub fn guest() -> Value {
     json!({

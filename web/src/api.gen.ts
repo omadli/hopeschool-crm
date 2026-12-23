@@ -565,6 +565,8 @@ export interface LoginRow {
      * @nullable
      */
   session_id?: number | null;
+  /** Parolsiz, bot orqali kirgan */
+  telegram: boolean;
   /**
      * Raqam hech kimniki bo'lmasa, bo'sh
      * @nullable
@@ -667,6 +669,8 @@ export interface Profile {
   must_change: boolean;
   name: string;
   owner: boolean;
+  /** Paroli bor. Yo'q bo'lsa, faqat bot orqali kiradi */
+  password: boolean;
   phone: string;
   role: string;
   teacher: boolean;
@@ -824,6 +828,11 @@ export interface TeacherRow {
   name: string;
   /** O'qituvchi rolida. Boshqa xodim ham guruh o'qitishi mumkin. */
   teacher: boolean;
+}
+
+export interface TelegramForm {
+  /** Telegram bergan imzoli ma'lumot, o'zgartirilmagan */
+  data: string;
 }
 
 export type ActionsParams = {
@@ -4106,6 +4115,78 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSignInMutationOptions(options), queryClient);
+    }
+
+export const getTelegramInUrl = () => {
+
+
+
+
+  return `/api/login/telegram`
+}
+
+/**
+ * @summary Botga raqamini ulagan odam parolsiz kiradi: raqamni ham, imzoni ham Telegram tasdiqlagan.
+ */
+export const telegramIn = async (telegramForm: TelegramForm, options?: Parameters<typeof http>[1]): Promise<Profile> => {
+
+  return http<Profile>(getTelegramInUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(telegramForm)
+  }
+);}
+
+
+
+
+
+export const getTelegramInMutationKey = () => ['telegramIn'] as const;
+
+export const getTelegramInMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof telegramIn>>, TError,TelegramInMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof telegramIn>>, TError,TelegramInMutationVariables, TContext> => {
+
+const mutationKey = getTelegramInMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof telegramIn>>, TelegramInMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  telegramIn(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TelegramInMutationResult = NonNullable<Awaited<ReturnType<typeof telegramIn>>>
+    export type TelegramInMutationBody = TelegramForm
+    export type TelegramInMutationError = ErrorType<ErrorBody>
+    export type TelegramInMutationVariables = {data: TelegramForm}
+
+    /** @summary Botga raqamini ulagan odam parolsiz kiradi: raqamni ham, imzoni ham Telegram tasdiqlagan. */
+export const useTelegramIn = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof telegramIn>>, TError,TelegramInMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof telegramIn>>,
+        TError,
+        TelegramInMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTelegramInMutationOptions(options), queryClient);
     }
 
 export const getLoginsUrl = (params?: LoginsParams,) => {

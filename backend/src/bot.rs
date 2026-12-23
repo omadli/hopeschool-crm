@@ -6,7 +6,8 @@ use std::{
     time::Duration,
 };
 
-use chrono::{FixedOffset, TimeDelta, Utc};
+use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
+use hmac::{Hmac, KeyInit, Mac};
 use reqwest::{
     Client,
     multipart::{Form, Part},
@@ -14,8 +15,10 @@ use reqwest::{
 use sea_orm::{
     ActiveValue::Set, Condition, QueryOrder, QuerySelect, entity::prelude::*, sea_query::OnConflict,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
+use sha2::Sha256;
 
+use crate::auth::TELEGRAM;
 use crate::entity::{audit, bot_state, lesson, login, photo, staff, study_group};
 
 const PEOPLE: Topic = Topic("odamlar", "🆕 Yangi odamlar");
@@ -47,6 +50,8 @@ pub struct Bot {
     api: String,
     token: String,
     group: Option<i64>,
+    /// Saytning tashqi manzili: tugmalar kabinetni shu yerdan ochadi
+    pub site: Option<String>,
 }
 #[derive(Debug)]
 pub enum Fail {
@@ -75,7 +80,35 @@ impl Bot {
             api: api.trim_end_matches('/').into(),
             token: token.into(),
             group,
+            site: None,
         })
+    }
+    /// Telegram ichida kabinetni ochadigan tugma.
+    pub fn open(&self, text: &str, path: &str) -> Option<Value> {
+        let url = format!("{}{path}", self.site.as_ref()?);
+        Some(json!({"inline_keyboard": [[{"text": text, "web_app": {"url": url}}]]}))
+    }
+    /// Kabinet Telegram ichida ochilganda beriladigan imzoli ma'lumot. To'g'ri bo'lsa, odamning Telegram raqami.
+    /// Imzo faqat bot tokeni bilan yasaladi, bir soatdan keyin eskiradi.
+    pub fn signed(&self, data: &str, now: DateTime<Utc>) -> Option<i64> {
+        let sign = |key: &[u8]| Hmac::<Sha256>::new_from_slice(key).expect("har qanday uzunlik");
+        let url = reqwest::Url::parse(&format!("https://t.me/?{data}")).ok()?;
+        let mut fields: BTreeMap<_, _> = url.query_pairs().into_owned().collect();
+        let given = fields.remove("hash")?;
+        let given: Option<Vec<u8>> = (0..given.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(given.get(i..i + 2)?, 16).ok())
+            .collect();
+        let lines: Vec<_> = fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let key = sign(b"WebAppData")
+            .chain_update(&self.token)
+            .finalize()
+            .into_bytes();
+        let own = sign(&key).chain_update(lines.join("\n"));
+        own.verify_slice(&given?).ok()?;
+        let age = now.timestamp() - fields.get("auth_date")?.parse::<i64>().ok()?;
+        let user: Value = serde_json::from_str(fields.get("user")?).ok()?;
+        user["id"].as_i64().filter(|_| (-300..3600).contains(&age))
     }
     pub(crate) async fn call(&self, method: &str, form: Form) -> Result<Value, Fail> {
         let url = format!("{}/bot{}/{method}", self.api, self.token);
@@ -257,8 +290,9 @@ impl Bot {
                     (_, true) => "📱 Yangi qurilmadan kirdi:",
                     _ => "✅ Kirdi:",
                 };
+                let from = if l.how == TELEGRAM { "Telegram, " } else { "" };
                 let one = format!(
-                    "{sign} {name}\n    {}, IP {}, {}",
+                    "{sign} {name}\n    {from}{}, IP {}, {}",
                     device(&l.agent),
                     l.ip,
                     clock(l.at)
@@ -457,4 +491,23 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>) {
         let result = bot.tick(&db, TimeDelta::seconds(10)).await;
         end_turn(&db, GROUP_TURN, result).await;
     }
+}
+
+/// Ochiq qo'llanmadagi namuna, haqiqiy bot emas: docs.telegram-mini-apps.com/platform/init-data
+#[test]
+fn telegram_signature() {
+    let token = concat!("5768337691", ":", "AAH5YkoiEuPk8-FZa32hStHTqXiLPtAEhx8");
+    let data = "query_id=AAHdF6IQAAAAAN0XohDhrOrc&user=%7B%22id%22%3A279058397%2C%22first_name%22%3A%22Vladislav%22%2C%22last_name%22%3A%22Kibenko%22%2C%22username%22%3A%22vdkfrost%22%2C%22language_code%22%3A%22ru%22%2C%22is_premium%22%3Atrue%7D&auth_date=1662771648&hash=c501b71e775f74ce10e377dea85a7ea24ecd640b223ea86dfe453e0eaed2e2b2";
+    let bot = Bot::new("", token, None).unwrap();
+    let at = |n: i64| DateTime::from_timestamp(1_662_771_648 + n, 0).unwrap();
+    assert_eq!(bot.signed(data, at(60)), Some(279_058_397));
+    assert_eq!(bot.signed(data, at(3601)), None);
+    assert_eq!(
+        bot.signed(&data.replace("279058397", "279058398"), at(60)),
+        None
+    );
+    assert_eq!(bot.signed(&data.replace("c501", "c50"), at(60)), None);
+    assert_eq!(bot.signed("salom", at(60)), None);
+    let other = Bot::new("", "1:boshqa", None).unwrap();
+    assert_eq!(other.signed(data, at(60)), None);
 }

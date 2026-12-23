@@ -1760,6 +1760,44 @@
         }
       }
     },
+    "/api/login/telegram": {
+      "post": {
+        "summary": "Botga raqamini ulagan odam parolsiz kiradi: raqamni ham, imzoni ham Telegram tasdiqlagan.",
+        "operationId": "telegram_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/logins": {
       "get": {
         "operationId": "logins",
@@ -4392,6 +4430,7 @@
           "at",
           "ok",
           "limited",
+          "telegram",
           "ip",
           "agent",
           "new_device"
@@ -4441,6 +4480,10 @@
             ],
             "format": "int64",
             "description": "Hozir ochiq bo'lsa, sessiya raqami"
+          },
+          "telegram": {
+            "type": "boolean",
+            "description": "Parolsiz, bot orqali kirgan"
           },
           "who": {
             "type": [
@@ -4862,6 +4905,7 @@
           "teacher",
           "can",
           "must_change",
+          "password",
           "kids"
         ],
         "properties": {
@@ -4928,6 +4972,10 @@
           },
           "owner": {
             "type": "boolean"
+          },
+          "password": {
+            "type": "boolean",
+            "description": "Paroli bor. Yo'q bo'lsa, faqat bot orqali kiradi"
           },
           "phone": {
             "type": "string"
@@ -5590,6 +5638,18 @@
           "teacher": {
             "type": "boolean",
             "description": "O'qituvchi rolida. Boshqa xodim ham guruh o'qitishi mumkin."
+          }
+        }
+      },
+      "TelegramForm": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Telegram bergan imzoli ma'lumot, o'zgartirilmagan"
           }
         }
       }

@@ -51,7 +51,7 @@ function Logins() {
           {!d.rows.length && <Empty>Kirish topilmadi</Empty>}
           {d.rows.map((l) => {
             const [label, color] = state(l); const I = /iPhone|Android|iPad/.test(l.agent) ? IconDeviceMobile : IconDeviceDesktop;
-            return <Line key={l.id} left={<ThemeIcon variant="light" size={36} radius="xl" color={color}><I size={18} /></ThemeIcon>} title={l.who ?? "Noma'lum raqam"} sub={<>{l.phone && <>{phoneText(l.phone)}<br /></>}{deviceName(l.agent)}, IP {l.ip}<br />{when(l.at)}{l.device && <>, qurilma ID {l.device.slice(0, 8)}</>}</>}
+            return <Line key={l.id} left={<ThemeIcon variant="light" size={36} radius="xl" color={color}><I size={18} /></ThemeIcon>} title={l.who ?? "Noma'lum raqam"} sub={<>{l.phone && <>{phoneText(l.phone)}<br /></>}{l.telegram && 'Telegram orqali, '}{deviceName(l.agent)}, IP {l.ip}<br />{when(l.at)}{l.device && <>, qurilma ID {l.device.slice(0, 8)}</>}</>}
               right={<><Badge variant="light" tt="none" color={color}>{label}</Badge>{l.session_id && me.owner && <Button mt={8} ml="auto" display="block" size="xs" variant="default" aria-label={`${l.who}: tizimdan chiqarish`} onClick={() => save.run(() => endSession(l.session_id!), `${l.who} tizimdan chiqarildi`)}>Chiqarish</Button>}</>} />;
           })}
           <Pages total={d.pages} value={q.page} onChange={(n) => q.put({ sahifa: String(n) })} />

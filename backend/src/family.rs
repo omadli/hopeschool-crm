@@ -33,6 +33,9 @@ pub struct Kid {
     pub parent: bool,
     #[serde(skip)]
     pub parent_name: String,
+    /// Ota-ona raqami yozilmagan: raqam onasiniki ham bo'lishi mumkin
+    #[serde(skip)]
+    pub alone: bool,
 }
 /// Shu raqamli odamning farzandlari yoki o'zi. Arxivdagilar ko'rinmaydi.
 pub async fn kids<C: ConnectionTrait>(db: &C, phone: &str) -> Result<Vec<Kid>, DbErr> {
@@ -48,6 +51,7 @@ pub async fn kids<C: ConnectionTrait>(db: &C, phone: &str) -> Result<Vec<Kid>, D
         .await?;
     let kid = |s: student::Model| Kid {
         parent: s.parent_phone.as_deref() == Some(phone),
+        alone: s.parent_phone.is_none(),
         id: s.id,
         name: s.name,
         parent_name: s.parent_name,
