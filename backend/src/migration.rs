@@ -8,7 +8,7 @@ pub struct Migrator;
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(M0001), Box::new(M0002)]
+        vec![Box::new(M0001), Box::new(M0002), Box::new(M0003)]
     }
 }
 
@@ -276,5 +276,145 @@ impl MigrationTrait for M0002 {
             ]);
         }
         m.execute(items).await
+    }
+}
+
+struct M0003;
+
+impl MigrationName for M0003 {
+    fn name(&self) -> &str {
+        "m0003_oquvchi_guruh_jadval"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0003 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let archived = || timestamp_with_time_zone_null("archived_at");
+        let tables = [
+            Table::create()
+                .table("course")
+                .col(id())
+                .col(string("name"))
+                .col(text("note"))
+                .col(big_integer_null("price").check(Expr::col("price").gte(0)))
+                .col(archived())
+                .to_owned(),
+            Table::create()
+                .table("room")
+                .col(id())
+                .col(big_integer("branch_id"))
+                .col(string("name"))
+                .col(archived())
+                .foreign_key(&mut link("branch_id", "branch"))
+                .to_owned(),
+            Table::create()
+                .table("holiday")
+                .col(id())
+                .col(string("name"))
+                .col(date("from_day"))
+                .col(date("to_day"))
+                .col(archived())
+                .to_owned(),
+            Table::create()
+                .table("study_group")
+                .col(id())
+                .col(string("name"))
+                .col(big_integer_null("course_id"))
+                .col(big_integer("branch_id"))
+                .col(big_integer("teacher_id"))
+                .col(string("color"))
+                .col(big_integer("price").check(Expr::col("price").gte(0)))
+                .col(integer("capacity").check(Expr::col("capacity").gt(0)))
+                .col(timestamp_with_time_zone("created_at"))
+                .col(archived())
+                .foreign_key(&mut link("course_id", "course"))
+                .foreign_key(&mut link("branch_id", "branch"))
+                .foreign_key(&mut link("teacher_id", "staff"))
+                .to_owned(),
+            Table::create()
+                .table("group_plan")
+                .col(id())
+                .col(big_integer("group_id"))
+                .col(date("from_day"))
+                .col(string("days"))
+                .col(string("start"))
+                .col(string("end"))
+                .col(big_integer("room_id"))
+                .foreign_key(&mut link("group_id", "study_group"))
+                .foreign_key(&mut link("room_id", "room"))
+                .to_owned(),
+            Table::create()
+                .table("lesson_move")
+                .col(id())
+                .col(big_integer("group_id"))
+                .col(date("from_day"))
+                .col(date("to_day"))
+                .col(string("start"))
+                .col(string("end"))
+                .col(big_integer("room_id"))
+                .col(text("reason"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .col(timestamp_with_time_zone_null("cancelled_at"))
+                .foreign_key(&mut link("group_id", "study_group"))
+                .foreign_key(&mut link("room_id", "room"))
+                .to_owned(),
+            Table::create()
+                .table("student")
+                .col(id())
+                .col(string("name"))
+                .col(string_null("phone"))
+                .col(string("parent_name"))
+                .col(string_null("parent_phone"))
+                .col(timestamp_with_time_zone("created_at"))
+                .col(archived())
+                .to_owned(),
+            Table::create()
+                .table("student_note")
+                .col(id())
+                .col(big_integer("student_id"))
+                .col(timestamp_with_time_zone("at"))
+                .col(string("who"))
+                .col(text("text"))
+                .foreign_key(&mut link("student_id", "student"))
+                .to_owned(),
+            Table::create()
+                .table("enroll")
+                .col(id())
+                .col(big_integer("student_id"))
+                .col(big_integer("group_id"))
+                .col(date("from_day"))
+                .col(date_null("to_day"))
+                .col(boolean("trial"))
+                .col(date_null("paid_from"))
+                .col(big_integer("opening_debt").check(Expr::col("opening_debt").gte(0)))
+                .col(string_null("closed_by"))
+                .col(string("who"))
+                .foreign_key(&mut link("student_id", "student"))
+                .foreign_key(&mut link("group_id", "study_group"))
+                .to_owned(),
+        ];
+        for table in tables {
+            m.create_table(table).await?;
+        }
+        // Qoidani bazaning o'zi ushlab turadi. Shartli indeks SQLite'da ham, PostgreSQL'da ham bir xil yoziladi.
+        for sql in [
+            "CREATE UNIQUE INDEX ux_enroll_open ON enroll (student_id, group_id) WHERE to_day IS NULL",
+            "CREATE UNIQUE INDEX ux_move_from ON lesson_move (group_id, from_day) WHERE cancelled_at IS NULL",
+            "CREATE UNIQUE INDEX ux_move_to ON lesson_move (group_id, to_day) WHERE cancelled_at IS NULL",
+            "CREATE UNIQUE INDEX ux_plan_from ON group_plan (group_id, from_day)",
+            "CREATE INDEX ix_enroll_group ON enroll (group_id, to_day)",
+            "CREATE INDEX ix_enroll_student ON enroll (student_id)",
+            "CREATE INDEX ix_student_phone ON student (phone)",
+            "CREATE INDEX ix_student_parent ON student (parent_phone)",
+            "CREATE INDEX ix_note_student ON student_note (student_id)",
+            "CREATE INDEX ix_room_branch ON room (branch_id)",
+            // Jadvalni o'zgartiruvchilar shu qatorda navbat kutadi.
+            "INSERT INTO setting (key, value) VALUES ('lock.schedule', '')",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
     }
 }

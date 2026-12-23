@@ -84,6 +84,15 @@ impl Me {
     pub fn can(&self, area: Area, level: u8) -> bool {
         self.is_owner() || self.can.get(&area).is_some_and(|v| *v >= level)
     }
+    pub fn need(&self, area: Area, level: u8) -> Result<(), ApiError> {
+        self.can(area, level)
+            .then_some(())
+            .ok_or(ApiError::Forbidden)
+    }
+    /// O'qituvchi faqat o'z guruhlarini ko'radi.
+    pub fn is_teacher(&self) -> bool {
+        self.role.key.as_deref() == Some("teacher")
+    }
     pub fn owner(&self) -> Result<(), ApiError> {
         self.is_owner().then_some(()).ok_or(ApiError::Forbidden)
     }

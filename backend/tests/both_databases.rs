@@ -4,6 +4,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
+use chrono::{Datelike, Days, NaiveDate};
 use crm::{AppState, connect, entity::account, migration::Migrator, router, staff, telegram};
 use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait};
 use sea_orm_migration::MigratorTrait;
@@ -106,6 +107,10 @@ async fn works_the_same_on_both_databases() {
     settings(&mut owner, &clerk).await;
     history(&db, &mut owner, &clerk).await;
     limits(&db, &apps).await;
+    let study = Study::open(&apps, &mut owner).await;
+    timetable(&apps, &mut owner, &study).await;
+    students(&apps, &mut owner, &study).await;
+    import(&mut owner, &study).await;
     webhook(&db, &apps).await;
 }
 
@@ -252,7 +257,7 @@ async fn staff_and_roles(apps: &[Router; 2], owner: &mut Browser) -> Browser {
         ("POST", "/api/branches"),
         ("POST", "/api/lists"),
     ] {
-        let body = json!({"name": "X", "phone": "900000002", "role_id": boss, "branch_id": null, "archived": true, "note": "", "can": {}, "address": "", "map_url": "", "list": "tags"});
+        let body = json!({"name": "X", "phone": "900000002", "role_id": boss, "branch_id": null, "archived": true, "note": "", "can": {}, "address": "", "map_url": "", "rooms": [], "list": "tags"});
         let got = clerk.send(method, uri, body).await;
         assert_eq!(got.0, StatusCode::FORBIDDEN, "{method} {uri}");
     }
@@ -311,7 +316,7 @@ async fn staff_and_roles(apps: &[Router; 2], owner: &mut Browser) -> Browser {
 
 async fn settings(owner: &mut Browser, clerk: &Browser) {
     let mut clerk = clerk.clone();
-    let branch = |name: &str| json!({"name": name, "address": "Markaz", "map_url": ""});
+    let branch = |name: &str| json!({"name": name, "address": "Markaz", "map_url": "", "rooms": [{"id": null, "name": "1-xona"}]});
     let (status, id) = owner.send("POST", "/api/branches", branch("Markaz")).await;
     assert_eq!(status, OK, "{id}");
     let again = owner
@@ -476,4 +481,623 @@ async fn webhook(db: &DatabaseConnection, apps: &[Router; 2]) {
         assert_eq!(got.0, want, "{secret}");
     }
     assert_eq!(telegram::Entity::find().count(db).await.unwrap(), 1);
+}
+
+const CONFLICT: StatusCode = StatusCode::CONFLICT;
+const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
+const MISSING: StatusCode = StatusCode::NOT_FOUND;
+const NO: StatusCode = StatusCode::FORBIDDEN;
+
+/// Ikki filial, ikki o'qituvchi va ikkinchi filialga bog'langan, raqam ko'rmaydigan administrator.
+struct Study {
+    here: Value,
+    there: Value,
+    rooms: Vec<Value>,
+    far_room: Value,
+    /// O'qituvchilar id'si
+    ali: Value,
+    vali: Value,
+    teacher: Browser,
+    admin: Browser,
+    /// Kamida bir hafta keyingi dushanba
+    monday: NaiveDate,
+}
+impl Study {
+    async fn open(apps: &[Router; 2], owner: &mut Browser) -> Self {
+        let (_, all) = owner.get("/api/branches").await;
+        let here = all[0]["id"].clone();
+        let mut form = all[0].clone();
+        form["rooms"] = json!([form["rooms"][0], {"id": null, "name": "2-xona"}]);
+        let uri = format!("/api/branches/{here}");
+        assert_eq!(owner.send("PUT", &uri, form.clone()).await.0, OK);
+        form["rooms"] = json!([{"id": null, "name": "A"}, {"id": null, "name": "a"}]);
+        assert_eq!(owner.send("PUT", &uri, form).await.0, CONFLICT);
+        let body = json!({"name": "Olis", "address": "", "map_url": "", "rooms": [{"id": null, "name": "Zal"}]});
+        let there = owner.send("POST", "/api/branches", body).await.1;
+        let (_, all) = owner.get("/api/branches").await;
+        let rooms = |b: &Value| {
+            let row = all.as_array().unwrap().iter().find(|x| x["id"] == *b);
+            row.unwrap()["rooms"].as_array().unwrap().clone()
+        };
+        let (_, roles) = owner.get("/api/roles").await;
+        let list = roles.as_array().unwrap();
+        let teacher_role = list
+            .iter()
+            .find(|r| r["key"] == "teacher" || r["name"] == "O'qituvchi");
+        let teacher_role = teacher_role.unwrap()["id"].clone();
+        let body = json!({"name": "Administrator", "note": "", "can": {"oquvchilar": 2, "guruhlar": 2, "kochir": 2, "arxiv": 2}});
+        let (status, admin_role) = owner.send("POST", "/api/roles", body).await;
+        assert_eq!(status, OK, "{admin_role}");
+        let mut ids = vec![];
+        let mut browsers = vec![];
+        for (i, (name, role, branch)) in [
+            ("Ali", &teacher_role, &here),
+            ("Vali", &teacher_role, &here),
+            ("Olim", &admin_role, &there),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let phone = format!("9100000{i}0");
+            let body = json!({"name": name, "phone": phone, "role_id": role, "branch_id": branch, "password": "vaqtincha-1"});
+            let (status, id) = owner.send("POST", "/api/staff", body).await;
+            assert_eq!(status, OK, "{id}");
+            let mut b = Browser::new(&apps[i % 2], "10.1.0.1");
+            assert_eq!(b.login(&phone, "vaqtincha-1").await, OK);
+            let body = json!({"old": "vaqtincha-1", "new": PASSWORD});
+            assert_eq!(b.send("POST", "/api/me/password", body).await.0, OK);
+            ids.push(id);
+            browsers.push(b);
+        }
+        let today = crm::timetable::today();
+        let ahead = 14 - today.weekday().num_days_from_monday() as u64;
+        Self {
+            rooms: rooms(&here).iter().map(|r| r["id"].clone()).collect(),
+            far_room: rooms(&there)[0]["id"].clone(),
+            here,
+            there,
+            admin: browsers.pop().unwrap(),
+            vali: ids[1].clone(),
+            ali: ids[0].clone(),
+            teacher: browsers.swap_remove(0),
+            monday: today + Days::new(ahead),
+        }
+    }
+    fn day(&self, n: u64) -> NaiveDate {
+        self.monday + Days::new(n)
+    }
+    /// Du-Cho-Ju guruh, bugundan.
+    fn group(&self, name: &str, teacher: &Value, start: &str, end: &str, room: &Value) -> Value {
+        json!({"name": name, "course_id": null, "branch_id": self.here, "teacher_id": teacher, "price": 300_000, "capacity": 12,
+            "plan": {"from": crm::timetable::today(), "days": [5, 1, 3], "start": start, "end": end, "room_id": room}})
+    }
+    async fn id_of(&self, b: &mut Browser, name: &str) -> i64 {
+        let (_, all) = b.get("/api/groups").await;
+        let row = all.as_array().unwrap().iter().find(|g| g["name"] == name);
+        row.unwrap_or_else(|| panic!("{name}: {all}"))["id"]
+            .as_i64()
+            .unwrap()
+    }
+}
+fn slot(day: NaiveDate, start: &str, end: &str, room: &Value) -> Value {
+    json!({"day": day, "start": start, "end": end, "room_id": room})
+}
+fn moving(from: NaiveDate, to: Value, dry: bool) -> Value {
+    let mut item = to;
+    item["from"] = json!(from);
+    json!({"items": [item], "reason": "sinov", "dry": dry})
+}
+
+async fn timetable(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
+    let (r1, r2) = (&s.rooms[0], &s.rooms[1]);
+    // Ikki xodim bir xonani bir vaqtda band qilsa, bittasi oladi.
+    let mut second = owner.clone();
+    second.app = apps[1].clone();
+    for round in 0..5 {
+        let a = s.group(&format!("A{round}"), &s.ali, "09:00", "10:30", r1);
+        let b = s.group(&format!("B{round}"), &s.vali, "10:00", "11:00", r1);
+        let (a, b) = tokio::join!(
+            owner.send("POST", "/api/groups", a),
+            second.send("POST", "/api/groups", b)
+        );
+        let mut got = [a.0, b.0];
+        got.sort();
+        assert_eq!(got, [OK, CONFLICT], "{} {}", a.1, b.1);
+        let id = if a.0 == OK { a.1 } else { b.1 };
+        let uri = format!("/api/groups/{id}/archive");
+        let away = json!({"archived": true});
+        assert_eq!(owner.send("POST", &uri, away).await.0, OK);
+    }
+
+    let new = |v: Value| ("POST", "/api/groups", v);
+    for (want, (method, uri, body)) in [
+        (OK, new(s.group("Ingliz", &s.ali, "09:00", "10:30", r1))),
+        (
+            CONFLICT,
+            new(s.group("ingliz", &s.vali, "15:00", "16:00", r1)),
+        ),
+        (CONFLICT, new(s.group("X", &s.ali, "10:00", "11:00", r2))),
+        (BAD, new(s.group("X", &s.vali, "11:00", "10:00", r2))),
+        (BAD, new(s.group("X", &s.vali, "25:00", "26:00", r2))),
+        (
+            BAD,
+            new(s.group("X", &s.vali, "12:00", "13:00", &s.far_room)),
+        ),
+        (OK, new(s.group("Kimyo", &s.vali, "10:30", "12:00", r1))),
+    ] {
+        let got = owner.send(method, uri, body.clone()).await;
+        assert_eq!(got.0, want, "{body} {}", got.1);
+    }
+    let english = s.id_of(owner, "Ingliz").await;
+    let chemistry = s.id_of(owner, "Kimyo").await;
+    let mut far = s.group("Olisdagi", &s.ali, "14:00", "15:00", &s.far_room);
+    far["branch_id"] = s.there.clone();
+    let far_id = owner.send("POST", "/api/groups", far).await.1;
+
+    // O'qituvchi o'zinikini, filial administratori o'z filialinikini ko'radi.
+    let (mut teacher, mut admin) = (s.teacher.clone(), s.admin.clone());
+    let names = |v: Value| -> Vec<String> {
+        let live = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|g| g["archived"] == false);
+        live.map(|g| g["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        names(teacher.get("/api/groups").await.1),
+        ["Ingliz", "Olisdagi"]
+    );
+    assert_eq!(names(admin.get("/api/groups").await.1), ["Olisdagi"]);
+    assert!(teacher.get("/api/groups").await.1[0]["price"].is_null());
+    let week = format!("/api/schedule?from={}&to={}", s.day(0), s.day(6));
+    let (_, view) = admin.get(&week).await;
+    let foreign = |v: &Value| {
+        v["lessons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["group_id"] != far_id)
+    };
+    assert!(!foreign(&view), "{view}");
+    assert_eq!(view["lessons"].as_array().unwrap().len(), 3);
+    let edit = s.group("Ingliz", &s.ali, "09:00", "10:30", r1);
+    let to = moving(s.day(0), slot(s.day(1), "09:00", "10:30", r1), true);
+    let free = format!("free?day={}&start=09:00&end=10:30&room_id={r1}", s.day(0));
+    for (method, path, body) in [
+        ("PUT", "", edit.clone()),
+        ("PUT", "/plan", edit["plan"].clone()),
+        ("POST", "/archive", json!({"archived": true})),
+        ("POST", "/moves", to.clone()),
+        ("GET", &format!("/{free}"), Value::Null),
+    ] {
+        let uri = format!("/api/groups/{english}{path}");
+        assert_eq!(
+            admin.send(method, &uri, body.clone()).await.0,
+            MISSING,
+            "{uri}"
+        );
+        assert_eq!(teacher.send(method, &uri, body).await.0, NO, "{uri}");
+    }
+    for (method, uri) in [
+        ("GET", "/api/teachers"),
+        ("POST", "/api/groups"),
+        ("POST", "/api/holidays"),
+        ("POST", "/api/courses"),
+    ] {
+        let mut body = edit.clone();
+        body["from"] = json!(s.day(0));
+        body["to"] = json!(s.day(0));
+        body["note"] = json!("");
+        assert_eq!(
+            teacher.send(method, uri, body).await.0,
+            NO,
+            "{method} {uri}"
+        );
+    }
+    // Band vaqt boshqa filial guruhiniki bo'lsa, nomi aytilmaydi.
+    let mut taken = s.group("Yangi", &s.ali, "09:30", "10:00", &s.far_room);
+    taken["branch_id"] = s.there.clone();
+    let (status, body) = admin.send("POST", "/api/groups", taken).await;
+    assert_eq!(status, CONFLICT);
+    assert!(!body.to_string().contains("Ingliz"), "{body}");
+
+    // Ko'chirish: tekshirish hech narsa yozmaydi, ikki kishi bir joyga ko'chirsa bittasi oladi.
+    let uri = format!("/api/groups/{english}/moves");
+    let (status, dry) = owner.send("POST", &uri, to).await;
+    assert_eq!((status, &dry[0]["error"]), (OK, &Value::Null));
+    let (a, b) = (
+        moving(s.day(0), slot(s.day(1), "15:00", "16:30", r2), false),
+        moving(s.day(0), slot(s.day(1), "15:30", "17:00", r2), false),
+    );
+    let other = format!("/api/groups/{chemistry}/moves");
+    let (a, b) = tokio::join!(owner.send("POST", &uri, a), second.send("POST", &other, b));
+    let mut got = [a.0, b.0];
+    got.sort();
+    assert_eq!(got, [OK, CONFLICT], "{} {}", a.1, b.1);
+    let winner = if a.0 == OK { english } else { chemistry };
+    let (_, view) = owner.get(&week).await;
+    let lessons = view["lessons"].as_array().unwrap();
+    let moved: Vec<_> = lessons.iter().filter(|l| !l["moved"].is_null()).collect();
+    assert_eq!(moved.len(), 1, "{view}");
+    assert_eq!(moved[0]["group_id"], winner);
+    assert_eq!(moved[0]["day"], json!(s.day(1)));
+    assert_eq!(view["gone"][0]["day"], json!(s.day(0)));
+    // Yana ko'chirilsa o'sha yozuv, qaytarilsa o'z kuni.
+    let uri = format!("/api/groups/{winner}/moves");
+    let again = moving(s.day(1), slot(s.day(3), "15:00", "16:30", r2), false);
+    assert_eq!(owner.send("POST", &uri, again).await.0, OK);
+    let undo = format!("/api/moves/{}/undo", moved[0]["moved"]["id"]);
+    assert_eq!(teacher.send("POST", &undo, json!({})).await.0, NO);
+    assert_eq!(admin.send("POST", &undo, json!({})).await.0, MISSING);
+
+    // Ko'chgan dars turgan kunga bayram qo'yilmaydi, ishlatilayotgan xona olinmaydi.
+    let day = |n| json!({"name": "Bayram", "from": s.day(n), "to": s.day(n)});
+    assert_eq!(
+        owner.send("POST", "/api/holidays", day(3)).await.0,
+        CONFLICT
+    );
+    assert_eq!(owner.send("POST", &undo, json!({})).await.0, OK);
+    assert_eq!(owner.send("POST", &undo, json!({})).await.0, MISSING);
+    let (status, holiday) = owner.send("POST", "/api/holidays", day(4)).await;
+    assert_eq!(status, OK);
+    let (_, view) = owner.get(&week).await;
+    assert_eq!(view["lessons"].as_array().unwrap().len(), 6, "{view}");
+    assert_eq!(view["holidays"][0]["name"], "Bayram");
+    let uri = format!("/api/holidays/{holiday}/archive");
+    assert_eq!(
+        owner.send("POST", &uri, json!({"archived": true})).await.0,
+        OK
+    );
+    let (_, all) = owner.get("/api/branches").await;
+    let mut form = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["id"] == s.here)
+        .unwrap()
+        .clone();
+    form["rooms"].as_array_mut().unwrap().remove(0);
+    let uri = format!("/api/branches/{}", s.here);
+    let (status, body) = owner.send("PUT", &uri, form).await;
+    assert_eq!(status, CONFLICT);
+    assert!(body.to_string().contains("1-xona"), "{body}");
+    let uri = format!("/api/staff/{}/archive", s.ali);
+    assert_eq!(
+        owner.send("POST", &uri, json!({"archived": true})).await.0,
+        CONFLICT
+    );
+
+    // Taklif: ikkala dars ham bo'sh, turli kunlarga tushadi va shu holicha saqlanadi.
+    let uri = format!(
+        "/api/groups/{english}/suggest?from={}&to={}",
+        s.day(0),
+        s.day(2)
+    );
+    let (_, tips) = owner.get(&uri).await;
+    let tips = tips.as_array().unwrap();
+    assert_eq!(tips.len(), 2);
+    let items: Vec<Value> = tips
+        .iter()
+        .map(|t| {
+            let mut to = t["to"].clone();
+            to["from"] = t["now"]["day"].clone();
+            to
+        })
+        .collect();
+    let body = json!({"items": items, "reason": "", "dry": false});
+    let uri = format!("/api/groups/{english}/moves");
+    let got = owner.send("POST", &uri, body).await;
+    assert_eq!(got.0, OK, "{}", got.1);
+    let (_, days) = owner
+        .get(&format!(
+            "/api/groups/{english}/{}",
+            free.replace(&s.day(0).to_string(), &s.day(4).to_string())
+        ))
+        .await;
+    assert!(!days.as_array().unwrap().is_empty());
+
+    // Doimiy jadval: eski darslar joyida, keyingi ko'chirishlar bekor.
+    let plan =
+        json!({"from": s.day(7), "days": [2, 4], "start": "17:00", "end": "18:00", "room_id": r2});
+    let uri = format!("/api/groups/{english}/plan");
+    let (_, all) = owner
+        .get(&format!(
+            "/api/schedule?from={}&to={}&group={english}",
+            s.day(0),
+            s.day(13)
+        ))
+        .await;
+    let straddles =
+        all["lessons"].as_array().unwrap().iter().any(|l| {
+            !l["moved"].is_null() && l["day"].as_str() >= Some(s.day(7).to_string().as_str())
+        });
+    assert!(!straddles, "taklif bir hafta ichida: {all}");
+    let got = owner.send("PUT", &uri, plan.clone()).await;
+    assert_eq!(got.0, OK, "{}", got.1);
+    assert_eq!(
+        owner.send("PUT", &uri, plan).await.0,
+        CONFLICT,
+        "o'zgarmadi"
+    );
+    let (_, all) = owner
+        .get(&format!(
+            "/api/schedule?from={}&to={}&group={english}",
+            s.day(7),
+            s.day(13)
+        ))
+        .await;
+    let days: Vec<_> = all["lessons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["day"].clone())
+        .collect();
+    assert_eq!(days, [json!(s.day(8)), json!(s.day(10))]);
+    let id = english;
+    let (_, all) = owner.get("/api/groups").await;
+    let row = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == id)
+        .unwrap();
+    assert_eq!(row["plan"]["days"], json!([1, 3, 5]));
+    assert_eq!(row["next"]["days"], json!([2, 4]));
+}
+
+async fn students(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
+    let (mut teacher, mut admin) = (s.teacher.clone(), s.admin.clone());
+    let english = s.id_of(owner, "Ingliz").await;
+    let chemistry = s.id_of(owner, "Kimyo").await;
+    let far = s.id_of(owner, "Olisdagi").await;
+    let new = |name: &str, phone: &str, parent: &str, group: Option<i64>| json!({"name": name, "phone": phone, "parent_name": "", "parent_phone": parent, "group_id": group, "trial": true});
+    let uri = "/api/students";
+    // Bitta bola ikki joydan bir vaqtda yozilsa ham bitta.
+    let mut second = owner.clone();
+    second.app = apps[1].clone();
+    let body = new("Madina", "93 111 22 33", "", Some(chemistry));
+    let (a, b) = tokio::join!(
+        owner.send("POST", uri, body.clone()),
+        second.send("POST", uri, body)
+    );
+    let mut got = [a.0, b.0];
+    got.sort();
+    assert_eq!(got, [OK, CONFLICT]);
+    let madina = if a.0 == OK { a.1 } else { b.1 };
+    for (want, body) in [
+        (BAD, new("", "931112233", "", None)),
+        (BAD, new("Raqamsiz", "", "", None)),
+        (BAD, new("Chala", "93111", "", None)),
+        (CONFLICT, new("MADINA", "", "931112233", None)),
+        (OK, new("Ukasi", "931112233", "", Some(english))), // aka-uka bitta raqamda
+        (OK, new("Guruhsiz", "", "935554433", None)),
+    ] {
+        assert_eq!(
+            owner.send("POST", uri, body.clone()).await.0,
+            want,
+            "{body}"
+        );
+    }
+    assert_eq!(
+        teacher
+            .send("POST", uri, new("Yangi", "937000001", "", None))
+            .await
+            .0,
+        BAD
+    );
+    assert_eq!(
+        teacher
+            .send("POST", uri, new("Yangi", "937000001", "", Some(chemistry)))
+            .await
+            .0,
+        BAD
+    );
+
+    // Kim kimni ko'radi.
+    let names = |v: Value| -> Vec<String> {
+        let rows = v["rows"].as_array().unwrap().iter();
+        rows.map(|r| r["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        names(owner.get(uri).await.1),
+        ["Guruhsiz", "Madina", "Ukasi"]
+    );
+    assert_eq!(names(teacher.get(uri).await.1), ["Ukasi"]);
+    assert_eq!(names(admin.get(uri).await.1), ["Guruhsiz"]);
+    let one = format!("{uri}/{madina}");
+    let (_, me) = owner.get(&one).await;
+    let enroll = me["enrolls"][0]["id"].clone();
+    assert_eq!(
+        (&me["status"], &me["phone"]),
+        (&json!("sinov"), &json!("931112233"))
+    );
+    for (method, path, body) in [
+        ("GET", one.clone(), Value::Null),
+        ("PUT", one.clone(), new("X", "931112233", "", None)),
+        ("POST", format!("{one}/notes"), json!({"text": "x"})),
+        (
+            "POST",
+            format!("{one}/enrolls"),
+            json!({"group_id": far, "trial": false}),
+        ),
+        ("POST", format!("/api/enrolls/{enroll}/accept"), json!({})),
+    ] {
+        assert_eq!(
+            teacher.send(method, &path, body.clone()).await.0,
+            MISSING,
+            "{path}"
+        );
+        assert_eq!(admin.send(method, &path, body).await.0, MISSING, "{path}");
+    }
+    let gone = json!({"archived": true});
+    let away = format!("{one}/archive");
+    assert_eq!(admin.send("POST", &away, gone.clone()).await.0, MISSING);
+    assert_eq!(teacher.send("POST", &away, gone.clone()).await.0, NO);
+    let left = json!({"left": true});
+    let leave = format!("/api/enrolls/{enroll}/leave");
+    assert_eq!(teacher.send("POST", &leave, left.clone()).await.0, NO);
+    assert_eq!(admin.send("POST", &leave, left.clone()).await.0, MISSING);
+
+    // Raqam ruxsatsiz ko'rinmaydi, qidiruv ham sirni ochmaydi, tahrirlash uni o'chirmaydi.
+    let (_, page) = admin.get(uri).await;
+    assert!(page["rows"][0]["parent_phone"].is_null(), "{page}");
+    assert_eq!(admin.get("/api/students?q=9355").await.1["total"], 0);
+    assert_eq!(
+        owner.get("/api/students?q=%2B998935554433").await.1["total"],
+        1
+    );
+    let lonely = format!("{uri}/{}", page["rows"][0]["id"]);
+    assert_eq!(
+        admin
+            .send("PUT", &lonely, new("Guruhsizbek", "", "", None))
+            .await
+            .0,
+        OK
+    );
+    assert_eq!(owner.get(&lonely).await.1["parent_phone"], "935554433");
+
+    // To'liq raqam ismni aytadi va boshqa filialga yozishga yetadi, xato raqam yetmaydi.
+    let (_, found) = admin
+        .send(
+            "POST",
+            "/api/students/lookup",
+            json!({"phone": "931112233"}),
+        )
+        .await;
+    assert_eq!(found.as_array().unwrap().len(), 2, "{found}");
+    assert_eq!(found[0]["groups"], json!([]));
+    assert!(found[0].get("phone").is_none());
+    let join = |phone: &str| json!({"group_id": far, "trial": false, "phone": phone});
+    let enrolls = format!("{one}/enrolls");
+    assert_eq!(
+        admin.send("POST", &enrolls, join("931112234")).await.0,
+        MISSING
+    );
+    assert_eq!(admin.send("POST", &enrolls, join("931112233")).await.0, OK);
+    assert_eq!(
+        admin.send("POST", &enrolls, join("931112233")).await.0,
+        CONFLICT
+    );
+    let (_, seen) = admin.get(&one).await;
+    assert_eq!(
+        seen["enrolls"].as_array().unwrap().len(),
+        1,
+        "boshqa filialniki ko'rinmaydi"
+    );
+    assert!(seen["enrolls"][0]["opening_debt"].is_null());
+    assert_eq!(admin.send("POST", &away, gone.clone()).await.0, CONFLICT);
+
+    // Sinovdan qabul, chiqarish, shu kuni qaytarish.
+    let accept = format!("/api/enrolls/{enroll}/accept");
+    assert_eq!(owner.send("POST", &accept, json!({})).await.0, OK);
+    assert_eq!(owner.send("POST", &accept, json!({})).await.0, CONFLICT);
+    assert_eq!(owner.send("POST", &leave, left).await.0, OK);
+    let kimyo = format!("/api/students?group={chemistry}");
+    let (_, page) = owner.get(&format!("{kimyo}&status=ketgan")).await;
+    assert_eq!(
+        (&page["total"], &page["counts"]["faol"]),
+        (&json!(1), &json!(0))
+    );
+    assert_eq!(
+        owner.send("POST", &leave, json!({"left": false})).await.0,
+        OK
+    );
+    assert_eq!(
+        owner.get(&format!("{kimyo}&status=faol")).await.1["total"],
+        1
+    );
+
+    // Arxiv ikkala guruhini yopadi, shu kuni qaytarilsa ikkalasi davom etadi, ortiqcha yozuv chiqmaydi.
+    assert_eq!(owner.send("POST", &away, gone.clone()).await.0, OK);
+    assert_eq!(
+        owner.get(&format!("{kimyo}&status=hozir")).await.1["total"],
+        0
+    );
+    assert_eq!(owner.get("/api/students?archived=true").await.1["total"], 1);
+    assert_eq!(
+        owner.send("POST", &enrolls, join("931112233")).await.0,
+        CONFLICT
+    );
+    let back = json!({"archived": false});
+    assert_eq!(owner.send("POST", &away, back.clone()).await.0, OK);
+    let (_, me) = owner.get(&one).await;
+    let all = me["enrolls"].as_array().unwrap();
+    assert_eq!(
+        (all.len(), all.iter().filter(|e| e["to"].is_null()).count()),
+        (2, 2)
+    );
+
+    // Guruh arxivda turganda joyi egallansa, qaytmaydi. Bo'shasa o'quvchisi bilan qaytadi.
+    let group = format!("/api/groups/{chemistry}/archive");
+    assert_eq!(owner.send("POST", &group, gone.clone()).await.0, OK);
+    let body = s.group("Egallagan", &s.vali, "11:00", "12:00", &s.rooms[0]);
+    let taker = owner.send("POST", "/api/groups", body).await.1;
+    assert_eq!(owner.send("POST", &group, back.clone()).await.0, CONFLICT);
+    let taker = format!("/api/groups/{taker}/archive");
+    assert_eq!(owner.send("POST", &taker, gone).await.0, OK);
+    assert_eq!(owner.send("POST", &group, back).await.0, OK);
+    assert_eq!(
+        owner.get(&format!("{kimyo}&status=faol")).await.1["total"],
+        1
+    );
+
+    assert_eq!(
+        owner
+            .send("POST", &format!("{one}/notes"), json!({"text": " Yaxshi "}))
+            .await
+            .0,
+        OK
+    );
+    assert_eq!(owner.get(&one).await.1["notes"][0]["text"], "Yaxshi");
+    // Raqam tarixga tushmaydi.
+    assert_eq!(owner.get("/api/audit?q=931112233").await.1["total"], 0);
+}
+
+async fn import(owner: &mut Browser, s: &Study) {
+    let uri = "/api/students/import";
+    let row = |name: &str, phone: &str, group: &str, debt: i64| json!({"name": name, "phone": phone, "parent_name": "", "parent_phone": "", "group": group, "debt": debt});
+    let send = |rows: Vec<Value>, dry: bool| json!({"rows": rows, "dry": dry});
+    let states = |v: &Value| -> Vec<String> {
+        let all = v.as_array().unwrap().iter();
+        all.map(|c| c["state"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let before = owner.get("/api/students").await.1["total"].clone();
+    let good = vec![
+        row("Import Bir", "971000001", "kimyo", 150_000),
+        row("Import Ikki", "971000002", "", 0),
+        row("Import Bir", "971000001", "Kimyo", 150_000), // faylda ikki marta
+        row("Madina", "931112233", "Ingliz", 0),
+    ];
+    let mut bad = good.clone();
+    bad.push(row("Xato", "97", "Kimyo", 0));
+    bad.push(row("Xato", "971000003", "Yo'q guruh", 0));
+    bad.push(row("Xato", "971000003", "", 5));
+    let (_, got) = owner.send("POST", uri, send(bad.clone(), true)).await;
+    assert_eq!(
+        states(&got),
+        ["new", "new", "skip", "join", "error", "error", "error"],
+        "{got}"
+    );
+    assert_eq!(owner.send("POST", uri, send(bad, false)).await.0, CONFLICT);
+    assert_eq!(
+        owner.get("/api/students").await.1["total"],
+        before,
+        "yo hammasi, yo hech biri"
+    );
+    assert_eq!(
+        owner.send("POST", uri, send(good.clone(), false)).await.0,
+        OK
+    );
+    let (_, got) = owner.send("POST", uri, send(good.clone(), false)).await;
+    assert_eq!(states(&got), ["skip"; 4], "qayta yuklash xavfsiz");
+    let (_, page) = owner.get("/api/students?q=import%20bir").await;
+    assert_eq!(page["rows"][0]["enrolls"][0]["opening_debt"], 150_000);
+    for mut b in [s.teacher.clone(), s.admin.clone()] {
+        let got = b.send("POST", uri, send(good.clone(), true)).await;
+        assert!(got.0 == NO || states(&got.1)[0] == "error", "{}", got.1);
+    }
 }

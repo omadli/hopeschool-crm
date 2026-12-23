@@ -175,3 +175,172 @@ pub mod audit {
     }
     no_relations!();
 }
+
+/// O'qitiladigan fan: narxi yangi guruhga taklif qilinadi.
+pub mod course {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "course")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub name: String,
+        pub note: String,
+        pub price: Option<i64>,
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+
+/// Filialdagi xona.
+pub mod room {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "room")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub branch_id: i64,
+        pub name: String,
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+
+/// Shu kunlari dars bo'lmaydi, ikkala chekkasi ham kiradi.
+pub mod holiday {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "holiday")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub name: String,
+        pub from_day: Date,
+        pub to_day: Date,
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+
+/// Guruh. Dars vaqti `group_plan` da: jadval o'zgarsa, eski darslar joyida qoladi.
+pub mod study_group {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "study_group")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub name: String,
+        pub course_id: Option<i64>,
+        pub branch_id: i64,
+        /// Xodim (staff): odatda o'qituvchi rolida.
+        pub teacher_id: i64,
+        pub color: String,
+        /// Oyiga, butun so'mda
+        pub price: i64,
+        pub capacity: i32,
+        pub created_at: DateTimeUtc,
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+
+/// Guruhning `from_day` dan keyingi versiyagacha amal qiladigan jadvali.
+pub mod group_plan {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "group_plan")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub group_id: i64,
+        pub from_day: Date,
+        /// "135": dushanba, chorshanba, juma
+        pub days: String,
+        pub start: String,
+        pub end: String,
+        pub room_id: i64,
+    }
+    no_relations!();
+}
+
+/// Bitta ko'chirilgan dars: `from_day` dagi dars `to_day` kuni o'tadi.
+pub mod lesson_move {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "lesson_move")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub group_id: i64,
+        pub from_day: Date,
+        pub to_day: Date,
+        pub start: String,
+        pub end: String,
+        pub room_id: i64,
+        pub reason: String,
+        pub who: String,
+        pub at: DateTimeUtc,
+        pub cancelled_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+
+/// O'quvchi. Raqam takrorlanishi mumkin: aka-uka bitta telefon bilan yuradi.
+pub mod student {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "student")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub name: String,
+        /// 9 raqam. O'ziniki yoki ota-onasiniki albatta bor
+        pub phone: Option<String>,
+        pub parent_name: String,
+        pub parent_phone: Option<String>,
+        pub created_at: DateTimeUtc,
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+
+pub mod student_note {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "student_note")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub student_id: i64,
+        pub at: DateTimeUtc,
+        pub who: String,
+        pub text: String,
+    }
+    no_relations!();
+}
+
+/// O'quvchining guruhdagi o'qishi. `to_day` bo'sh: hozir o'qiyapti, aks holda oxirgi kuni.
+pub mod enroll {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "enroll")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub student_id: i64,
+        pub group_id: i64,
+        pub from_day: Date,
+        pub to_day: Option<Date>,
+        pub trial: bool,
+        /// Sinovdan qabul qilingan kun: undan oldingi darslar bepul.
+        pub paid_from: Option<Date>,
+        /// Daftardan ko'chirilgan eski qarz, butun so'mda
+        pub opening_debt: i64,
+        /// student | group: arxivlash yopgan, qaytarilsa davom etadi.
+        pub closed_by: Option<String>,
+        pub who: String,
+    }
+    no_relations!();
+}

@@ -19,6 +19,7 @@ use crate::{
     auth::{self, Area, Can, Me, parse_can},
     clean,
     entity::{account, branch, login, role, session, staff},
+    groups,
 };
 
 /// Nomi, uch darajalimi, o'qituvchida ham bormi.
@@ -333,12 +334,17 @@ pub async fn archive_staff(
     if id == me.staff_id {
         return Err(ApiError::Conflict("O'zingizni arxivlay olmaysiz"));
     }
-    let txn = s.db.begin().await?;
+    let txn = groups::lock(&s.db).await?;
     let person = find(&txn, id).await?;
     if person.archived_at.is_some() == a.archived {
         return Ok(());
     }
     if a.archived {
+        if let Some(g) = groups::taught_by(&txn, id).await? {
+            return Err(ApiError::Refused(format!(
+                "«{g}» guruhini o'qitadi, avval boshqa o'qituvchiga bering"
+            )));
+        }
         auth::end_sessions(&txn, person.account_id, None).await?;
     } else {
         // Uning roli yoki filiali arxivga ketgan bo'lishi mumkin.
