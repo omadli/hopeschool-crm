@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Umumiy qism: ishlab turgan CRM'ni topadi. O'zi alohida ishga tushirilmaydi.
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../deploy"

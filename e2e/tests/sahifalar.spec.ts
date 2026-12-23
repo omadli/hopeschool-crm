@@ -1,0 +1,16 @@
+import { expect, fits, school, test } from './umumiy';
+
+// Har bir sahifa kompyuter, planshet va telefonda, yorug' va tungi ko'rinishda ochiladi: xato ham, yonga chiqish ham bo'lmasin.
+for (const [width, scheme] of [[1440, 'light'], [768, 'dark'], [360, 'light'], [360, 'dark']] as const) {
+  test(`hamma sahifa ${width} ${scheme}`, async ({ page }) => {
+    const s = await school(page);
+    await page.addInitScript((x) => localStorage.setItem('mantine-color-scheme-value', x), scheme);
+    await page.setViewportSize({ width, height: 800 });
+    for (const url of ['/', `/davomat?guruh=${s.group.id}`, `/davomat?guruh=${s.group.id}&qism=baho`, '/jadval', '/guruhlar', `/guruhlar/${s.group.id}`, '/oquvchilar', `/oquvchilar/${s.pupils[0].id}`, '/qoldirganlar', '/xodimlar', '/sozlamalar', '/sozlamalar?bolim=filial', '/sozlamalar?bolim=kurs', '/sozlamalar?bolim=bayram', '/tarix', '/arxiv', '/profil']) {
+      await page.goto(url);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('[aria-busy]')).toHaveCount(0);
+      await fits(page);
+    }
+  });
+}
