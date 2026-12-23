@@ -536,6 +536,8 @@ struct Streak {
 }
 /// Har o'quvchining belgilari oxirgisidan boshlab, birinchi kelgan kunigacha o'qiladi.
 async fn streaks<C: ConnectionTrait>(db: &C, me: &Me, limit: usize) -> Result<Vec<Streak>, DbErr> {
+    // Yarim yildan eskisi qaralmaydi: tarix o'ssa ham so'rov og'irlashmaydi.
+    let start = today() - Days::new(181);
     let own = || {
         let link = Expr::col((mark::Entity, mark::Column::EnrollId));
         mark::Entity::find()
@@ -545,6 +547,7 @@ async fn streaks<C: ConnectionTrait>(db: &C, me: &Me, limit: usize) -> Result<Ve
     let seen = own()
         .column(mark::Column::Day)
         .filter(mark::Column::Came.is_in([Came::Keldi, Came::Kechikdi]))
+        .filter(mark::Column::Day.gt(start))
         .order_by_desc(mark::Column::Day)
         .limit(1)
         .into_query();
@@ -560,10 +563,7 @@ async fn streaks<C: ConnectionTrait>(db: &C, me: &Me, limit: usize) -> Result<Ve
         .into_query();
     let missed = |only: Condition| {
         let m = |c: mark::Column| Expr::col((mark::Entity, c));
-        let after = Func::coalesce([
-            Expr::col(("e", "seen")),
-            Expr::val(NaiveDate::from_ymd_opt(2000, 1, 1).expect("sana")),
-        ]);
+        let after = Func::coalesce([Expr::col(("e", "seen")), Expr::val(start)]);
         let count = mark::Entity::find()
             .select_only()
             .expr(mark::Column::Id.count())
