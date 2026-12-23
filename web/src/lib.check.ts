@@ -1,6 +1,7 @@
 // bun src/lib.check.ts
 import assert from 'node:assert/strict';
-import { deviceName, digits, newPassword, phoneText, when } from './lib';
+import { readRows } from './excel';
+import { addDays, daysText, dayText, deviceName, digits, lasts, later, mondayOf, nearDay, newPassword, num, phoneText, today, weekday, when } from './lib';
 
 const now = Date.parse('2026-12-23T20:30:00Z'); // Toshkentda 24-dekabr 01:30
 assert.equal(when('2026-12-23T19:05:00Z', now), 'bugun, 00:05');
@@ -15,4 +16,22 @@ assert.equal(deviceName('Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537 Edg
 assert.equal(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 18 like Mac OS X) Version/18 Safari/604'), 'Safari, iPhone');
 assert.equal(deviceName(''), "Noma'lum qurilma");
 assert.match(newPassword(), /^[a-z2-9]{5}-[a-z2-9]{5}$/);
+assert.equal(today(now), '2026-12-24');
+assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+assert.equal(addDays('2028-03-01', -1), '2028-02-29');
+assert.equal(weekday('2027-03-01'), 1);
+assert.equal(mondayOf('2027-03-07'), '2027-03-01');
+assert.equal(dayText('2027-01-05', '2026'), '5-yanvar 2027');
+assert.equal(nearDay('2026-12-25', '2026-12-24'), 'Ertaga');
+assert.equal(nearDay('2026-12-28', '2026-12-24'), '28-dekabr, du');
+assert.equal(daysText([1, 3, 5]), 'Toq kunlar');
+assert.equal(daysText([2, 7]), 'Se, Yak');
+assert.equal(num(1250000), '1 250 000');
+assert.equal(later('09:45', 30), '10:15');
+assert.equal(lasts('09:00', '10:30'), 90);
+assert.deepEqual(readRows([['Ism-familiya', 'Telefon', 'Ota-onasi', 'Ota-ona telefoni', 'Guruh', "Eski qarz, so'm"], ['Ali', 901234567, null, null, 'Kimyo', '150 000'], [null, null], ['Vali', '+998 90 123', null, null, null, 'yoq']]), [
+  { line: 2, name: 'Ali', phone: '901234567', parent_name: '', parent_phone: '', group: 'Kimyo', debt: 150000 },
+  { line: 4, name: 'Vali', phone: '+998 90 123', parent_name: '', parent_phone: '', group: '', debt: -1 },
+]);
+assert.equal(typeof readRows([['Boshqa', 'jadval']]), 'string');
 console.log('lib: hammasi joyida');

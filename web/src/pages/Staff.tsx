@@ -4,7 +4,7 @@ import { IconArchive, IconCopy, IconEdit, IconKey, IconLock, IconPlus, IconShiel
 import { useState } from 'react';
 import { archiveRole, archiveStaff, createRole, createStaff, type RoleRow, type StaffRow, updateRole, updateStaff, useBranches, usePeople, useRoles } from '../api.gen';
 import { AREAS, type Area, areas, newPassword, phoneText, useMine, useSave } from '../lib';
-import { Card, Face, Fail, Form, Head, IconBtn, Line, Load, Phone, Sheet, useQuery } from '../ui';
+import { Ask, Card, Face, Form, Head, IconBtn, Line, Load, Phone, Sheet, useQuery } from '../ui';
 
 function StaffForm({ s, roles, onClose }: { s?: StaffRow; roles: RoleRow[]; onClose: () => void }) {
   const save = useSave(); const { me } = useMine(); const branches = (useBranches().data ?? []).filter((b) => !b.archived);
@@ -78,11 +78,10 @@ function Rights({ r }: { r: RoleRow }) {
 type Away = { name: string; text: string; run: () => Promise<unknown> };
 export default function Staff() {
   const { me } = useMine(); const people = usePeople(); const roles = useRoles(); const branches = useBranches().data ?? []; const q = useQuery();
-  const tab = q.get('tab') === 'rol' ? 'rol' : 'xodim'; const save = useSave();
+  const tab = q.get('tab') === 'rol' ? 'rol' : 'xodim';
   const [edit, setEdit] = useState<StaffRow | 'new'>(); const [role, setRole] = useState<{ r?: RoleRow; copy?: RoleRow }>(); const [away, setAway] = useState<Away>();
   const all = people.data && roles.data ? { people: people.data.filter((p) => !p.archived), roles: roles.data } : undefined;
   const both = { data: all, error: people.error ?? roles.error, refetch: () => { people.refetch(); roles.refetch(); } };
-  const close = () => { setAway(undefined); save.setError(''); };
   return (
     <>
       <Head title="Xodimlar va rollar" hint="Kim tizimga kiradi va nimani ko'radi">
@@ -112,9 +111,7 @@ export default function Staff() {
       </Tabs>
       {edit && all && <Sheet opened onClose={() => setEdit(undefined)} title={edit === 'new' ? "Xodim qo'shish" : edit.name}><StaffForm s={edit === 'new' ? undefined : edit} roles={all.roles} onClose={() => setEdit(undefined)} /></Sheet>}
       {role && <Sheet opened size="lg" onClose={() => setRole(undefined)} title={role.r?.name ?? (role.copy ? `${role.copy.name} nusxasi` : 'Yangi rol')}><RoleForm {...role} onClose={() => setRole(undefined)} /></Sheet>}
-      {away && <Sheet opened onClose={close} title={`${away.name}: arxivga solinsinmi?`}>
-        <Stack><Text size="sm">{away.text}</Text><Fail text={save.error} /><Row grow><Button variant="default" onClick={close}>Yo'q</Button><Button loading={save.busy} onClick={() => save.run(away.run, `${away.name} arxivga solindi`, close)}>Arxivga solish</Button></Row></Stack>
-      </Sheet>}
+      {away && <Ask {...away} onClose={() => setAway(undefined)} />}
     </>
   );
 }

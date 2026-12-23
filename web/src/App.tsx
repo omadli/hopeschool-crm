@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { type Icon, IconArchive, IconGridDots, IconHistory, IconHome, IconLogout, IconMoon, IconSettings, IconShieldCheck, IconSun, IconUserCircle } from '@tabler/icons-react';
+import { type Icon, IconArchive, IconCalendarWeek, IconGridDots, IconHistory, IconHome, IconLogout, IconMoon, IconSchool, IconSettings, IconShieldCheck, IconSun, IconUserCircle, IconUsers } from '@tabler/icons-react';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
@@ -16,20 +16,33 @@ const Settings = lazy(() => import('./pages/Settings'));
 const Staff = lazy(() => import('./pages/Staff'));
 const History = lazy(() => import('./pages/History'));
 const Archive = lazy(() => import('./pages/Archive'));
+const Students = lazy(() => import('./pages/Students'));
+const StudentPage = lazy(() => import('./pages/Students').then((m) => ({ default: m.StudentPage })));
+const Groups = lazy(() => import('./pages/Groups'));
+const GroupPage = lazy(() => import('./pages/Groups').then((m) => ({ default: m.GroupPage })));
+const Schedule = lazy(() => import('./pages/Schedule'));
 
-// Yangi sahifa = shu ro'yxatga bitta qator. tab: telefonda pastki menyuda turadi, qolgani "Yana" ichida.
-type Item = { to: string; label: string; icon: Icon; page: ReactNode; tab?: boolean; show: boolean };
+// Yangi sahifa = shu ro'yxatga bitta qator. one: bittasining sahifasi. tab: telefonda pastki menyuda turadi, qolgani "Yana" ichida.
+type Item = { to: string; label: string; icon: Icon; page: ReactNode; one?: ReactNode; tab?: boolean; show: boolean };
 function useMenu(): { title?: string; items: Item[] }[] {
-  const { me, settings, history } = useMine();
+  const { me, can, study, settings, history } = useMine();
   return [
     { items: [{ to: '/', label: 'Bosh sahifa', icon: IconHome, page: <Home />, tab: true, show: true }] },
     {
+      title: "O'quv",
+      items: [
+        { to: '/jadval', label: 'Jadval', icon: IconCalendarWeek, page: <Schedule />, tab: true, show: study },
+        { to: '/guruhlar', label: me.teacher ? 'Guruhlarim' : 'Guruhlar', icon: IconSchool, page: <Groups />, one: <GroupPage />, tab: true, show: study },
+        { to: '/oquvchilar', label: me.teacher ? "O'quvchilarim" : "O'quvchilar", icon: IconUsers, page: <Students />, one: <StudentPage />, tab: true, show: can('oquvchilar') },
+      ],
+    },
+    {
       title: 'Sozlamalar',
       items: [
-        { to: '/xodimlar', label: 'Xodimlar va rollar', icon: IconShieldCheck, page: <Staff />, tab: true, show: me.owner },
-        { to: '/sozlamalar', label: 'Markaz sozlamalari', icon: IconSettings, page: <Settings />, tab: true, show: settings },
+        { to: '/xodimlar', label: 'Xodimlar va rollar', icon: IconShieldCheck, page: <Staff />, show: me.owner },
+        { to: '/sozlamalar', label: 'Markaz sozlamalari', icon: IconSettings, page: <Settings />, show: settings },
         { to: '/tarix', label: 'Tarix va kirishlar', icon: IconHistory, page: <History />, show: history },
-        { to: '/arxiv', label: 'Arxiv', icon: IconArchive, page: <Archive />, show: settings },
+        { to: '/arxiv', label: 'Arxiv', icon: IconArchive, page: <Archive />, show: settings || can('arxiv') },
       ],
     },
     { items: [{ to: '/profil', label: 'Profilim', icon: IconUserCircle, page: <Profile />, show: true }] },
@@ -85,13 +98,14 @@ function Shell() {
           <Suspense fallback={<Center h={240}><Loader /></Center>}>
             <Routes>
               {items.map((i) => <Route key={i.to} path={i.to} element={i.page} />)}
+              {items.map((i) => i.one && <Route key={i.to} path={`${i.to}/:id`} element={i.one} />)}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
         </AppShell.Main>
       </AppShell>
       <nav className="tabs" aria-label="Asosiy menyu">
-        {tabs.map((i) => <Link key={i.to} to={i.to} className={`tab${on(i.to) ? ' active' : ''}`} aria-current={on(i.to) ? 'page' : undefined}><i.icon size={23} stroke={1.8} />{i.label.split(' ')[0].replace('Bosh', 'Asosiy').replace('Markaz', 'Sozlama')}</Link>)}
+        {tabs.map((i) => <Link key={i.to} to={i.to} className={`tab${on(i.to) ? ' active' : ''}`} aria-current={on(i.to) ? 'page' : undefined}><i.icon size={23} stroke={1.8} />{i.label.split(' ')[0].replace('Bosh', 'Asosiy').replace(/larim$/, 'lar')}</Link>)}
         <button type="button" className={`tab${rest.some((i) => on(i.to)) ? ' active' : ''}`} onClick={sheet.open}><IconGridDots size={23} stroke={1.8} />Yana</button>
       </nav>
       <Modal opened={more} onClose={sheet.close} className="sheet" radius="lg" centered title={<Text fw={700} size="lg">Hamma bo'limlar</Text>}>
