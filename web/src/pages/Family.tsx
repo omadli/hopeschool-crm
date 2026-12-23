@@ -1,7 +1,7 @@
 // Ota-ona va o'quvchi kabineti. Bitta so'rov hamma sahifaga yetadi.
 import { ActionIcon, Badge, Button, Grid, Group as Row, RingProgress, Stack, Text } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
-import { IconBrandTelegram, IconChevronLeft, IconChevronRight, IconPhone } from '@tabler/icons-react';
+import { IconBook2, IconBrandTelegram, IconCalendarMonth, IconChecklist, IconChevronLeft, IconChevronRight, IconClock, IconPhone, IconSchool, IconStar } from '@tabler/icons-react';
 import { type ReactNode, useState } from 'react';
 import { Came, type Family, type MarkRow, useCenter, useFamily } from '../api.gen';
 import { addDays, addMonths, dayText, DAYS, daysText, monthText, nearDay, phoneText, share, time, useMine, weekday } from '../lib';
@@ -37,7 +37,7 @@ function Calendar({ f }: { f: Family }) {
   const now = f.today.slice(0, 7); const [month, setMonth] = useState(now); const first = `${month}-01`; const rank = ['out', 'exc', 'lt', 'in'];
   const days = Array.from({ length: 31 }, (_, i) => addDays(first, i)).filter((d) => d.startsWith(month)); const step = (n: number) => setMonth(addMonths(month, n));
   return (
-    <Card title={monthText(month)} right={<Row gap={6} wrap="nowrap"><ActionIcon variant="default" size={38} aria-label="Oldingi oy" disabled={month <= f.since.slice(0, 7)} onClick={() => step(-1)}><IconChevronLeft size={18} /></ActionIcon><ActionIcon variant="default" size={38} aria-label="Keyingi oy" disabled={month >= addMonths(now, 1)} onClick={() => step(1)}><IconChevronRight size={18} /></ActionIcon></Row>}>
+    <Card icon={IconCalendarMonth} title={monthText(month)} right={<Row gap={6} wrap="nowrap"><ActionIcon variant="default" size={38} aria-label="Oldingi oy" disabled={month <= f.since.slice(0, 7)} onClick={() => step(-1)}><IconChevronLeft size={18} /></ActionIcon><ActionIcon variant="default" size={38} aria-label="Keyingi oy" disabled={month >= addMonths(now, 1)} onClick={() => step(1)}><IconChevronRight size={18} /></ActionIcon></Row>}>
       <div className="cal">
         {DAYS.map((d) => <div key={d} className="wd">{d}</div>)}
         {Array.from({ length: weekday(first) - 1 }, (_, i) => <div key={i} />)}
@@ -54,12 +54,12 @@ function Calendar({ f }: { f: Family }) {
 }
 function Coming({ f }: { f: Family }) {
   const list = nextOf(f).slice(0, 5);
-  return <Card title="Yaqin darslar">{!list.length && <Empty>Yaqin kunlarda dars yo'q</Empty>}{list.map((c) => { const g = groupOf(f, c.group_id); return <Line key={c.group_id + c.day + c.start} title={<GroupTag g={g} />} sub={[g.teacher, c.room].filter(Boolean).join(', ')} right={<><Text size="sm" fw={600}>{c.start}</Text><Text size="xs" c="dimmed">{nearDay(c.day, f.today)}</Text></>} />; })}</Card>;
+  return <Card icon={IconClock} title="Yaqin darslar">{!list.length && <Empty>Yaqin kunlarda dars yo'q</Empty>}{list.map((c) => { const g = groupOf(f, c.group_id); return <Line key={c.group_id + c.day + c.start} title={<GroupTag g={g} />} sub={[g.teacher, c.room].filter(Boolean).join(', ')} right={<><Text size="sm" fw={600}>{c.start}</Text><Text size="xs" c="dimmed">{nearDay(c.day, f.today)}</Text></>} />; })}</Card>;
 }
 function Tasks({ f, limit }: { f: Family; limit: number }) {
   const [all, setAll] = useState(false); const list = all ? f.tasks : f.tasks.slice(0, limit);
   return (
-    <Card title="Uyga vazifa">
+    <Card icon={IconBook2} title="Uyga vazifa">
       {!list.length && <Empty>Vazifa yo'q</Empty>}
       {list.map((t) => <div key={`${t.group_id} ${t.day}`} className="line" style={{ display: 'block' }}><Row justify="space-between" gap="xs"><GroupTag g={groupOf(f, t.group_id)} /><Text size="xs" c="dimmed">{dayText(t.day)} darsida berilgan</Text></Row>{t.text && <Text size="sm" mt={6} style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{t.text}</Text>}<Photos list={t.photos} base="/api/family/photos" /></div>)}
       {list.length < f.tasks.length && <Button fullWidth variant="default" mt="sm" onClick={() => setAll(true)}>Oldingi vazifalar</Button>}
@@ -69,7 +69,7 @@ function Tasks({ f, limit }: { f: Family; limit: number }) {
 function Grades({ f }: { f: Family }) {
   const [size, setSize] = useState(10); const list = f.marks.filter((m) => m.grade || m.remark);
   return (
-    <Card title={f.parent ? "Baholar va o'qituvchi izohi" : 'Baholar'}>
+    <Card icon={IconStar} title={f.parent ? "Baholar va o'qituvchi izohi" : 'Baholar'}>
       {!list.length && <Empty>Hali baho yo'q</Empty>}
       {list.slice(0, size).map((m) => <Line key={`${m.enroll_id} ${m.day}`} title={<GroupTag g={groupOf(f, m.group_id)} />} sub={<>{dayText(m.day)}{m.remark && <Text size="sm" c="bright" mt={3}>{m.remark}</Text>}</>} right={m.grade && <span className={`grade g${m.grade}`} role="img" aria-label={`Baho ${m.grade}`}>{m.grade}</span>} />)}
       {list.length > size && <Button fullWidth variant="default" mt="sm" onClick={() => setSize(size + 20)}>Yana ko'rsatish</Button>}
@@ -78,27 +78,27 @@ function Grades({ f }: { f: Family }) {
 }
 function Groups({ f }: { f: Family }) {
   const list = f.groups.filter((g) => g.open);
-  return <Card title={list.length > 1 ? 'Guruhlar' : 'Guruh'}>{!list.length && <Empty>Hozir guruhda emas</Empty>}{list.map((g) => <Line key={g.id} left={<Face name={g.teacher} />} title={<GroupTag g={g} />} sub={<>O'qituvchi: {g.teacher}<br />{daysText(g.days)}, {g.start}–{g.end}</>} right={g.trial && <Badge variant="light" color="violet" tt="none">Sinov darsi</Badge>} />)}</Card>;
+  return <Card icon={IconSchool} title={list.length > 1 ? 'Guruhlar' : 'Guruh'}>{!list.length && <Empty>Hozir guruhda emas</Empty>}{list.map((g) => <Line key={g.id} left={<Face name={g.teacher} />} title={<GroupTag g={g} />} sub={<>O'qituvchi: {g.teacher}<br />{daysText(g.days)}, {g.start}–{g.end}</>} right={g.trial && <Badge variant="light" color="violet" tt="none">Sinov darsi</Badge>} />)}</Card>;
 }
 function Contacts() {
   const c = useCenter().data; if (!c) return null;
   const call = (tel?: string) => tel && <Button key={tel} component="a" href={`tel:+998${tel}`} variant="default" leftSection={<IconPhone size={18} />}>{phoneText(tel)}</Button>;
   const link = (to: string | undefined, label: string) => to && <Button component="a" href={to} target="_blank" rel="noreferrer" variant="default" leftSection={<IconBrandTelegram size={18} />}>{label}</Button>;
   if (!c.phone && !c.channel && !c.group) return null;
-  return <Card title="Markaz bilan aloqa" hint={c.hours}><Stack gap="xs">{call(c.phone)}{call(c.phone2)}{link(c.channel, 'Telegram kanal')}{link(c.group, 'Telegram guruh')}</Stack></Card>;
+  return <Card icon={IconPhone} title="Markaz bilan aloqa" hint={c.hours}><Stack gap="xs">{call(c.phone)}{call(c.phone2)}{link(c.channel, 'Telegram kanal')}{link(c.group, 'Telegram guruh')}</Stack></Card>;
 }
 
 /** full: xodimning "Farzandlarim" sahifasi, baholar ham shu yerda. */
 export function FamilyHome({ full }: { full?: boolean }) {
   return (
-    <Page title={(first, parent) => (full ? 'Farzandlarim' : parent ? 'Farzandim' : `Salom, ${first}!`)}>{(f, name) => {
+    <Page title={(first, parent) => (full ? 'Farzandlarim' : parent ? 'Farzandim' : `Salom, ${first}!`)}>{(f) => {
       const next = nextOf(f)[0]; const now = f.marks.find((m) => m.day === f.today && m.came); const rate = share(inMonth(f));
       const soon = next && `${nearDay(next.day, f.today).toLowerCase()}, ${next.start}`;
       return (
         <>
           <Hero
-            top={name}
-            big={now ? `Bugun: ${stateOf(now)[0].toLowerCase()}` : next ? `Keyingi dars: ${soon}` : "Yaqin kunlarda dars yo'q"}
+            top={`Bugun, ${dayText(f.today)}`}
+            big={now ? stateOf(now)[0] : next ? `Keyingi dars: ${soon}` : "Yaqin kunlarda dars yo'q"}
             sub={now ? <>{groupOf(f, now.group_id).name}{next && `. Keyingi dars: ${soon}`}</> : next && [groupOf(f, next.group_id).name, next.room].filter(Boolean).join(', ')}
             right={rate !== undefined && <Stack gap={0} align="center" flex="none"><RingProgress size={84} thickness={8} roundCaps rootColor="rgba(255,255,255,.25)" sections={[{ value: rate, color: '#fff' }]} label={<Text ta="center" fw={700}>{rate}%</Text>} role="img" aria-label={`Shu oy darslarning ${rate} foiziga kelgan`} /><Text size="xs">Shu oy davomat</Text></Stack>}
           />
@@ -120,7 +120,7 @@ function Visits({ f }: { f: Family }) {
   return (
     <Grid gap="md">
       <Grid.Col span={{ base: 12, md: 5 }}><Calendar f={f} /></Grid.Col>
-      <Grid.Col span={{ base: 12, md: 7 }}><Card title="Darslar" hint={now.length ? `Shu oy ${now.length} ta darsdan ${came} tasiga kelgan` : undefined}>
+      <Grid.Col span={{ base: 12, md: 7 }}><Card icon={IconChecklist} title="Darslar" hint={now.length ? `Shu oy ${now.length} ta darsdan ${came} tasiga kelgan` : undefined}>
         {!list.length && <Empty>Hali davomat belgilanmagan</Empty>}
         {list.slice(0, size).map((m) => <Line key={`${m.enroll_id} ${m.day}`} left={<MarkIcon m={m} />} title={stateOf(m)[0]} sub={<GroupTag g={groupOf(f, m.group_id)} />} right={<Text size="sm">{dayText(m.day)}</Text>} />)}
         {list.length > size && <Button fullWidth variant="default" mt="sm" onClick={() => setSize(size + 20)}>Yana ko'rsatish</Button>}

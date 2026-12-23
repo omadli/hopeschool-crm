@@ -162,7 +162,7 @@ pub fn month(name: &str, f: &Family, text: String) -> Option<Widget> {
         count(Came::Kechikdi),
         count(Came::Kelmadi),
     );
-    let percent = (came + late) * 100 / all.len();
+    let percent = ((came + late) * 100 + all.len() / 2) / all.len();
     let mut cells: String = ["Du", "Se", "Cho", "Pa", "Ju", "Sha", "Yak"]
         .map(|d| format!("<i>{d}</i>"))
         .concat();

@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Avatar, Box, Button, Group as Row, Modal, type ModalProps, Pagination, Paper, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Alert, Avatar, Box, Button, Group as Row, Modal, type ModalProps, Pagination, Paper, Skeleton, Stack, Text, TextInput, ThemeIcon, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { type Icon, IconAlertCircle, IconMoodEmpty } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
@@ -19,12 +19,12 @@ export function Head({ title, hint, children }: { title: ReactNode; hint?: React
   );
 }
 
-export function Card({ title, hint, right, children }: { title?: ReactNode; hint?: ReactNode; right?: ReactNode; children: ReactNode }) {
+export function Card({ title, icon: I, hint, right, children }: { title?: ReactNode; icon?: Icon; hint?: ReactNode; right?: ReactNode; children: ReactNode }) {
   return (
     <Paper className="card" p={{ base: 'md', sm: 'lg' }}>
       {title && (
         <Row justify="space-between" align="flex-start" wrap="nowrap" mb="sm">
-          <div style={{ minWidth: 0 }}><Title order={2} size="h4">{title}</Title>{hint && <Text size="sm" c="dimmed">{hint}</Text>}</div>
+          <Row gap="sm" wrap="nowrap" align={hint ? 'flex-start' : 'center'} style={{ minWidth: 0 }}>{I && <ThemeIcon variant="light" size={34} radius="md" flex="none"><I size={20} stroke={1.8} /></ThemeIcon>}<div style={{ minWidth: 0 }}><Title order={2} size="h4">{title}</Title>{hint && <Text size="sm" c="dimmed">{hint}</Text>}</div></Row>
           {right && <Box flex="none">{right}</Box>}
         </Row>
       )}

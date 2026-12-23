@@ -1,5 +1,5 @@
 import { Badge, Button, SimpleGrid, Text } from '@mantine/core';
-import { IconDeviceDesktop, IconDeviceMobile } from '@tabler/icons-react';
+import { IconDeviceDesktop, IconDeviceMobile, IconDevices, IconUserCircle } from '@tabler/icons-react';
 import { useState } from 'react';
 import { endOthers, endSession, useMySessions } from '../api.gen';
 import { deviceName, phoneText, useMine, useSave, when } from '../lib';
@@ -12,11 +12,11 @@ export function Profile() {
     <>
       <Head title="Profilim" />
       <SimpleGrid cols={{ base: 1, lg: 2 }} style={{ alignItems: 'start' }}>
-        <Card title="Men">
+        <Card icon={IconUserCircle} title="Men">
           <Line left={<Face name={me.name} size={48} />} title={me.name} sub={<>{me.role}<br />{phoneText(me.phone)}</>} />
           {me.password ? <Button variant="default" mt="md" onClick={() => setChange(true)}>Parolni almashtirish</Button> : <Text size="sm" c="dimmed" mt="md">Telegram bot orqali parolsiz kirasiz</Text>}
         </Card>
-        <Card title="Qayerdan kirganman" hint="Tanimagan qurilma bo'lsa, darrov chiqaring va parolni almashtiring">
+        <Card icon={IconDevices} title="Qayerdan kirganman" hint="Tanimagan qurilma bo'lsa, darrov chiqaring va parolni almashtiring">
           <Fail text={save.error} />
           <Load of={open}>{(list) => (
             <>

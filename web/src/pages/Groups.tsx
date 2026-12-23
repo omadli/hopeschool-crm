@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Group as Row, Menu, NumberInput, Progress, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
-import { IconArchive, IconCalendarShare, IconChecklist, IconDots, IconEdit, IconPlus, IconUserPlus } from '@tabler/icons-react';
+import { IconArchive, IconCalendarShare, IconChecklist, IconDots, IconEdit, IconPlus, IconUserPlus, IconUsers } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { archiveGroup, createGroup, type GroupRow, type PlanRow, updateGroup, useBranches, useCourses, useSchedule, useTeachers } from '../api.gen';
@@ -109,7 +109,7 @@ export function GroupPage() {
               {live && g.next && <Text size="sm" className="note" mt="md">Yangi jadval {dayText(g.next.from)}dan: {planText(g.next)}</Text>}
               {live && moves.map((l) => <Text key={l.moved!.id} component={Link} to={`/jadval?kun=${l.day}`} size="sm" className="note" display="block" mt="md">{l.moved!.from === l.day ? `${dayText(l.day)} kungi dars: ${l.start}, ${l.room}` : `${dayText(l.moved!.from)} kungi dars ${dayText(l.day)}, ${l.start}ga ko'chirilgan`}</Text>)}
             </Card>
-            {can('oquvchilar') && <Card title="O'quvchilar"><StudentTable filter={{ group: g.id, status: g.archived ? 'ketgan' : 'hozir' }} /></Card>}
+            {can('oquvchilar') && <Card icon={IconUsers} title="O'quvchilar"><StudentTable filter={{ group: g.id, status: g.archived ? 'ketgan' : 'hozir' }} /></Card>}
           </Stack>
           {open === 'edit' && <GroupForm g={g} onClose={close} />}
           {open === 'move' && <MoveModal g={g} onClose={close} />}
