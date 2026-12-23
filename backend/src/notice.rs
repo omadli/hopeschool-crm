@@ -1,0 +1,380 @@
+//! Ota-ona va o'quvchiga botdan boradigan xabarlar: davomat, baho va uyga vazifa.
+//! Navbatda faqat "kimga, qaysi dars haqida" turadi. Matn yuborish paytida bazadan yoziladi:
+//! o'qituvchi shu orada tuzatsa, to'g'risi boradi. Yuborilgandan keyin tuzatsa, "Tuzatildi" deb qayta boradi.
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+
+use chrono::{DateTime, Timelike, Utc};
+use reqwest::multipart::Form;
+use sea_orm::{
+    ActiveValue::Set, Condition, QueryOrder, QuerySelect, entity::prelude::*, sea_query::OnConflict,
+};
+use serde_json::json;
+
+use crate::{
+    bot::{self, Bot, Fail},
+    entity::{chat, enroll, lesson, mark, mark::Came, message, photo, student, study_group},
+    telegram,
+    timetable::{day_text, today},
+};
+
+/// Kechiktiriladigan vaqt, millisekund.
+const MINUTE: i64 = 60_000;
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    /// Faqat ota-onaga
+    Davomat,
+    /// Baho va uyga vazifa bitta xabarda
+    Dars,
+}
+impl Kind {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Davomat => "davomat",
+            Self::Dars => "dars",
+        }
+    }
+    /// Adashib bosilganini tuzatishga ulgurish uchun.
+    fn delay(self) -> i64 {
+        match self {
+            Self::Davomat => MINUTE,
+            Self::Dars => 5 * MINUTE,
+        }
+    }
+}
+
+/// Darsdagi o'zgarish bilan bitta tranzaksiyada chaqiriladi: biri yozilib, ikkinchisi yo'qolib qolmaydi.
+pub async fn queue<C: ConnectionTrait>(
+    db: &C,
+    lesson: &lesson::Model,
+    kind: Kind,
+    enrolls: Vec<enroll::Model>,
+) -> Result<(), DbErr> {
+    // Eski darsni tartibga solish hech kimni bezovta qilmaydi.
+    if lesson.day < today() - chrono::Days::new(1) {
+        return Ok(());
+    }
+    let kids: BTreeMap<i64, student::Model> = student::Entity::find()
+        .filter(student::Column::Id.is_in(enrolls.iter().map(|e| e.student_id)))
+        .filter(student::Column::ArchivedAt.is_null())
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s))
+        .collect();
+    let phones = kids.values().flat_map(|s| [&s.phone, &s.parent_phone]);
+    let chats = chat::Entity::find()
+        .filter(chat::Column::Phone.is_in(phones.flatten()))
+        .filter(chat::Column::OffAt.is_null())
+        .all(db)
+        .await?;
+    let due = Utc::now().timestamp_millis() + kind.delay();
+    let mut rows = vec![];
+    for e in &enrolls {
+        let Some(kid) = kids.get(&e.student_id) else {
+            continue;
+        };
+        for c in chats.iter().filter(|c| reads(kid, c, kind)) {
+            rows.push(message::ActiveModel {
+                telegram_id: Set(c.telegram_id),
+                kind: Set(kind.key().into()),
+                lesson_id: Set(lesson.id),
+                enroll_id: Set(e.id),
+                due: Set(due),
+                last: Set(String::new()),
+                error: Set(String::new()),
+                ..Default::default()
+            });
+        }
+    }
+    if rows.is_empty() {
+        return Ok(());
+    }
+    use message::Column::{Due, EnrollId, Error, Kind as K, LessonId, SentAt, TelegramId};
+    let again = OnConflict::columns([TelegramId, K, LessonId, EnrollId])
+        .update_columns([Due, SentAt, Error])
+        .to_owned();
+    message::Entity::insert_many(rows)
+        .on_conflict(again)
+        .exec_without_returning(db)
+        .await?;
+    Ok(())
+}
+fn is_parent(kid: &student::Model, c: &chat::Model) -> bool {
+    kid.parent_phone.as_ref() == Some(&c.phone)
+}
+fn reads(kid: &student::Model, c: &chat::Model, kind: Kind) -> bool {
+    is_parent(kid, c) || (kind == Kind::Dars && kid.phone.as_ref() == Some(&c.phone))
+}
+
+enum Letter {
+    /// Aytadigan gap qolmagan
+    Nothing,
+    /// Rasm hali guruhga yuklanmoqda
+    Later,
+    Ready {
+        text: String,
+        photos: Vec<String>,
+    },
+}
+/// Avval xabar ketgan bo'lsa, bekor bo'lgani ham aytiladi: ota-onada eskisi qolib ketmasin.
+fn taken_back(m: &message::Model, text: String) -> Letter {
+    if m.last.is_empty() {
+        return Letter::Nothing;
+    }
+    Letter::Ready {
+        text,
+        photos: vec![],
+    }
+}
+async fn compose(
+    db: &DatabaseConnection,
+    m: &message::Model,
+    now: DateTime<Utc>,
+) -> Result<Letter, DbErr> {
+    let kind = match m.kind.as_str() {
+        "davomat" => Kind::Davomat,
+        "dars" => Kind::Dars,
+        _ => return Ok(Letter::Nothing),
+    };
+    let c = chat::Entity::find_by_id(m.telegram_id).one(db).await?;
+    let l = lesson::Entity::find_by_id(m.lesson_id).one(db).await?;
+    let e = enroll::Entity::find_by_id(m.enroll_id).one(db).await?;
+    let (Some(c), Some(l), Some(e)) = (c, l, e) else {
+        return Ok(Letter::Nothing);
+    };
+    let kid = student::Entity::find_by_id(e.student_id).one(db).await?;
+    // Navbatda turganda raqam almashgan yoki o'quvchi arxivga tushgan bo'lishi mumkin.
+    let Some(kid) = kid.filter(|k| {
+        c.off_at.is_none()
+            && k.archived_at.is_none()
+            && reads(k, &c, kind)
+            && crate::family::inside(&e, l.day)
+    }) else {
+        return Ok(Letter::Nothing);
+    };
+    let group = study_group::Entity::find_by_id(l.group_id).one(db).await?;
+    let place = format!(
+        "{}, {} {}",
+        group.map(|g| g.name).unwrap_or_default(),
+        day_text(l.day),
+        l.start
+    );
+    let mark = mark::Entity::find()
+        .filter(mark::Column::LessonId.eq(l.id))
+        .filter(mark::Column::EnrollId.eq(e.id))
+        .one(db)
+        .await?;
+    if kind == Kind::Davomat {
+        let Some((came, reason)) = mark.and_then(|m| Some((m.came?, m.reason))) else {
+            return Ok(taken_back(
+                m,
+                format!("{}: davomat belgisi olib tashlandi\n{place}", kid.name),
+            ));
+        };
+        let head = match came {
+            Came::Keldi => format!("✅ {} darsga keldi", kid.name),
+            Came::Kechikdi => format!("⏰ {} darsga kechikib keldi", kid.name),
+            Came::Kelmadi if reason.is_empty() => format!("❌ {} darsga kelmadi", kid.name),
+            Came::Kelmadi => format!("❌ {} darsga kelmadi\nSababi: {reason}", kid.name),
+        };
+        return Ok(Letter::Ready {
+            text: format!("{head}\n{place}"),
+            photos: vec![],
+        });
+    }
+    let mut parts = vec![];
+    if let Some(mark) = mark {
+        if let Some(grade) = mark.grade {
+            parts.push(format!("Baho: {grade}"));
+        }
+        if !mark.remark.is_empty() && is_parent(&kid, &c) {
+            parts.push(format!("O'qituvchi izohi: {}", mark.remark));
+        }
+    }
+    if !l.homework.is_empty() {
+        parts.push(format!("📝 Uyga vazifa:\n{}", l.homework));
+    }
+    let shots: Vec<(Option<String>, DateTime<Utc>)> = photo::Entity::find()
+        .select_only()
+        .columns([photo::Column::FileId, photo::Column::At])
+        .filter(photo::Column::LessonId.eq(l.id))
+        .order_by_asc(photo::Column::Id)
+        .into_tuple()
+        .all(db)
+        .await?;
+    let patience = now - chrono::Duration::minutes(15);
+    if shots.iter().any(|(id, at)| id.is_none() && *at > patience) {
+        return Ok(Letter::Later);
+    }
+    let total = shots.len();
+    let photos: Vec<String> = shots
+        .into_iter()
+        .filter_map(|(id, _)| id.filter(|x| !x.is_empty()))
+        .collect();
+    if photos.len() < total {
+        parts.push("Vazifa rasmini kabinetda oching: crm.hopeschool.uz".into());
+    } else if total > 0 && l.homework.is_empty() {
+        parts.push("📝 Uyga vazifa rasmda".into());
+    }
+    if parts.is_empty() {
+        return Ok(taken_back(
+            m,
+            format!("{}: baho va vazifa olib tashlandi\n{place}", kid.name),
+        ));
+    }
+    Ok(Letter::Ready {
+        text: format!("📘 {}\n{place}\n\n{}", kid.name, parts.join("\n\n")),
+        photos,
+    })
+}
+
+async fn send(
+    bot: &Bot,
+    to: i64,
+    text: &str,
+    photos: &[String],
+    now: DateTime<Utc>,
+) -> Result<(), Fail> {
+    // Kechasi ovozsiz.
+    let hour = (now + chrono::Duration::hours(5)).hour();
+    let quiet = !(7..22).contains(&hour);
+    let form = || {
+        Form::new()
+            .text("chat_id", to.to_string())
+            .text("disable_notification", quiet.to_string())
+    };
+    // Rasm tagidagi yozuv 1024 belgidan oshmaydi.
+    let short = text.encode_utf16().count() <= 1000;
+    if photos.is_empty() || !short {
+        let form = form().text("text", text.to_owned());
+        bot.call("sendMessage", form).await?;
+    }
+    let caption = if short { text } else { "" };
+    let got = match photos {
+        [] => return Ok(()),
+        [one] => {
+            let form = form()
+                .text("photo", one.clone())
+                .text("caption", caption.to_owned());
+            bot.call("sendPhoto", form).await
+        }
+        many => {
+            let list = many.iter().enumerate().map(|(i, id)| {
+                let caption = if i == 0 { caption } else { "" };
+                json!({"type": "photo", "media": id, "caption": caption})
+            });
+            let list = json!(list.collect::<Vec<_>>()).to_string();
+            bot.call("sendMediaGroup", form().text("media", list)).await
+        }
+    };
+    match got {
+        // Bot almashgan bo'lsa, eski file_id ishlamaydi: vazifa matni baribir borsin.
+        Err(Fail::Refused(why)) if why.contains("file") && short => {
+            tracing::warn!("rasm ketmadi: {why}");
+            let text = format!("{text}\n\nVazifa rasmini kabinetda oching: crm.hopeschool.uz");
+            bot.call("sendMessage", form().text("text", text)).await?;
+            Ok(())
+        }
+        other => other.map(|_| ()),
+    }
+}
+
+/// Vaqti kelganlarini yuboradi. Bitta odamga ketmasa, qolganlari kutib qolmaydi.
+pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
+    let started = std::time::Instant::now();
+    let rows = message::Entity::find()
+        .filter(message::Column::SentAt.is_null())
+        // Deploy paytida eski kod yangi turdagi xabarga tegmaydi.
+        .filter(message::Column::Kind.is_in([Kind::Davomat.key(), Kind::Dars.key()]))
+        .filter(message::Column::Error.eq(""))
+        .filter(message::Column::Due.lte(now.timestamp_millis()))
+        .order_by_asc(message::Column::Due)
+        .order_by_asc(message::Column::Id)
+        .limit(25)
+        .all(db)
+        .await?;
+    for m in rows {
+        // Navbatchilik 2 daqiqa: undan oldin tugatiladi, aks holda boshqa nusxa takror yuboradi.
+        if started.elapsed() > Duration::from_secs(50) {
+            break;
+        }
+        // Shu orada o'qituvchi yana tuzatgan bo'lsa, muddati boshqa: yangi navbatiga tegilmaydi.
+        let own = Condition::all()
+            .add(message::Column::Id.eq(m.id))
+            .add(message::Column::Due.eq(m.due));
+        let row = || message::Entity::update_many().filter(own.clone());
+        let done = row().col_expr(message::Column::SentAt, Expr::value(Utc::now()));
+        let (text, photos) = match compose(db, &m, now).await? {
+            Letter::Ready { text, photos } => (text, photos),
+            Letter::Nothing => {
+                done.exec(db).await?;
+                continue;
+            }
+            Letter::Later => {
+                let due = now.timestamp_millis() + MINUTE / 3;
+                row()
+                    .col_expr(message::Column::Due, Expr::value(due))
+                    .exec(db)
+                    .await?;
+                continue;
+            }
+        };
+        let whole = format!("{text}\n{}", photos.join(" "));
+        if whole == m.last {
+            done.exec(db).await?;
+            continue;
+        }
+        let text = if m.last.is_empty() {
+            text
+        } else {
+            format!("✏️ Tuzatildi\n\n{text}")
+        };
+        match send(bot, m.telegram_id, &text, &photos, now).await {
+            Ok(()) => {
+                message::Entity::update_many()
+                    .col_expr(message::Column::Last, Expr::value(whole))
+                    .filter(message::Column::Id.eq(m.id))
+                    .exec(db)
+                    .await?;
+                done.exec(db).await?;
+            }
+            Err(Fail::Refused(why)) if !why.contains("Unauthorized") => {
+                let gone = ["Forbidden", "chat not found", "deactivated"];
+                if gone.iter().any(|x| why.contains(x)) {
+                    telegram::switch(db, m.telegram_id, false).await?;
+                }
+                tracing::warn!(message = m.id, "xabar ketmadi: {why}");
+                row()
+                    .col_expr(message::Column::Error, Expr::value(why))
+                    .exec(db)
+                    .await?;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// `site`: tashqi manzil. Berilmasa, bot xabar qabul qilmaydi (kompyuterdagi nusxa saytnikini tortib olmasin).
+pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, site: Option<String>, secret: Arc<str>) {
+    if let Some(site) = site {
+        let hook = || {
+            Form::new()
+                .text("url", format!("{site}/api/telegram/webhook"))
+                .text("secret_token", secret.to_string())
+                .text("allowed_updates", r#"["message","my_chat_member"]"#)
+        };
+        while let Err(e) = bot.call("setWebhook", hook()).await {
+            tracing::warn!("bot ulanmadi: {e:?}");
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    }
+    loop {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        if !matches!(bot::take_turn(&db, bot::PEOPLE_TURN).await, Ok(true)) {
+            continue;
+        }
+        let result = tick(&db, &bot, Utc::now()).await;
+        bot::end_turn(&db, bot::PEOPLE_TURN, result).await;
+    }
+}

@@ -14,14 +14,31 @@ ask() { printf 'url = "%s/bot%s/%s"\n' "${TELEGRAM_API:-https://api.telegram.org
 ask getMe | grep -q '"ok":true' || { echo "Telegram bu tokenni tanimadi"; exit 1; }
 
 echo "Bot ko'rgan guruhlar:"
-ask getUpdates | grep -o '"id":-100[0-9]*,"title":"[^"]*"' | sort -u | sed 's/"id":\(-[0-9]*\),"title":"\(.*\)"/  \1  \2/' || echo "  yo'q: guruhga /start yozib, qayta ishga tushiring yoki raqamini o'zingiz yozing"
+ask getUpdates | grep -o '"id":-100[0-9]*,"title":"[^"]*"' | sort -u | sed 's/"id":\(-[0-9]*\),"title":"\(.*\)"/  \1  \2/' || echo "  ko'rinmadi: guruhga /start yozing. Bot ulangan bo'lsa raqamini o'zi aytadi, bo'lmasa shu skriptni qayta ishga tushiring"
 group=$(now TELEGRAM_GROUP_ID)
 read -rp "Guruh raqami${group:+ (Enter: $group)}: " new
 group=${new:-$group}
 [[ "$group" =~ ^-100[0-9]+$ ]] || { echo "Guruh raqami -100 bilan boshlanadi"; exit 1; }
 
+site=$(now SITE_URL); site=${site:-https://crm.hopeschool.uz}
+read -rp "Saytning tashqi manzili (Enter: $site): " new
+site=${new:-$site}; site=${site%/}
+[[ "$site" =~ ^https://[a-z0-9.-]+$ ]] || { echo "Manzil https:// bilan boshlanadi"; exit 1; }
+other=$(ask getWebhookInfo | grep -o '"url":"[^"]*"' | cut -d'"' -f4 || true)
+if [ -n "$other" ] && [ "$other" != "$site/api/telegram/webhook" ]; then
+  echo "Bu botning xabarlarini hozir boshqa dastur oladi: $other"
+  read -rp "CRM'ga o'tkazilsinmi? U dastur xabar olmay qoladi (ha/yo'q): " new
+  [ "$new" = ha ] || { echo "Hech narsa o'zgarmadi"; exit 1; }
+fi
+
 put TELEGRAM_BOT_TOKEN "$token"
+put SITE_URL "$site"
 put TELEGRAM_GROUP_ID "$group"
 # Sayt to'xtamaydi: yangi sozlama bilan ikkinchi nusxa ko'tariladi.
 ./deploy.sh "$IMAGE"
+for i in $(seq 15); do
+  ask getWebhookInfo | grep -qF "\"url\":\"$site/api/telegram/webhook\"" && break
+  [ "$i" = 15 ] && { echo "XATO: bot saytga ulanmadi. Sababi: scripts/loglar.sh api"; exit 1; }
+  sleep 2
+done
 echo "Ulandi. Topic'lar bir daqiqa ichida ochiladi. Tekshirish: scripts/telegram.sh \"Salom\""

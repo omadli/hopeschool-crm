@@ -379,6 +379,44 @@ pub mod bot_state {
     }
     no_relations!();
 }
+/// Botga ulangan Telegram profili. Kimligi telefon raqamidan bilinadi, bitta raqamga bir nechta profil ulanadi.
+pub mod chat {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "chat")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub telegram_id: i64,
+        pub phone: String,
+        pub linked_at: DateTimeUtc,
+        /// Odam botni to'xtatgan
+        pub off_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+/// Botdan boradigan xabar: bitta odamga, bitta dars haqida.
+pub mod message {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "message")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub telegram_id: i64,
+        /// davomat | dars
+        pub kind: String,
+        pub lesson_id: i64,
+        pub enroll_id: i64,
+        /// Yuborish vaqti, millisekund
+        pub due: i64,
+        /// Oxirgi yuborilgani: o'zgarmagan bo'lsa takror bormaydi
+        pub last: String,
+        pub sent_at: Option<DateTimeUtc>,
+        /// Telegram olmagan bo'lsa, sababi
+        pub error: String,
+    }
+    no_relations!();
+}
 pub mod photo {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]

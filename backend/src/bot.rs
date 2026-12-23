@@ -32,7 +32,7 @@ impl Topic {
     fn of(a: &audit::Model) -> Self {
         let starts = |list: &[&str]| list.iter().any(|x| a.what.starts_with(x));
         let person = starts(&["O'quvchi", "Xodim", "Rahbar"]);
-        if starts(&["Kabinet"]) || (a.kind == "add" && person) {
+        if starts(&["Kabinet", "Botga"]) || (a.kind == "add" && person) {
             PEOPLE
         } else if starts(&["O'quvchi", "Guruh", "Dars", "Jurnal", "Bayram", "Kurs"]) {
             STUDY
@@ -77,7 +77,7 @@ impl Bot {
             group,
         })
     }
-    async fn call(&self, method: &str, form: Form) -> Result<Value, Fail> {
+    pub(crate) async fn call(&self, method: &str, form: Form) -> Result<Value, Fail> {
         let url = format!("{}/bot{}/{method}", self.api, self.token);
         let answer = self.http.post(url).multipart(form).send().await?;
         let mut v: Value = answer.json().await?;
@@ -380,17 +380,30 @@ async fn put(db: &DatabaseConnection, key: &str, value: i64) -> Result<(), Fail>
         .await?;
     Ok(())
 }
-const LEASE: &str = "navbatchi";
+pub const GROUP_TURN: &str = "navbatchi";
+pub const PEOPLE_TURN: &str = "xabarchi";
 /// Bir nechta nusxadan faqat bittasi yuboradi. Navbatchi o'chib qolsa, 2 daqiqadan keyin boshqasi oladi.
-pub async fn take_turn(db: &DatabaseConnection) -> Result<bool, DbErr> {
+pub async fn take_turn(db: &DatabaseConnection, turn: &str) -> Result<bool, DbErr> {
     let now = Utc::now().timestamp();
     let got = bot_state::Entity::update_many()
         .col_expr(bot_state::Column::Value, Expr::value(now + 120))
-        .filter(bot_state::Column::Key.eq(LEASE))
+        .filter(bot_state::Column::Key.eq(turn))
         .filter(bot_state::Column::Value.lte(now))
         .exec(db)
         .await?;
     Ok(got.rows_affected == 1)
+}
+/// Navbatni bo'shatadi. Xato bo'lsa, birozdan keyin yana uriniladi.
+pub(crate) async fn end_turn(db: &DatabaseConnection, turn: &str, result: Result<(), Fail>) {
+    let pause = match result {
+        Ok(()) => 0,
+        Err(Fail::Wait(n)) => n,
+        Err(e) => {
+            tracing::warn!("{turn} yubora olmadi: {e:?}");
+            60
+        }
+    };
+    let _ = put(db, turn, Utc::now().timestamp() + pause).await;
 }
 
 // --- server xatolari ---
@@ -438,17 +451,10 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>) {
         {
             tracing::warn!("guruhga xato xabari ketmadi: {e:?}");
         }
-        if !matches!(take_turn(&db).await, Ok(true)) {
+        if !matches!(take_turn(&db, GROUP_TURN).await, Ok(true)) {
             continue;
         }
-        let pause = match bot.tick(&db, TimeDelta::seconds(10)).await {
-            Ok(()) => 0,
-            Err(Fail::Wait(n)) => n,
-            Err(e) => {
-                tracing::warn!("guruhga yuborilmadi: {e:?}");
-                60
-            }
-        };
-        let _ = put(&db, LEASE, Utc::now().timestamp() + pause).await;
+        let result = bot.tick(&db, TimeDelta::seconds(10)).await;
+        end_turn(&db, GROUP_TURN, result).await;
     }
 }

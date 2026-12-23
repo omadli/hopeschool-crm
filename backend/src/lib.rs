@@ -6,6 +6,7 @@ pub mod family;
 pub mod groups;
 pub mod journal;
 pub mod migration;
+pub mod notice;
 pub mod photo;
 pub mod settings;
 pub mod staff;

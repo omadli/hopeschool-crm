@@ -14,6 +14,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0003),
             Box::new(M0004),
             Box::new(M0005),
+            Box::new(M0006),
         ]
     }
 }
@@ -521,6 +522,60 @@ impl MigrationTrait for M0005 {
             "INSERT INTO bot_state (key, value) VALUES ('navbatchi', 0)",
             "ALTER TABLE photo ADD COLUMN file_id text",
             "CREATE INDEX ix_photo_wait ON photo (id) WHERE file_id IS NULL",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0006;
+
+impl MigrationName for M0006 {
+    fn name(&self) -> &str {
+        "m0006_bot_xabarlari"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0006 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let tables = [
+            Table::create()
+                .table("chat")
+                .col(big_integer("telegram_id").primary_key())
+                .col(string("phone"))
+                .col(timestamp_with_time_zone("linked_at"))
+                .col(timestamp_with_time_zone_null("off_at"))
+                .to_owned(),
+            Table::create()
+                .table("message")
+                .col(id())
+                .col(big_integer("telegram_id"))
+                .col(string("kind"))
+                .col(big_integer("lesson_id"))
+                .col(big_integer("enroll_id"))
+                .col(big_integer("due"))
+                .col(text("last"))
+                .col(timestamp_with_time_zone_null("sent_at"))
+                .col(text("error"))
+                .foreign_key(
+                    ForeignKey::create()
+                        .from_col("telegram_id")
+                        .to("chat", "telegram_id"),
+                )
+                .foreign_key(&mut link("lesson_id", "lesson"))
+                .foreign_key(&mut link("enroll_id", "enroll"))
+                .to_owned(),
+        ];
+        for table in tables {
+            m.create_table(table).await?;
+        }
+        for sql in [
+            "CREATE INDEX ix_chat_phone ON chat (phone)",
+            "CREATE UNIQUE INDEX ux_message ON message (telegram_id, kind, lesson_id, enroll_id)",
+            "CREATE INDEX ix_message_wait ON message (due, id) WHERE sent_at IS NULL AND error = ''",
+            "INSERT INTO bot_state (key, value) VALUES ('xabarchi', 0)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

@@ -100,19 +100,24 @@ jobs:
           deploy/deploy.sh "$from"
           printf 'Mashq Rahbar\n900000009\nmashq-parol-1\nmashq-parol-1\n' | scripts/admin.sh
           node e2e/uzilish.mjs http://127.0.0.1:8092 deploy/deploy.sh "$NEW"
+      # Brauzer testlari bot ulangan holda o'tadi.
+      - name: Telegram guruhini ulash
+        run: |
+          echo "TELEGRAM_API=http://172.17.0.1:8099" >> "$GITHUB_ENV"
+          export TELEGRAM_API=http://172.17.0.1:8099
+          nohup node e2e/telegram.mjs > telegram.log 2>&1 &
+          sleep 1
+          printf '123456:sinov-sinov-sinov-sinov-sinov-sinov\n-1001234567890\n\n' | scripts/guruh.sh
       - uses: oven-sh/setup-bun@v2.2.0
       - name: Brauzer testlari
         working-directory: e2e
         run: bun install --frozen-lockfile && bunx playwright test
-      - name: Telegram guruhi ulanadimi, nusxa olinib tiklanadimi
-        env: { TELEGRAM_API: "http://172.17.0.1:8099" }
+      - name: Baza nusxasi olinib, tiklanadimi
+        run: scripts/backup.sh
+      - name: Telegram'ga hammasi ketdimi
         run: |
-          node e2e/telegram.mjs > telegram.log & sleep 1
-          printf '123456:sinov-sinov-sinov-sinov-sinov-sinov\n-1001234567890\n' | scripts/guruh.sh
-          for _ in $(seq 40); do grep -q sendPhoto telegram.log && break; sleep 1; done
-          scripts/backup.sh
           sort telegram.log | uniq -c
-          [ "$(grep -c createForumTopic telegram.log)" = 6 ]; grep -q sendPhoto telegram.log; grep -q sendDocument telegram.log
+          for m in setWebhook createForumTopic sendMessage sendPhoto sendDocument; do grep -q "$m" telegram.log || { echo "::error::$m ketmadi"; exit 1; }; done
       - if: failure()
         run: docker ps -a; docker ps -q --filter name=api- | xargs -r -n1 docker logs --tail 100
       - if: failure()

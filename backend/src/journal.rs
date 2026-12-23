@@ -25,7 +25,7 @@ use crate::{
         enroll, lesson, mark, mark::Came, photo, setting, student, student_note, study_group,
     },
     groups::{self, Range},
-    students,
+    notice, students,
     timetable::{day_text, tashkent, today},
 };
 
@@ -241,6 +241,17 @@ pub(crate) async fn open(
     Ok(Open { txn, group, lesson })
 }
 impl Open {
+    /// Shu darsdagilarning ota-onasiga va o'ziga botdan xabar. `only` berilmasa, hammasiga.
+    pub async fn tell(&self, kind: notice::Kind, only: Option<Vec<i64>>) -> Result<(), DbErr> {
+        let mut enrolls = enroll::Entity::find()
+            .filter(enroll::Column::GroupId.eq(self.group.id))
+            .filter(on_day(self.lesson.day));
+        if let Some(ids) = only {
+            enrolls = enrolls.filter(enroll::Column::Id.is_in(ids));
+        }
+        let enrolls = enrolls.all(&self.txn).await?;
+        notice::queue(&self.txn, &self.lesson, kind, enrolls).await
+    }
     /// Belgi birinchi marta qo'yilganda kim qo'ygani uning o'zida turadi, tarixga faqat tuzatish yoziladi.
     pub async fn done(self, me: &Me, changes: Vec<String>) -> Result<(), ApiError> {
         if !changes.is_empty() {
@@ -341,7 +352,7 @@ pub async fn save_marks(
     let mut kids = at
         .pupils(form.items.iter().map(|i| i.enroll_id).collect())
         .await?;
-    let mut changes = vec![];
+    let (mut changes, mut touched) = (vec![], vec![]);
     for item in form.items {
         // Bir o'quvchi ikki marta yuborilsa, birinchisi olinadi.
         let Some((name, old)) = kids.remove(&item.enroll_id) else {
@@ -365,7 +376,9 @@ pub async fn save_marks(
             row.reason = Set(reason);
         })
         .await?;
+        touched.push(item.enroll_id);
     }
+    at.tell(notice::Kind::Davomat, Some(touched)).await?;
     at.done(&me, changes).await
 }
 
@@ -415,6 +428,8 @@ pub async fn save_grade(
         row.remark = Set(remark);
     })
     .await?;
+    at.tell(notice::Kind::Dars, Some(vec![form.enroll_id]))
+        .await?;
     at.done(&me, changes).await
 }
 
@@ -439,6 +454,7 @@ pub async fn save_homework(
     let mut row: lesson::ActiveModel = at.lesson.clone().into();
     row.homework = Set(text.into());
     row.update(&at.txn).await?;
+    at.tell(notice::Kind::Dars, None).await?;
     let changes = if old.is_empty() {
         vec![]
     } else {
