@@ -33,5 +33,5 @@ for i in 1 2 3 4 5; do
 done
 trap - ERR
 [ -z "$old" ] || dc rm -sf "$old"
-dc up -d --no-deps --build backup
+dc up -d --no-deps backup
 echo "Tayyor: $new, $IMAGE"

@@ -43,7 +43,7 @@ services:
     logging: *log
 
   backup:
-    build: ./backup
+    image: ${IMAGE}-backup
     environment:
       PGHOST: db
       PGUSER: crm

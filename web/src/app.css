@@ -47,6 +47,7 @@ a { color: inherit; text-decoration: none; }
 .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 0 32px; }
 .rows > :is(.line, .risk) { border-bottom: 1px solid var(--line); }
 .acts { justify-content: flex-end; }
+@media (max-width: 36em) { .mantine-Tabs-list { flex-wrap: nowrap; } .mantine-Tabs-tab { padding-inline: 10px; } }
 @media (max-width: 36em) { .acts { flex: 1 0 auto; max-width: 100%; } .acts .mantine-Button-root { flex: 1 0 auto; } }
 button.tile { border: 0; font-family: inherit; color: inherit; cursor: pointer; }
 .pickcolor { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 2px solid transparent; border-radius: 11px; background: none; cursor: pointer; }

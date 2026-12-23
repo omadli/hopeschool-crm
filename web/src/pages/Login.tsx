@@ -21,7 +21,8 @@ const Gate = ({ title, hint, children }: { title: string; hint: string; children
 async function deviceId() {
   try {
     const { load } = await import('@fingerprintjs/fingerprintjs');
-    return (await (await load()).get()).visitorId;
+    // monitoring kutubxona egasiga statistika yuboradi, bizga kerak emas.
+    return (await (await load({ monitoring: false })).get()).visitorId;
   } catch {
     return undefined;
   }
