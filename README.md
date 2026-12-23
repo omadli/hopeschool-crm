@@ -62,7 +62,7 @@ Serverda: `sudo -u hopeschool /home/hopeschool/crm/scripts/<nomi>`.
 | `admin.sh` | Admin ochadi yoki parolini yangilaydi |
 | `backup.sh` | Bazadan hozir nusxa oladi, bot sozlangan bo'lsa Telegram'ga yuboradi |
 | `tiklash.sh` | Nusxani yoniga tiklaydi, `--almashtir` bilan ishlab turgan baza o'rniga qo'yadi |
-| `guruh.sh` | Telegram guruhini ulaydi: token va guruh raqamini so'raydi, sayt to'xtamaydi |
+| `guruh.sh` | Telegram botini ulaydi: token, hodisalar guruhi va sayt manzilini so'raydi, sayt to'xtamaydi |
 | `telegram.sh "matn"` | Dasturchiga xabar yuboradi |
 | `holat.sh` | Konteynerlar, sayt javobi, oxirgi nusxa, disk |
 | `sozlama.sh db` | Baza yoki nginx'ning yangi sozlamasini qo'llaydi (sayt bir necha soniya to'xtaydi). Oddiy yangilash ularga tegmaydi |

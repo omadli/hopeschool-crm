@@ -9,7 +9,7 @@ test("o'quvchini guruhga yozish va arxivlash", async ({ page }) => {
   await box.getByLabel('Telefon raqami').fill(`97${s.t}1`);
   await box.getByLabel('Ism-familiya').fill(name);
   await page.getByRole('button', { name: "Qo'shish", exact: true }).click();
-  await page.getByText(name, { exact: true }).click();
+  await page.getByRole('link', { name, exact: true }).click();
   await page.getByRole('button', { name: 'Amallar' }).click();
   await page.getByRole('menuitem', { name: 'Arxivga solish' }).click();
   await page.getByRole('button', { name: 'Arxivga solish' }).click();

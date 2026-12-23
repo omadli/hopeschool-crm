@@ -59,7 +59,9 @@ async fn api() -> Result<(), Error> {
         bot: bot()?,
     };
     if let Some(bot) = state.bot.clone() {
-        tokio::spawn(crm::bot::run(state.db.clone(), bot));
+        tokio::spawn(crm::bot::run(state.db.clone(), bot.clone()));
+        let (site, secret) = (env("SITE_URL").ok(), state.webhook_secret.clone());
+        tokio::spawn(crm::notice::run(state.db.clone(), bot, site, secret));
     }
     let addr = std::env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;

@@ -10,6 +10,8 @@ x-api: &api
     # Ixtiyoriy: hodisalar guruhi va vazifa rasmlari. Kiritish: scripts/guruh.sh
     TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     TELEGRAM_GROUP_ID: ${TELEGRAM_GROUP_ID:-}
+    # Tashqi manzil: bot xabarlarni shu yerga yuboradi. Berilmasa, ota-onalar ulana olmaydi
+    SITE_URL: ${SITE_URL:-}
     # Sinovda soxta Telegram qo'yiladi
     TELEGRAM_API: ${TELEGRAM_API:-}
   restart: unless-stopped

@@ -139,7 +139,7 @@ pub struct Family {
 const AHEAD: u64 = 35;
 const TASKS: usize = 20;
 
-fn inside(e: &enroll::Model, day: NaiveDate) -> bool {
+pub(crate) fn inside(e: &enroll::Model, day: NaiveDate) -> bool {
     e.from_day <= day && e.to_day.is_none_or(|to| day <= to)
 }
 async fn enrolls_of<C: ConnectionTrait>(db: &C, id: i64) -> Result<Vec<enroll::Model>, DbErr> {

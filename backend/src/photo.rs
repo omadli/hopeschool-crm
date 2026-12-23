@@ -20,7 +20,7 @@ use crate::{
     ApiError, AppState, ErrorBody,
     auth::{Area, Me},
     entity::{lesson, photo},
-    groups, journal,
+    groups, journal, notice,
 };
 
 const MOST: u64 = 5;
@@ -79,6 +79,7 @@ pub async fn add_photo(
         ..Default::default()
     };
     let row = photo::Entity::insert(row).exec(&at.txn).await?;
+    at.tell(notice::Kind::Dars, None).await?;
     at.done(&me, vec![]).await?;
     Ok(Json(row.last_insert_id))
 }
@@ -140,6 +141,7 @@ pub async fn remove_photo(
     if gone.rows_affected == 0 {
         return Err(ApiError::NotFound);
     }
+    at.tell(notice::Kind::Dars, None).await?;
     at.done(&me, vec!["Uyga vazifa rasmi olib tashlandi".into()])
         .await
 }
