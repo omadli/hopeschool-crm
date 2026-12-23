@@ -84,7 +84,10 @@ pub async fn add_photo(
 }
 
 /// Rasm qaysi darsniki. Rasmning o'zi o'qilmaydi.
-async fn lesson_of<C: ConnectionTrait>(db: &C, id: i64) -> Result<lesson::Model, ApiError> {
+pub(crate) async fn lesson_of<C: ConnectionTrait>(
+    db: &C,
+    id: i64,
+) -> Result<lesson::Model, ApiError> {
     let own = photo::Entity::find()
         .select_only()
         .column(photo::Column::LessonId)

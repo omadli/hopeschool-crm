@@ -14,8 +14,8 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use sea_orm::{
-    ActiveValue::Set, DatabaseConnection, ExprTrait, FromQueryResult, QueryOrder, QuerySelect,
-    TransactionTrait, entity::prelude::*,
+    ActiveValue::Set, DatabaseConnection, ExprTrait, FromQueryResult, Iterable, QueryOrder,
+    QuerySelect, TransactionTrait, entity::prelude::*,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -25,6 +25,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppState, audit,
     entity::{account, login, role, session, staff},
+    family,
 };
 
 // --- ruxsatlar ---
@@ -111,6 +112,34 @@ impl<S: Send + Sync> FromRequestParts<S> for Me {
             .get::<Me>()
             .cloned()
             .ok_or(ApiError::Unauthorized)
+    }
+}
+
+/// Kirgan odam: xodim, ota-ona yoki o'quvchi. Bitta akkaunt ham xodim, ham ota-ona bo'lishi mumkin.
+#[derive(Clone)]
+pub struct Signed {
+    pub account_id: i64,
+    pub session_id: i64,
+    pub phone: String,
+    pub must_change: bool,
+    pub me: Option<Me>,
+    pub kids: Vec<family::Kid>,
+}
+impl Signed {
+    fn name(&self) -> String {
+        match (&self.me, self.kids.first()) {
+            (Some(me), _) => me.name.clone(),
+            (None, Some(k)) if !k.parent => k.name.clone(),
+            (None, Some(k)) if !k.parent_name.is_empty() => k.parent_name.clone(),
+            _ => "Ota-ona".into(),
+        }
+    }
+}
+impl<S: Send + Sync> FromRequestParts<S> for Signed {
+    type Rejection = ApiError;
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, ApiError> {
+        let who = parts.extensions.get::<Signed>().cloned();
+        who.ok_or(ApiError::Unauthorized)
     }
 }
 
@@ -207,7 +236,8 @@ pub async fn end_sessions<C: ConnectionTrait>(
     Ok(())
 }
 
-async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Me>, DbErr> {
+/// Sessiya egasi. `kids` bu yerda o'qilmaydi.
+async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, DbErr> {
     #[derive(FromQueryResult)]
     struct Row {
         session_id: i64,
@@ -215,15 +245,16 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Me>, DbErr>
         account_id: i64,
         phone: String,
         must_change: bool,
-        staff_id: i64,
-        staff_name: String,
+        staff_id: Option<i64>,
+        staff_name: Option<String>,
         branch_id: Option<i64>,
         #[sea_orm(nested)]
-        role: role::Model,
+        role: Option<role::Model>,
     }
     let now = Utc::now();
     // Har so'rovda ishlaydi, shuning uchun to'rt jadval bitta murojaatda o'qiladi.
-    let mut query = role::Entity::find()
+    let mut query = session::Entity::find()
+        .select_only()
         .column_as(session::Column::Id, "session_id")
         .column(session::Column::SeenAt)
         .column(session::Column::AccountId)
@@ -231,24 +262,26 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Me>, DbErr>
         .column_as(staff::Column::Id, "staff_id")
         .column_as(staff::Column::Name, "staff_name")
         .column(staff::Column::BranchId)
+        .columns(role::Column::iter())
         .filter(session::Column::TokenHash.eq(digest(token)))
         .filter(session::Column::EndedAt.is_null())
-        .filter(session::Column::ExpiresAt.gt(now))
-        .filter(staff::Column::ArchivedAt.is_null());
-    let owner = Expr::col((staff::Entity, staff::Column::AccountId));
+        .filter(session::Column::ExpiresAt.gt(now));
+    let owner = Expr::col((session::Entity, session::Column::AccountId));
     QuerySelect::query(&mut query)
-        .inner_join(
-            staff::Entity,
-            Expr::col((staff::Entity, staff::Column::RoleId))
-                .equals((role::Entity, role::Column::Id)),
-        )
         .inner_join(
             account::Entity,
             owner.clone().equals((account::Entity, account::Column::Id)),
         )
-        .inner_join(
-            session::Entity,
-            owner.equals((session::Entity, session::Column::AccountId)),
+        .left_join(
+            staff::Entity,
+            owner
+                .equals((staff::Entity, staff::Column::AccountId))
+                .and(Expr::col((staff::Entity, staff::Column::ArchivedAt)).is_null()),
+        )
+        .left_join(
+            role::Entity,
+            Expr::col((staff::Entity, staff::Column::RoleId))
+                .equals((role::Entity, role::Column::Id)),
         );
     let Some(row) = query.into_model::<Row>().one(db).await? else {
         return Ok(None);
@@ -265,36 +298,63 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Me>, DbErr>
             .exec(db)
             .await?;
     }
-    Ok(Some(Me {
-        staff_id: row.staff_id,
+    let staff = row.staff_id.zip(row.staff_name).zip(row.role);
+    Ok(Some(Signed {
+        me: staff.map(|((staff_id, name), role)| Me {
+            staff_id,
+            account_id: row.account_id,
+            session_id: row.session_id,
+            name,
+            phone: row.phone.clone(),
+            can: parse_can(&role.can),
+            role,
+            branch_id: row.branch_id,
+            must_change: row.must_change,
+        }),
         account_id: row.account_id,
         session_id: row.session_id,
-        name: row.staff_name,
         phone: row.phone,
-        can: parse_can(&row.role.can),
-        role: row.role,
-        branch_id: row.branch_id,
         must_change: row.must_change,
+        kids: vec![],
     }))
 }
-
-/// Ochiq ro'yxatda yo'q har bir manzil shu yerdan o'tadi.
-pub async fn guard(
-    State(s): State<AppState>,
-    mut req: Request,
-    next: Next,
-) -> Result<Response, ApiError> {
-    let me = match token(req.headers()) {
+async fn signed(s: &AppState, headers: &HeaderMap, path: &str) -> Result<Signed, ApiError> {
+    let who = match token(headers) {
         Some(t) => load(&s.db, t).await?,
         None => None,
     }
     .ok_or(ApiError::Unauthorized)?;
     // Vaqtinchalik parol bilan faqat uni almashtirish mumkin.
-    if me.must_change && !["/api/me", "/api/me/password", "/api/logout"].contains(&req.uri().path())
-    {
+    let open = ["/api/me", "/api/me/password", "/api/logout"];
+    if who.must_change && !open.contains(&path) {
         return Err(ApiError::Forbidden);
     }
+    Ok(who)
+}
+
+/// Xodimlar uchun. Ochiq ro'yxatda yo'q har bir manzil shu yerdan o'tadi, ota-ona o'ta olmaydi.
+pub async fn guard(
+    State(s): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let me = signed(&s, req.headers(), req.uri().path()).await?.me;
+    let me = me.ok_or(ApiError::Forbidden)?;
     req.extensions_mut().insert(me);
+    Ok(next.run(req).await)
+}
+/// Kirgan har kim uchun: o'z akkaunti va farzandlari. Xodim ham emas, farzandi ham yo'q odam kirmagan hisoblanadi.
+pub async fn guard_any(
+    State(s): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let mut who = signed(&s, req.headers(), req.uri().path()).await?;
+    who.kids = family::kids(&s.db, &who.phone).await?;
+    if who.me.is_none() && who.kids.is_empty() {
+        return Err(ApiError::Unauthorized);
+    }
+    req.extensions_mut().insert(who);
     Ok(next.run(req).await)
 }
 
@@ -351,7 +411,8 @@ pub struct Credentials {
 
 #[derive(Serialize, ToSchema)]
 pub struct Profile {
-    pub id: i64,
+    /// Xodim raqami. Ota-ona va o'quvchida bo'sh
+    pub id: Option<i64>,
     pub name: String,
     pub phone: String,
     pub role: String,
@@ -361,19 +422,27 @@ pub struct Profile {
     pub can: Can,
     pub branch_id: Option<i64>,
     pub must_change: bool,
+    /// Shu raqam ota-onasi yoki o'zi deb yozilgan o'quvchilar
+    pub kids: Vec<family::Kid>,
 }
-impl From<Me> for Profile {
-    fn from(me: Me) -> Self {
+impl From<Signed> for Profile {
+    fn from(who: Signed) -> Self {
+        let me = who.me.as_ref();
+        let family = match who.kids.first() {
+            Some(k) if !k.parent => "O'quvchi",
+            _ => "Ota-ona",
+        };
         Self {
-            owner: me.is_owner(),
-            teacher: me.role.key.as_deref() == Some("teacher"),
-            id: me.staff_id,
-            name: me.name,
-            phone: me.phone,
-            role: me.role.name,
-            can: me.can,
-            branch_id: me.branch_id,
-            must_change: me.must_change,
+            id: me.map(|m| m.staff_id),
+            name: who.name(),
+            role: me.map_or(family.into(), |m| m.role.name.clone()),
+            owner: me.is_some_and(Me::is_owner),
+            teacher: me.is_some_and(Me::is_teacher),
+            can: me.map(|m| m.can.clone()).unwrap_or_default(),
+            branch_id: me.and_then(|m| m.branch_id),
+            phone: who.phone,
+            must_change: who.must_change,
+            kids: who.kids,
         }
     }
 }
@@ -469,28 +538,30 @@ pub async fn sign_in(
         .filter(login::Column::Id.eq(entry))
         .exec(&txn)
         .await?;
-    // Arxivdagi xodim: xato parol bilan bir xil javob oladi.
+    // Arxivdagi xodim yoki farzandi qolmagan ota-ona: xato parol bilan bir xil javob oladi.
+    let kids = family::kids(&txn, &phone).await?;
     let person = staff::Entity::find()
         .filter(staff::Column::AccountId.eq(account.id))
         .filter(staff::Column::ArchivedAt.is_null())
-        .one(&txn)
+        .count(&txn)
         .await?;
-    if person.is_none() {
+    if person == 0 && kids.is_empty() {
         return Err(ApiError::BadLogin);
     }
     txn.commit().await?;
-    let me = load(&s.db, &secret).await?.ok_or(ApiError::BadLogin)?;
+    let mut me = load(&s.db, &secret).await?.ok_or(ApiError::BadLogin)?;
+    me.kids = kids;
     let headers = [(header::SET_COOKIE, cookie(&secret, DAYS * 86_400))];
     Ok((headers, Json(Profile::from(me))).into_response())
 }
 
 #[utoipa::path(get, path = "/api/me", responses((status = 200, description = "Bajarildi", body = Profile), (status = 401, description = "Xato", body = crate::ErrorBody)))]
-pub async fn me(me: Me) -> Json<Profile> {
+pub async fn me(me: Signed) -> Json<Profile> {
     Json(me.into())
 }
 
 #[utoipa::path(post, path = "/api/logout", responses((status = 200, description = "Bajarildi")))]
-pub async fn sign_out(State(s): State<AppState>, me: Me) -> Result<Response, ApiError> {
+pub async fn sign_out(State(s): State<AppState>, me: Signed) -> Result<Response, ApiError> {
     let mut row: session::ActiveModel = find_session(&s.db, me.session_id).await?.into();
     row.ended_at = Set(Some(Utc::now()));
     session::Entity::update(row).exec(&s.db).await?;
@@ -511,7 +582,7 @@ pub struct NewPassword {
 #[utoipa::path(post, path = "/api/me/password", request_body = NewPassword, responses((status = 200, description = "Bajarildi"), (status = 422, description = "Xato", body = crate::ErrorBody)))]
 pub async fn change_password(
     State(s): State<AppState>,
-    me: Me,
+    me: Signed,
     Json(form): Json<NewPassword>,
 ) -> Result<(), ApiError> {
     check_password(&form.new)?;
@@ -529,8 +600,11 @@ pub async fn change_password(
     let txn = s.db.begin().await?;
     set_password(&txn, account.id, hashed, false).await?;
     end_sessions(&txn, account.id, Some(me.session_id)).await?;
-    let what = format!("Parol almashtirildi: {}", me.name);
-    audit::write(&txn, Some(&me), audit::Kind::Edit, what, vec![]).await?;
+    // Tarix xodimlar amallari uchun: ota-onaning kirishi "Kirishlar"da ko'rinadi.
+    if let Some(me) = &me.me {
+        let what = format!("Parol almashtirildi: {}", me.name);
+        audit::write(&txn, Some(me), audit::Kind::Edit, what, vec![]).await?;
+    }
     Ok(txn.commit().await?)
 }
 pub async fn set_password<C: ConnectionTrait>(
@@ -560,7 +634,7 @@ pub struct OpenSession {
 #[utoipa::path(get, path = "/api/me/sessions", responses((status = 200, description = "Bajarildi", body = [OpenSession])))]
 pub async fn my_sessions(
     State(s): State<AppState>,
-    me: Me,
+    me: Signed,
 ) -> Result<Json<Vec<OpenSession>>, ApiError> {
     let open = session::Entity::find()
         .filter(session::Column::AccountId.eq(me.account_id))
@@ -591,7 +665,7 @@ pub async fn my_sessions(
 }
 
 #[utoipa::path(post, path = "/api/me/sessions/end-others", responses((status = 200, description = "Bajarildi")))]
-pub async fn end_others(State(s): State<AppState>, me: Me) -> Result<(), ApiError> {
+pub async fn end_others(State(s): State<AppState>, me: Signed) -> Result<(), ApiError> {
     Ok(end_sessions(&s.db, me.account_id, Some(me.session_id)).await?)
 }
 
@@ -599,12 +673,12 @@ pub async fn end_others(State(s): State<AppState>, me: Me) -> Result<(), ApiErro
 #[utoipa::path(post, path = "/api/sessions/{id}/end", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = crate::ErrorBody)))]
 pub async fn end_session(
     State(s): State<AppState>,
-    me: Me,
+    me: Signed,
     Path(id): Path<i64>,
 ) -> Result<(), ApiError> {
     let open = find_session(&s.db, id).await?;
     let mine = open.account_id == me.account_id;
-    if !mine && !me.is_owner() {
+    if !mine && !me.me.as_ref().is_some_and(Me::is_owner) {
         return Err(ApiError::NotFound);
     }
     let txn = s.db.begin().await?;
@@ -617,7 +691,7 @@ pub async fn end_session(
             "Tizimdan chiqarildi: {}",
             person.map_or(String::new(), |p| p.name)
         );
-        audit::write(&txn, Some(&me), audit::Kind::Edit, what, vec![]).await?;
+        audit::write(&txn, me.me.as_ref(), audit::Kind::Edit, what, vec![]).await?;
     }
     let mut row: session::ActiveModel = open.into();
     row.ended_at = Set(Some(Utc::now()));

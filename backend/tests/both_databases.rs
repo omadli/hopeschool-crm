@@ -138,6 +138,7 @@ async fn works_the_same_on_both_databases() {
     students(&apps, &mut owner, &study).await;
     import(&mut owner, &study).await;
     journal(&db, &apps, &mut owner, &study).await;
+    family(&db, &apps, &mut owner, &study).await;
     webhook(&db, &apps).await;
 }
 
@@ -1374,4 +1375,211 @@ async fn journal(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browse
             assert_eq!(owner.send("POST", &undo, json!({})).await.0, OK);
         }
     }
+}
+
+async fn family(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser, s: &Study) {
+    let (mut teacher, mut admin) = (s.teacher.clone(), s.admin.clone());
+    let today = crm::timetable::today();
+    let ago = |n| today - Days::new(n);
+    let mut group = s.group("Oila", &s.ali, "20:00", "21:00", &s.rooms[0]);
+    group["plan"]["days"] = json!([1, 2, 3, 4, 5, 6, 7]);
+    let (status, g) = owner.send("POST", "/api/groups", group).await;
+    assert_eq!(status, OK, "{g}");
+    let mut kids = vec![];
+    for (name, phone, parent, group) in [
+        ("Nodira", "955550001", "955550009", &g),
+        ("Sarvar", "", "955550009", &Value::Null),
+        ("Begona", "955550003", "955550008", &g),
+    ] {
+        let body = json!({"name": name, "phone": phone, "parent_name": "Barno opa", "parent_phone": parent, "group_id": group, "trial": false});
+        let (status, kid) = owner.send("POST", "/api/students", body).await;
+        assert_eq!(status, OK, "{kid}");
+        kids.push(kid);
+    }
+    for (table, from) in [("group_plan", 10), ("enroll", 5)] {
+        let day = ago(from);
+        let sql = format!("UPDATE {table} SET from_day = '{day}' WHERE group_id = {g}");
+        db.execute_unprepared(&sql).await.unwrap();
+    }
+    let (_, full) = owner.get(&format!("/api/students/{}", kids[0])).await;
+    let nodira = full["enrolls"][0]["id"].clone();
+    let body = json!({"day": today, "enroll_id": nodira, "grade": 5, "remark": "Zo'r"});
+    let uri = format!("/api/groups/{g}/grades");
+    assert_eq!(teacher.send("PUT", &uri, body).await.0, OK);
+    let uri = format!("/api/groups/{g}/homework");
+    for (day, text) in [
+        (today, "Unit 9"),
+        (ago(5), "Unit 8"),
+        (ago(8), "Hali kelmagan"),
+    ] {
+        let body = json!({"day": day, "text": text});
+        assert_eq!(teacher.send("PUT", &uri, body).await.0, OK);
+    }
+    let mut shots = vec![];
+    for day in [today, ago(8)] {
+        let uri = format!("/api/groups/{g}/photos?day={day}");
+        let (status, n) = teacher.raw("POST", &uri, picture(9, 9)).await;
+        assert_eq!(status, OK);
+        shots.push(serde_json::from_slice::<Value>(&n).unwrap());
+    }
+
+    // Parolni kim beradi. O'qituvchi emas, telefonlarni ko'rmaydigan ham emas.
+    let cabinet = |kid: &Value| format!("/api/students/{kid}/cabinet");
+    let (to_parent, to_kid) = (json!({"parent": true}), json!({"parent": false}));
+    for b in [&mut teacher, &mut admin] {
+        let got = b.send("POST", &cabinet(&kids[0]), to_parent.clone()).await;
+        assert_eq!(got.0, NO);
+    }
+    let none = owner.send("POST", &cabinet(&kids[1]), to_kid.clone()).await;
+    assert_eq!(none.0, BAD); // raqami yo'q
+    let mut open = async |kid: &Value, form: &Value| {
+        let (status, c) = owner.send("POST", &cabinet(kid), form.clone()).await;
+        assert_eq!(status, OK, "{c}");
+        let mut b = Browser::new(&apps[0], "10.7.0.1");
+        let (phone, old) = (
+            c["phone"].as_str().unwrap(),
+            c["password"].as_str().unwrap(),
+        );
+        assert_eq!(b.login(phone, old).await, OK);
+        // Vaqtinchalik parol bilan hech narsa ko'rinmaydi.
+        assert_eq!(b.get(&format!("/api/family/{kid}")).await.0, NO);
+        let body = json!({"old": old, "new": PASSWORD});
+        assert_eq!(b.send("POST", "/api/me/password", body).await.0, OK);
+        b
+    };
+    let mut parent = open(&kids[0], &to_parent).await;
+    let mut own = open(&kids[0], &to_kid).await;
+    let mut other = open(&kids[2], &to_parent).await;
+
+    let (_, me) = parent.get("/api/me").await;
+    assert_eq!(
+        (
+            &me["id"],
+            &me["name"],
+            &me["role"],
+            &me["owner"],
+            &me["can"]
+        ),
+        (
+            &Value::Null,
+            &json!("Barno opa"),
+            &json!("Ota-ona"),
+            &json!(false),
+            &json!({})
+        )
+    );
+    let list = [(&kids[0], "Nodira"), (&kids[1], "Sarvar")];
+    let list = list.map(|(id, name)| json!({"id": id, "name": name, "parent": true}));
+    assert_eq!(me["kids"], json!(list));
+    assert_eq!(own.get("/api/me").await.1["role"], "O'quvchi");
+
+    let view = format!("/api/family/{}", kids[0]);
+    let (status, v) = parent.get(&view).await;
+    assert_eq!(status, OK, "{v}");
+    assert_eq!(
+        (&v["marks"][0]["grade"], &v["marks"][0]["remark"]),
+        (&json!(5), &json!("Zo'r"))
+    );
+    assert_eq!(
+        (&v["groups"][0]["name"], &v["groups"][0]["teacher"]),
+        (&json!("Oila"), &json!("Ali"))
+    );
+    assert_eq!(v["coming"][0]["day"], json!(today));
+    // Guruhga kelishidan oldingi vazifa ko'rinmaydi.
+    let texts: Vec<_> = v["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| &t["text"])
+        .collect();
+    assert_eq!(texts, ["Unit 9", "Unit 8"]);
+    assert_eq!(v["tasks"][0]["photos"], json!([shots[0]]));
+    // O'qituvchi izohi o'quvchining o'ziga berilmaydi.
+    let (_, v) = own.get(&view).await;
+    assert_eq!(
+        (&v["marks"][0]["grade"], &v["marks"][0]["remark"]),
+        (&json!(5), &json!(""))
+    );
+    // Begona farzand, begona rasm.
+    assert_eq!(other.get(&view).await.0, MISSING);
+    assert_eq!(
+        own.get(&format!("/api/family/{}", kids[1])).await.0,
+        MISSING
+    );
+    assert_eq!(teacher.get(&view).await.0, MISSING);
+    let shot = |n: &Value| format!("/api/family/photos/{n}");
+    assert_eq!(parent.raw("GET", &shot(&shots[0]), vec![]).await.0, OK);
+    assert_eq!(parent.raw("GET", &shot(&shots[1]), vec![]).await.0, MISSING);
+    assert_eq!(
+        teacher.raw("GET", &shot(&shots[0]), vec![]).await.0,
+        MISSING
+    );
+
+    // Xodimlarning hamma manzili ota-onaga yopiq.
+    let mine = [
+        "/api/me",
+        "/api/logout",
+        "/api/family",
+        "/api/center",
+        "/api/login",
+        "/api/health",
+        "/api/sessions",
+    ];
+    let api = serde_json::to_value(crm::openapi()).unwrap();
+    let mut closed = 0;
+    for (path, item) in api["paths"].as_object().unwrap() {
+        if mine.iter().any(|m| path.starts_with(m)) {
+            continue;
+        }
+        for method in item.as_object().unwrap().keys() {
+            let uri = path.replace("{id}", "1");
+            let got = parent.send(&method.to_uppercase(), &uri, json!({})).await.0;
+            assert_eq!(got, NO, "{method} {path}");
+            closed += 1;
+        }
+    }
+    assert!(closed > 50, "{closed}");
+    let (_, all) = owner.get("/api/me/sessions").await;
+    let foreign = format!("/api/sessions/{}/end", all[0]["id"]);
+    assert_eq!(parent.send("POST", &foreign, json!({})).await.0, MISSING);
+
+    // Yangi parol berilsa, eskisi bilan ochilgan kirish yopiladi.
+    let again = owner
+        .send("POST", &cabinet(&kids[2]), to_parent.clone())
+        .await;
+    assert_eq!(again.0, OK);
+    assert_eq!(other.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
+    // Kartada raqam o'zgarsa, eski raqam egasi shu zahoti ko'rmay qoladi.
+    let edit = |phone: &str, parent: &str| json!({"name": "Nodira", "phone": phone, "parent_name": "Barno opa", "parent_phone": parent});
+    let uri = format!("/api/students/{}", kids[0]);
+    let body = edit("955550001", "955550007");
+    assert_eq!(owner.send("PUT", &uri, body).await.0, OK);
+    assert_eq!(parent.get(&view).await.0, MISSING);
+    assert_eq!(parent.get("/api/me").await.0, OK); // ikkinchi farzandi bor
+    let body = edit("955550002", "955550007");
+    assert_eq!(owner.send("PUT", &uri, body).await.0, OK);
+    assert_eq!(own.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        own.login("955550001", PASSWORD).await,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // Ota-ona ishga olinsa, eski kirishi xodim huquqini olmaydi. Farzandi ko'rinaveradi.
+    let (_, roles) = owner.get("/api/roles").await;
+    let role = roles
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "Administrator");
+    let body = json!({"name": "Barno", "phone": "955550009", "role_id": role.unwrap()["id"], "branch_id": s.here, "password": "vaqtincha-1"});
+    assert_eq!(owner.send("POST", "/api/staff", body).await.0, OK);
+    assert_eq!(parent.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
+    let busy = owner.send("POST", &cabinet(&kids[1]), to_parent).await;
+    assert_eq!(busy.0, CONFLICT); // xodim parolini bu yerdan almashtirib bo'lmaydi
+    assert_eq!(parent.login("955550009", "vaqtincha-1").await, OK);
+    let (_, me) = parent.get("/api/me").await;
+    assert_eq!(
+        (&me["role"], &me["kids"][0]["name"]),
+        (&json!("Administrator"), &json!("Sarvar"))
+    );
 }

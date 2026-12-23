@@ -1,9 +1,9 @@
-import { ActionIcon, Alert, Badge, Button, Collapse, FileButton, Grid, Group as Row, Menu, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
-import { IconArchive, IconArrowBackUp, IconChevronDown, IconDots, IconDownload, IconEdit, IconFileSpreadsheet, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
+import { ActionIcon, Alert, Badge, Button, Collapse, CopyButton, FileButton, Grid, Group as Row, Menu, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
+import { IconArchive, IconArrowBackUp, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconFileSpreadsheet, IconKey, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
 import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { acceptTrial, addNote, archiveStudent, createStudent, enrollStudent, type ImportCheck, importStudents, leaveGroup, lookup, Status, students, type StudentRow, type StudentsParams, updateStudent, useStudentMarks, useStudentOne, useStudents, useTeachers } from '../api.gen';
+import { acceptTrial, addNote, archiveStudent, type Cabinet, createStudent, enrollStudent, type ImportCheck, importStudents, leaveGroup, lookup, openCabinet, Status, students, type StudentRow, type StudentsParams, updateStudent, useStudentMarks, useStudentOne, useStudents, useTeachers } from '../api.gen';
 import type { Row as FileRow } from '../excel';
 import { dayText, num, phoneText, share, today, useMine, useMyGroups, useSave, when } from '../lib';
 import { GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
@@ -187,9 +187,31 @@ function Marks({ id }: { id: number }) {
   );
 }
 
+/** Ota-onaga yoki o'quvchining o'ziga kabinet paroli. */
+function CabinetSheet({ s, onClose }: { s: StudentRow; onClose: () => void }) {
+  const save = useSave(); const [who, setWho] = useState(s.parent_phone ? 'parent' : 'self'); const [got, setGot] = useState<Cabinet>(); const tel = who === 'parent' ? s.parent_phone : s.phone;
+  const text = got && `${location.origin}\nTelefon: ${phoneText(got.phone)}\nParol: ${got.password}`;
+  return (
+    <Sheet opened onClose={onClose} title="Kabinetga kirish">
+      {got ? (
+        <Stack>
+          <div className="note"><Text size="sm">{location.host}</Text><Text size="sm">Telefon: <b>{phoneText(got.phone)}</b></Text><Text size="sm">Parol: <Text span fw={700} size="lg" ff="monospace">{got.password}</Text></Text></div>
+          <Text size="sm">Parol faqat hozir ko'rinadi. Birinchi kirganda o'zi yangisini qo'yadi.</Text>
+          <CopyButton value={text!}>{({ copied, copy }) => <Button leftSection={<IconCopy size={17} />} onClick={copy}>{copied ? 'Nusxalandi' : 'Nusxa olish'}</Button>}</CopyButton>
+        </Stack>
+      ) : (
+        <Form save={save} label="Parol berish" hide={!tel} submit={() => save.run(async () => setGot(await openCabinet(s.id, { parent: who === 'parent' })))}>
+          <SegmentedControl fullWidth aria-label="Kimga" data={[{ value: 'parent', label: 'Ota-onasiga' }, { value: 'self', label: "O'quvchining o'ziga" }]} value={who} onChange={setWho} />
+          {tel ? <Text size="sm">{phoneText(tel)} raqami bilan kiradi: davomat, baho, uyga vazifa va jadvalni ko'radi. Oldin parol berilgan bo'lsa, eskisi ishlamay qoladi.</Text> : <Text size="sm">Avval telefon raqamini kiriting: o'quvchini tahrirlash oynasida.</Text>}
+        </Form>
+      )}
+    </Sheet>
+  );
+}
+
 export function StudentPage() {
   const id = Number(useParams().id); const one = useStudentOne(id); const { me, can } = useMine(); const { of } = useMyGroups(); const save = useSave(); const go = useNavigate();
-  const [open, setOpen] = useState<'edit' | 'join' | 'away'>(); const [note, setNote] = useState(''); const close = () => setOpen(undefined); const phones = can('telefon');
+  const [open, setOpen] = useState<'edit' | 'join' | 'away' | 'cabinet'>(); const [note, setNote] = useState(''); const close = () => setOpen(undefined); const phones = can('telefon');
   const contact = (who: string, tel?: string | null) => <Row justify="space-between" wrap="nowrap"><div style={{ minWidth: 0 }}><Text size="xs" c="dimmed">{who}</Text>{tel ? <Text component="a" href={`tel:+998${tel}`} fw={600} style={{ whiteSpace: 'nowrap' }}>{phoneText(tel)}</Text> : <Text size="sm">Kiritilmagan</Text>}</div>{tel && <ActionIcon component="a" href={`tel:+998${tel}`} variant="default" size={38} aria-label={`${who}: qo'ng'iroq`}><IconPhone size={18} /></ActionIcon>}</Row>;
   return (
     <Load of={one}>{(s) => {
@@ -230,6 +252,7 @@ export function StudentPage() {
             <Grid.Col span={{ base: 12, md: 5, lg: 4 }}><Stack>
               <Card title="Aloqa"><Stack gap="md">
                 {phones ? <>{contact("O'quvchi", s.phone)}{contact(s.parent_name || 'Ota-onasi', s.parent_phone)}</> : <><Text size="sm">{s.parent_name ? `Ota-onasi: ${s.parent_name}` : 'Ota-onasi kiritilmagan'}</Text><Text size="sm" c="dimmed">Raqamlarni ko'rishga ruxsat yo'q</Text></>}
+                {edits && phones && !me.teacher && <Button variant="default" leftSection={<IconKey size={17} />} onClick={() => setOpen('cabinet')}>Kabinetga kirish</Button>}
               </Stack></Card>
               <Card title="Izohlar"><Stack gap="sm">
                 {!s.notes.length && <Text size="sm" c="dimmed">Izoh yo'q</Text>}
@@ -240,6 +263,7 @@ export function StudentPage() {
           </Grid>
           {open === 'edit' && <StudentEdit s={s} onClose={close} />}
           {open === 'join' && <Join s={s} onClose={close} />}
+          {open === 'cabinet' && <CabinetSheet s={s} onClose={close} />}
           {open === 'away' && <Ask name={s.name} text="Guruhlaridan bugundan chiqadi, tarixi saqlanadi. Xohlagan payt arxivdan qaytarasiz." run={() => archiveStudent(s.id, { archived: true })} onClose={close} onDone={() => go('/oquvchilar')} />}
         </>
       );

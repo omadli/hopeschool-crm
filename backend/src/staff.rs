@@ -217,6 +217,8 @@ async fn add(
                 }));
             }
             auth::set_password(txn, a.id, hashed, must_change).await?;
+            // Ota-ona sifatida ochiq turgan kirishlar xodim huquqini olib qolmasin.
+            auth::end_sessions(txn, a.id, None).await?;
             a.id
         }
         None => {
