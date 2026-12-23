@@ -9,7 +9,7 @@ import { addDays, DAYS, dayText, daysText, lasts, later, mondayOf, nearDay, toda
 import { Day, PlanFields, planError, planOf, Time, useRooms } from '../study';
 import { Card, Empty, Fail, Form, Head, Load, Sheet, usePhone, useQuery } from '../ui';
 
-const Why = (p: { value: string; onChange: (v: string) => void }) => <TextInput label="Sababi (ixtiyoriy)" placeholder="Masalan: o'qituvchi kasal" maxLength={200} value={p.value} onChange={(e) => p.onChange(e.currentTarget.value)} />;
+const Why = (p: { value: string; onChange: (v: string) => void }) => <TextInput label="Sababi (ixtiyoriy)" description="Yangi vaqt ota-ona, o'quvchi va o'qituvchiga botdan o'zi boradi. Sababi faqat xodimlarga ko'rinadi" placeholder="Masalan: o'qituvchi kasal" maxLength={200} value={p.value} onChange={(e) => p.onChange(e.currentTarget.value)} />;
 /** Server har tanlovdan keyin tekshiradi: bandlik saqlashdan oldin ko'rinadi. */
 const useCheck = (g: GroupRow, items: MoveItem[], ready: boolean) => useRequest({ queryKey: ['tekshiruv', g.id, items], queryFn: () => moveLessons(g.id, { items, reason: '', dry: true }), enabled: ready && items.length > 0, staleTime: 0 });
 const complete = (s: MoveItem) => !!s.day && !!s.start && !!s.end && !!s.room_id;
@@ -90,7 +90,7 @@ function Always({ g, date, done }: { g: GroupRow; date?: string; done: () => voi
       <Text size="sm">Hozir: {daysText(g.plan.days).toLowerCase()}, {g.plan.start}–{g.plan.end}, {g.plan.room}</Text>
       <Day label="Qaysi kundan boshlab" min={today()} value={p.from} onChange={(from) => setP({ ...p, from })} />
       <PlanFields value={p} onChange={(x) => { save.setError(''); setP(x); }} branch={g.branch_id} />
-      <Text size="sm" c="dimmed">Oldingi darslar va oylik to'lov o'zgarmaydi.</Text>
+      <Text size="sm" c="dimmed">Oldingi darslar va oylik to'lov o'zgarmaydi. Yangi jadval ota-ona, o'quvchi va o'qituvchiga botdan o'zi boradi.</Text>
     </Form>
   );
 }

@@ -10,6 +10,7 @@ use chrono::{Datelike, Days, NaiveDate};
 use crm::{AppState, connect, entity::account, migration::Migrator, router, staff, telegram};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
+    Statement,
 };
 use sea_orm_migration::MigratorTrait;
 use serde_json::{Value, json};
@@ -2200,6 +2201,62 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let oila = s.id_of(owner, "Oila").await;
     let form = |scope: &str, ids: Value, side: &str| json!({"scope": scope, "ids": ids, "side": side, "text": "{ism} <ertaga> kelsin"});
     let (uri, reach) = ("/api/letters", "/api/letters/reach");
+
+    // Dars ko'chsa, qaytsa yoki jadval o'zgarsa, guruh va o'qituvchisi biladi. Tekshirib ko'rish xabar yubormaydi.
+    let clear = "DELETE FROM letter_to; DELETE FROM letter";
+    db.execute_unprepared(clear).await.unwrap();
+    let news = async || {
+        letter::tick(db, &bot, chrono::Utc::now()).await.unwrap();
+        fake.take("sendMessage")
+    };
+    let day = |n| crm::timetable::today() + Days::new(n);
+    let moves = format!("/api/groups/{oila}/moves");
+    let to = || slot(day(8), "21:30", "22:30", &s.rooms[0]);
+    assert_eq!(
+        owner
+            .send("POST", &moves, moving(day(8), to(), true))
+            .await
+            .0,
+        OK
+    );
+    assert!(news().await.is_empty());
+    let (status, got) = owner
+        .send("POST", &moves, moving(day(8), to(), false))
+        .await;
+    assert_eq!(status, OK, "{got}");
+    let got = news().await;
+    for chat in [501, 502, 503, 506] {
+        let chat = format!("\r\n\r\n{chat}\r\n");
+        assert_eq!(
+            got.iter().filter(|m| m.contains(&chat)).count(),
+            1,
+            "{chat}: {got:?}"
+        );
+    }
+    assert!(
+        got.iter()
+            .all(|m| m.contains("Dars ko'chirildi: Oila") && m.contains("21:30")),
+        "{got:?}"
+    );
+    let sql = "SELECT id FROM lesson_move WHERE cancelled_at IS NULL ORDER BY id DESC LIMIT 1";
+    let row = db
+        .query_one_raw(Statement::from_string(db.get_database_backend(), sql))
+        .await;
+    let id: i64 = row.unwrap().unwrap().try_get("", "id").unwrap();
+    let (status, got) = owner
+        .send("POST", &format!("/api/moves/{id}/undo"), json!({}))
+        .await;
+    assert_eq!(status, OK, "{got}");
+    let got = news().await;
+    assert!(
+        got.len() == 4 && got[0].contains("o'z vaqtiga qaytdi"),
+        "{got:?}"
+    );
+    // Xato ko'chirish hech narsa yubormaydi.
+    let bad = moving(day(8), slot(day(8), "22:30", "21:30", &s.rooms[0]), false);
+    assert_ne!(owner.send("POST", &moves, bad).await.0, OK);
+    assert!(news().await.is_empty());
+    db.execute_unprepared(clear).await.unwrap();
 
     // Oldindan: kimga boradi va kimga yetmaydi. Ota-ona ikkita Telegram'da.
     let (status, got) = ali
