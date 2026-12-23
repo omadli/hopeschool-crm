@@ -1875,6 +1875,83 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
             .contains("Nodira")
     );
 
+    // Kim ulangani o'quvchi kartasida ko'rinadi.
+    for (name, own) in [("Nodira", true), ("Begona", false)] {
+        let (_, page) = owner.get(&format!("/api/students?q={name}")).await;
+        let row = &page["rows"][0];
+        assert_eq!(
+            (&row["bot"], &row["parent_bot"]),
+            (&json!(own), &json!(true))
+        );
+    }
+    // Tugmalar har kimga o'ziniki: mehmonga faqat markaz haqida.
+    let press = async |chat: i64, button: &str| {
+        let got = write(chat, json!({"text": button})).await;
+        (
+            got["text"].as_str().unwrap().to_owned(),
+            got["reply_markup"].to_string(),
+        )
+    };
+    let body = json!({"name": "Botdagi kurs", "note": "", "price": 300000});
+    assert_eq!(owner.send("POST", "/api/courses", body).await.0, OK);
+    let (text, keys) = press(599, "ℹ️ Markaz haqida").await;
+    assert!(
+        text.contains("Botdagi kurs, oyiga 300 000 so'm") && keys.contains("request_contact"),
+        "{text} {keys}"
+    );
+    let (text, keys) = press(505, "✅ Davomat").await;
+    assert!(
+        text.contains("topilmadi") && !keys.contains("Davomat"),
+        "{text}"
+    );
+    let (text, keys) = press(501, "📅 Dars jadvali").await;
+    assert!(
+        text.contains("👤 Nodira") && text.contains("20:00–21:00, Oila"),
+        "{text}"
+    );
+    assert!(text.contains("👤 Sarvar") && !text.contains("Begona") && keys.contains("Davomat"));
+    // Izoh ota-onaga ko'rinadi, o'quvchining o'ziga yo'q.
+    let (text, _) = press(501, "⭐ Baholar").await;
+    assert!(
+        text.contains(": 5, Oila") && text.contains("Zo'r"),
+        "{text}"
+    );
+    let (text, _) = press(503, "⭐ Baholar").await;
+    assert!(
+        text.contains(": 5, Oila") && !text.contains("Zo'r"),
+        "{text}"
+    );
+    let (text, _) = press(501, "📝 Uyga vazifa").await;
+    assert!(
+        text.contains("Unit 9") && text.contains("rasmi bor"),
+        "{text}"
+    );
+    assert!(!text.contains("Hali kelmagan"), "{text}");
+    // Xodim darslarini ko'radi, ota-ona bu tugma nomini yozsa ham ko'rmaydi.
+    assert!(share(506, "998910000000").await.contains("Ulandi")); // Ali, o'qituvchi
+    let (text, keys) = press(506, "📋 Bugungi darslar").await;
+    assert!(
+        text.contains("Oila") && keys.contains("Bugungi darslar"),
+        "{text}"
+    );
+    // Belgisiz kelsa ham taniydi. Roli jadvalni ko'rmasa, botda ham ko'rmaydi.
+    assert!(press(506, "Bugungi darslar").await.0.contains("Oila"));
+    let role = "(SELECT role_id FROM staff WHERE name = 'Ali')";
+    let old = crm::entity::role::Entity::find().all(db).await.unwrap();
+    let sql = format!("UPDATE role SET can = '{{}}' WHERE id = {role}");
+    db.execute_unprepared(&sql).await.unwrap();
+    let (text, keys) = press(506, "📋 Bugungi darslar").await;
+    assert!(
+        !text.contains("Oila") && !keys.contains("Bugungi darslar"),
+        "{text}"
+    );
+    for r in old {
+        let sql = format!("UPDATE role SET can = '{}' WHERE id = {}", r.can, r.id);
+        db.execute_unprepared(&sql).await.unwrap();
+    }
+    let (text, _) = press(503, "📋 Bugungi darslar").await;
+    assert!(!text.contains("20:00"), "{text}");
+
     let (fake, url) = Fake::start().await;
     let bot = Bot::new(&url, "TOKEN", Some(-100)).unwrap();
     let after = async |minutes: i64| {
@@ -2028,4 +2105,60 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     db.execute_unprepared(sql).await.unwrap();
     after(6).await.unwrap();
     assert_eq!(to(&sent()), [501, 502, 503]);
+
+    // Darsdan bir soat oldin eslatma: bir marta, faqat haqiqatan bo'ladigan darsga.
+    let at = |day: NaiveDate, time: &str| {
+        let local = format!("{day}T{time}:00+05:00");
+        local.parse::<chrono::DateTime<chrono::Utc>>().unwrap()
+    };
+    let remind = async |day: NaiveDate, time: &str| {
+        notice::remind(db, &bot, at(day, time)).await.unwrap();
+        let mut got = sent();
+        got.retain(|m| m.2.contains("Oila"));
+        got
+    };
+    let day = |n| today + Days::new(n);
+    assert_eq!(remind(today, "18:55").await, []);
+    let got = remind(today, "19:05").await;
+    assert_eq!(to(&got), [501, 502, 503], "{got:?}");
+    assert!(
+        got[0].2.contains("Nodira: bugun soat 20:00 da dars"),
+        "{got:?}"
+    );
+    assert_eq!(remind(today, "19:06").await, []);
+    // Kechikib uyg'ongan bot boshlangan darsni eslatmaydi.
+    assert_eq!(remind(day(1), "20:00").await, []);
+    // Ko'chirilgan dars eski vaqtida emas, yangisida eslatiladi. Telegram band bo'lsa keyin boradi.
+    let body = moving(day(2), slot(day(2), "21:30", "22:30", &s.rooms[0]), false);
+    let uri = format!("/api/groups/{g}/moves");
+    let (status, got) = owner.send("POST", &uri, body).await;
+    assert_eq!(status, OK, "{got}");
+    assert_eq!(remind(day(2), "19:30").await, []);
+    let wait =
+        json!({"ok": false, "description": "Too Many Requests", "parameters": {"retry_after": 7}});
+    *fake.next.lock().unwrap() = Some(wait);
+    let busy = notice::remind(db, &bot, at(day(2), "21:00")).await;
+    assert!(busy.is_err());
+    sent();
+    let got = remind(day(2), "21:01").await;
+    assert_eq!(to(&got), [501, 502, 503], "{got:?}");
+    assert!(got[0].2.contains("21:30"), "{got:?}");
+    // Bayramda dars yo'q.
+    let body = json!({"name": "Sinov bayrami", "from": day(3), "to": day(3)});
+    let (status, holiday) = owner.send("POST", "/api/holidays", body).await;
+    assert_eq!(status, OK, "{holiday}");
+    assert_eq!(remind(day(3), "19:30").await, []);
+
+    // Guruhda botga ruxsat berilsa, ochilmay qolgan topic'larga yana uriniladi, ochilgani qoladi.
+    let sql = "UPDATE bot_state SET value = 0 WHERE key = 'topic:-100:xato'";
+    db.execute_unprepared(sql).await.unwrap();
+    let body = json!({"update_id": 5000, "my_chat_member": {"chat": {"id": -100, "type": "supergroup"}, "new_chat_member": {"status": "administrator"}}});
+    let got = Browser::new(&app, "10.0.0.9")
+        .send_from("sir", "POST", "/api/telegram/webhook", body)
+        .await;
+    assert_eq!(got.0, OK);
+    for (key, open) in [("topic:-100:xato", false), ("topic:-100:rasm", true)] {
+        let row = crm::entity::bot_state::Entity::find_by_id(key.to_owned());
+        assert_eq!(row.one(db).await.unwrap().is_some(), open, "{key}");
+    }
 }

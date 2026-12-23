@@ -394,6 +394,22 @@ pub mod chat {
     }
     no_relations!();
 }
+/// Dars oldidan eslatma ketgani: bir darsga bir marta.
+pub mod reminder {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "reminder")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub telegram_id: i64,
+        pub group_id: i64,
+        pub day: Date,
+        /// Dars ko'chirilsa, yangi vaqti uchun yana boradi
+        pub start: String,
+    }
+    no_relations!();
+}
 /// Botdan boradigan xabar: bitta odamga, bitta dars haqida.
 pub mod message {
     use sea_orm::entity::prelude::*;

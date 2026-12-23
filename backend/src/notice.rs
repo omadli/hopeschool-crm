@@ -12,9 +12,11 @@ use serde_json::json;
 
 use crate::{
     bot::{self, Bot, Fail},
-    entity::{chat, enroll, lesson, mark, mark::Came, message, photo, student, study_group},
-    telegram,
-    timetable::{day_text, today},
+    entity::{
+        chat, enroll, lesson, mark, mark::Came, message, photo, reminder, student, study_group,
+    },
+    groups, journal, telegram,
+    timetable::{day_text, tashkent, today},
 };
 
 /// Kechiktiriladigan vaqt, millisekund.
@@ -339,17 +341,109 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
                 done.exec(db).await?;
             }
             Err(Fail::Refused(why)) if !why.contains("Unauthorized") => {
-                let gone = ["Forbidden", "chat not found", "deactivated"];
-                if gone.iter().any(|x| why.contains(x)) {
-                    telegram::switch(db, m.telegram_id, false).await?;
-                }
-                tracing::warn!(message = m.id, "xabar ketmadi: {why}");
+                refused(db, m.telegram_id, &why).await?;
                 row()
                     .col_expr(message::Column::Error, Expr::value(why))
                     .exec(db)
                     .await?;
             }
             Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// Botni to'xtatgan odamga boshqa yozilmaydi.
+async fn refused(db: &DatabaseConnection, to: i64, why: &str) -> Result<(), DbErr> {
+    tracing::warn!("xabar ketmadi: {why}");
+    let gone = ["Forbidden", "chat not found", "deactivated"];
+    if gone.iter().any(|x| why.contains(x)) {
+        telegram::switch(db, to, false).await?;
+    }
+    Ok(())
+}
+
+/// Bir soat ichida boshlanadigan darslarni eslatadi. Ulgurmaganini keyingi safar yuboradi.
+pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
+    let started = std::time::Instant::now();
+    let (day, time) = tashkent(now);
+    let (last_day, last) = tashkent(now + chrono::Duration::hours(1));
+    let t = groups::load_since(db, day, None).await?;
+    let soon: Vec<_> = t
+        .classes
+        .iter()
+        .filter_map(|c| Some((c, t.lesson(c, day)?)))
+        .filter(|(_, s)| s.start > time && (s.start <= last || last_day > day))
+        .collect();
+    if soon.is_empty() {
+        return Ok(());
+    }
+    let ids = || soon.iter().map(|(c, _)| c.id);
+    let enrolls = enroll::Entity::find()
+        .filter(enroll::Column::GroupId.is_in(ids()))
+        .filter(journal::on_day(day))
+        .all(db)
+        .await?;
+    let kids = student::Entity::find()
+        .filter(student::Column::Id.is_in(enrolls.iter().map(|e| e.student_id)))
+        .filter(student::Column::ArchivedAt.is_null())
+        .order_by_asc(student::Column::Name)
+        .all(db)
+        .await?;
+    let phones = kids.iter().flat_map(|s| [&s.phone, &s.parent_phone]);
+    let chats = chat::Entity::find()
+        .filter(chat::Column::Phone.is_in(phones.flatten()))
+        .filter(chat::Column::OffAt.is_null())
+        .all(db)
+        .await?;
+    let done = reminder::Entity::find()
+        .filter(reminder::Column::Day.eq(day))
+        .filter(reminder::Column::GroupId.is_in(ids()))
+        .all(db)
+        .await?;
+    let rooms = groups::room_names(db).await?;
+    for (class, slot) in &soon {
+        for c in &chats {
+            let here = |k: &&student::Model| {
+                let mut own = enrolls.iter().filter(|e| e.group_id == class.id);
+                own.any(|e| e.student_id == k.id) && reads(k, c, Kind::Dars)
+            };
+            let names: Vec<&str> = kids.iter().filter(here).map(|k| k.name.as_str()).collect();
+            let was = |r: &reminder::Model| {
+                (r.telegram_id, r.group_id, &r.start) == (c.telegram_id, class.id, &slot.start)
+            };
+            if names.is_empty() || done.iter().any(was) {
+                continue;
+            }
+            if started.elapsed() > Duration::from_secs(50) {
+                return Ok(());
+            }
+            // Avval yoziladi: dastur shu payt o'chsa, eslatma ikki marta bormaydi.
+            let row = reminder::ActiveModel {
+                telegram_id: Set(c.telegram_id),
+                group_id: Set(class.id),
+                day: Set(day),
+                start: Set(slot.start.clone()),
+                ..Default::default()
+            };
+            let row = reminder::Entity::insert(row).exec(db).await?.last_insert_id;
+            let text = format!(
+                "🔔 {}: bugun soat {} da dars\n{}, {}",
+                names.join(", "),
+                slot.start,
+                class.name,
+                rooms.get(&slot.room_id).map_or("", String::as_str)
+            );
+            match send(bot, c.telegram_id, &text, &[], now).await {
+                Ok(()) => {}
+                Err(Fail::Refused(why)) if !why.contains("Unauthorized") => {
+                    refused(db, c.telegram_id, &why).await?;
+                }
+                Err(e) => {
+                    reminder::Entity::delete_by_id(row).exec(db).await?;
+                    return Err(e);
+                }
+            }
         }
     }
     Ok(())
@@ -365,16 +459,29 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, site: Option<String>, se
                 .text("allowed_updates", r#"["message","my_chat_member"]"#)
         };
         while let Err(e) = bot.call("setWebhook", hook()).await {
-            tracing::warn!("bot ulanmadi: {e:?}");
-            tokio::time::sleep(Duration::from_secs(60)).await;
+            // Ikkala nusxa birga ulansa, Telegram bittasidan bir soniya kutishni so'raydi.
+            let pause = match e {
+                Fail::Wait(n) => n.unsigned_abs(),
+                e => {
+                    tracing::warn!("bot ulanmadi: {e:?}");
+                    60
+                }
+            };
+            tokio::time::sleep(Duration::from_secs(pause)).await;
         }
     }
+    // Jadval og'irroq o'qiladi, eslatmaga daqiqada bir marta yetadi.
+    let mut n = 0u64;
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
+        n += 1;
         if !matches!(bot::take_turn(&db, bot::PEOPLE_TURN).await, Ok(true)) {
             continue;
         }
-        let result = tick(&db, &bot, Utc::now()).await;
+        let mut result = tick(&db, &bot, Utc::now()).await;
+        if result.is_ok() && n.is_multiple_of(20) {
+            result = remind(&db, &bot, Utc::now()).await;
+        }
         bot::end_turn(&db, bot::PEOPLE_TURN, result).await;
     }
 }

@@ -158,19 +158,22 @@ pub async fn family(
 ) -> Result<Json<Family>, ApiError> {
     let kid = who.kids.iter().find(|k| k.id == id);
     let kid = kid.ok_or(ApiError::NotFound)?;
-    let txn = s.db.begin().await?;
-    let enrolls = enrolls_of(&txn, id).await?;
+    Ok(Json(view(&s.db.begin().await?, kid).await?))
+}
+/// Kabinet ham, botdagi tugmalar ham shundan oladi.
+pub(crate) async fn view<C: ConnectionTrait>(txn: &C, kid: &Kid) -> Result<Family, DbErr> {
+    let enrolls = enrolls_of(txn, kid.id).await?;
     let open: BTreeMap<i64, &enroll::Model> = enrolls
         .iter()
         .filter(|e| e.to_day.is_none())
         .map(|e| (e.group_id, e))
         .collect();
-    let t = groups::load_since(&txn, crate::timetable::today(), None).await?;
+    let t = groups::load_since(txn, crate::timetable::today(), None).await?;
     let today = t.today;
     let first = today.with_day(1).expect("oyning birinchi kuni");
     let since = first - Months::new(3);
 
-    let rooms = groups::room_names(&txn).await?;
+    let rooms = groups::room_names(txn).await?;
     let mut coming = vec![];
     for day in today.iter_days().take(AHEAD as usize) {
         for c in t.classes.iter().filter(|c| open.contains_key(&c.id)) {
@@ -193,14 +196,14 @@ pub async fn family(
     let rows = study_group::Entity::find()
         .filter(study_group::Column::Id.is_in(enrolls.iter().map(|e| e.group_id)))
         .order_by_asc(study_group::Column::Name)
-        .all(&txn)
+        .all(txn)
         .await?;
     let teachers: BTreeMap<i64, String> = staff::Entity::find()
         .select_only()
         .columns([staff::Column::Id, staff::Column::Name])
         .filter(staff::Column::Id.is_in(rows.iter().map(|g| g.teacher_id)))
         .into_tuple::<(i64, String)>()
-        .all(&txn)
+        .all(txn)
         .await?
         .into_iter()
         .collect();
@@ -230,7 +233,7 @@ pub async fn family(
         .filter(mark::Column::Day.gte(since))
         .order_by_desc(mark::Column::Day)
         .order_by_desc(mark::Column::Id)
-        .all(&txn)
+        .all(txn)
         .await?;
     let marks = marks.into_iter().map(|mut m| {
         if !kid.parent {
@@ -247,7 +250,7 @@ pub async fn family(
         .filter(lesson::Column::Day.gte(since))
         .order_by_desc(lesson::Column::Day)
         .order_by_asc(lesson::Column::Start)
-        .all(&txn)
+        .all(txn)
         .await?;
     // Faqat o'zi o'qigan kunlardagisi.
     let was = |l: &lesson::Model| {
@@ -261,7 +264,7 @@ pub async fn family(
         .filter(photo::Column::LessonId.is_in(lessons.iter().map(|l| l.id)))
         .order_by_asc(photo::Column::Id)
         .into_tuple()
-        .all(&txn)
+        .all(txn)
         .await?;
     let tasks = lessons.into_iter().map(|l| Task {
         photos: shots.iter().filter(|p| p.1 == l.id).map(|p| p.0).collect(),
@@ -270,7 +273,7 @@ pub async fn family(
         text: l.homework,
     });
     let last = today + Days::new(AHEAD);
-    Ok(Json(Family {
+    Ok(Family {
         today,
         since,
         parent: kid.parent,
@@ -291,7 +294,7 @@ pub async fn family(
             .filter(|t| !t.text.is_empty() || !t.photos.is_empty())
             .take(TASKS)
             .collect(),
-    }))
+    })
 }
 
 /// Vazifa rasmi: farzandi shu dars kuni guruhda bo'lgan bo'lsa.

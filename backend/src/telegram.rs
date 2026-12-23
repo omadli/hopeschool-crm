@@ -14,8 +14,9 @@ use crate::{
     ApiError, AppState,
     audit::{self, Kind},
     auth::parse_phone,
-    entity::chat,
-    family::{self, Kid},
+    entity::{bot_state, chat},
+    family,
+    panel::{self, Person},
 };
 
 /// Telegram javob olmasa update'ni qayta yuboradi; ko'rilganlar shu yerda turadi.
@@ -101,6 +102,14 @@ pub async fn webhook(
     if let Some(m) = update.my_chat_member {
         if m.chat.r#type == "private" {
             switch(&txn, m.chat.id, m.new_chat_member.status == "member").await?;
+        } else {
+            // Guruhda botga ruxsat berildi: ochilmay qolgan topic'larga yana uriniladi.
+            let own = format!("topic:{}:", m.chat.id);
+            bot_state::Entity::delete_many()
+                .filter(bot_state::Column::Key.starts_with(own))
+                .filter(bot_state::Column::Value.eq(0))
+                .exec(&txn)
+                .await?;
         }
     } else if let Some(m) = update.message {
         answer = message(&txn, m).await?;
@@ -115,27 +124,32 @@ fn say(chat: i64, text: &str, keyboard: &Value) -> Option<Value> {
 
 async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>, ApiError> {
     let id = m.chat.id;
-    let start = m.text.is_some_and(|t| t.starts_with("/start"));
-    let nothing = json!({"remove_keyboard": true});
+    let text = m.text.unwrap_or_default();
     if m.chat.r#type != "private" {
         // Guruhni ulash uchun (scripts/guruh.sh).
-        let text = format!("Bu guruh raqami: {id}");
-        return Ok(say(id, &text, &nothing).filter(|_| start));
+        let answer = json!({"method": "sendMessage", "chat_id": id, "text": format!("Bu guruh raqami: {id}")});
+        return Ok(text.starts_with("/start").then_some(answer));
     }
-    let ask = json!({
-        "keyboard": [[{"text": "📱 Raqamimni yuborish", "request_contact": true}]],
-        "resize_keyboard": true,
-    });
+    let ask = panel::guest();
     let Some(contact) = m.contact else {
         let known = chat::Entity::find_by_id(id).one(db).await?;
         let Some(known) = known else {
+            if panel::is_about(&text) {
+                return Ok(say(id, &panel::about(db).await?, &ask));
+            }
             let text = "Assalomu alaykum! Bu Hope School boti.\n\nDavomat, baho va uyga vazifa shu yerga keladi. Buning uchun pastdagi tugma bilan raqamingizni yuboring.";
             return Ok(say(id, text, &ask));
         };
         // Yozayotgan bo'lsa, botni qayta yoqqan.
         switch(db, id, true).await?;
-        let kids = family::kids(db, &known.phone).await?;
-        return Ok(say(id, &hello(&kids), &nothing));
+        let who = Person::find(db, &known.phone).await?;
+        let answer = if panel::is_about(&text) {
+            Some(panel::about(db).await?)
+        } else {
+            who.answer(db, &text).await?
+        };
+        let answer = answer.unwrap_or_else(|| who.hello());
+        return Ok(say(id, &answer, &who.menu()));
     };
     // Boshqa odamning kontakti yuborilsa, uning farzandlari ko'rinib qolmasin.
     if contact.user_id.is_none() || contact.user_id != m.from.map(|u| u.id) {
@@ -148,7 +162,7 @@ async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>
     let Some(phone) = phone.and_then(|p| parse_phone(&p).ok()) else {
         let text =
             "Hozircha faqat O'zbekiston raqamlari ulanadi (+998). Markazga qo'ng'iroq qiling.";
-        return Ok(say(id, text, &nothing));
+        return Ok(say(id, text, &ask));
     };
     let old = chat::Entity::find_by_id(id).one(db).await?;
     let row = chat::ActiveModel {
@@ -168,7 +182,6 @@ async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>
         .on_conflict(again)
         .exec_without_returning(db)
         .await?;
-    let kids = family::kids(db, &phone).await?;
     if old.is_none_or(|c| c.phone != phone)
         && let Some(who) = family::names(db, [phone.as_str()].into_iter())
             .await?
@@ -176,24 +189,8 @@ async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>
     {
         audit::write(db, None, Kind::Add, format!("Botga ulandi: {who}"), vec![]).await?;
     }
-    Ok(say(id, &hello(&kids), &nothing))
-}
-
-fn hello(kids: &[Kid]) -> String {
-    let list = |parent: bool| {
-        let own = kids.iter().filter(|k| k.parent == parent);
-        own.map(|k| k.name.as_str()).collect::<Vec<_>>().join(", ")
-    };
-    let (children, own) = (list(true), list(false));
-    if !children.is_empty() {
-        format!(
-            "✅ Ulandi. Farzandingiz: {children}\n\nDavomat, baho va uyga vazifa shu yerga keladi."
-        )
-    } else if !own.is_empty() {
-        format!("✅ Ulandi. {own}, baho va uyga vazifa shu yerga keladi.")
-    } else {
-        "Raqamingiz saqlandi, lekin markaz ro'yxatida topilmadi. Markazga shu raqamingizni ayting, qo'shilgach xabarlar o'zi kela boshlaydi.".into()
-    }
+    let who = Person::find(db, &phone).await?;
+    Ok(say(id, &who.hello(), &who.menu()))
 }
 
 /// Odam botni to'xtatsa, unga yozilmaydi. Qayta yoqsa, davom etadi.

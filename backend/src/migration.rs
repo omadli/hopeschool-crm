@@ -15,6 +15,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0004),
             Box::new(M0005),
             Box::new(M0006),
+            Box::new(M0007),
         ]
     }
 }
@@ -579,6 +580,40 @@ impl MigrationTrait for M0006 {
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }
+        Ok(())
+    }
+}
+
+struct M0007;
+
+impl MigrationName for M0007 {
+    fn name(&self) -> &str {
+        "m0007_dars_eslatmasi"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0007 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("reminder")
+                .col(id())
+                .col(big_integer("telegram_id"))
+                .col(big_integer("group_id"))
+                .col(date("day"))
+                .col(string("start"))
+                .foreign_key(
+                    ForeignKey::create()
+                        .from_col("telegram_id")
+                        .to("chat", "telegram_id"),
+                )
+                .foreign_key(&mut link("group_id", "study_group"))
+                .to_owned(),
+        )
+        .await?;
+        let sql = "CREATE UNIQUE INDEX ux_reminder ON reminder (day, group_id, telegram_id, start)";
+        m.get_connection().execute_unprepared(sql).await?;
         Ok(())
     }
 }
