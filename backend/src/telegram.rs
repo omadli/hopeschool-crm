@@ -6,6 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::Utc;
+use reqwest::multipart::Form;
 use sea_orm::{ActiveValue::Set, TransactionTrait, entity::prelude::*, sea_query::OnConflict};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -17,6 +18,7 @@ use crate::{
     bot::Bot,
     entity::{bot_state, chat},
     family,
+    look::{Widget, html},
     panel::{self, Person},
 };
 
@@ -99,7 +101,8 @@ pub async fn webhook(
     if fresh == 0 {
         return Ok(().into_response());
     }
-    let mut answer = None;
+    let (mut answer, mut widgets) = (None, vec![]);
+    let mut to = 0;
     if let Some(m) = update.my_chat_member {
         if m.chat.r#type == "private" {
             switch(&txn, m.chat.id, m.new_chat_member.status == "member").await?;
@@ -113,20 +116,54 @@ pub async fn webhook(
                 .await?;
         }
     } else if let Some(m) = update.message {
-        answer = message(&txn, s.bot.as_deref(), m).await?;
+        let chat = m.chat.id;
+        answer = message(&txn, s.bot.as_deref(), m, &mut widgets).await?;
+        to = chat;
     }
     txn.commit().await?;
+    if let Some(bot) = s.bot.clone().filter(|_| !widgets.is_empty()) {
+        // Telegram bir so'rovga bitta javob oladi, farzand esa bir nechta bo'lishi mumkin.
+        tokio::spawn(async move { draw(&bot, to, widgets).await });
+        return Ok(().into_response());
+    }
     Ok(answer.map_or_else(|| ().into_response(), |a| Json(a).into_response()))
 }
 
+async fn draw(bot: &Bot, to: i64, widgets: Vec<Widget>) {
+    for w in widgets {
+        let button = bot.open("Kabinetda ochish", "/");
+        let form = || {
+            let form = Form::new()
+                .text("chat_id", to.to_string())
+                .text("parse_mode", "HTML");
+            match &button {
+                Some(b) => form.text("reply_markup", b.to_string()),
+                None => form,
+            }
+        };
+        let card = form()
+            .text("html", w.html)
+            .text("caption", html(&w.caption));
+        if let Err(why) = bot.call("sendWidget", card).await {
+            tracing::warn!("widget ketmadi: {why:?}");
+            let text = form().text("text", html(&w.text));
+            if let Err(why) = bot.call("sendMessage", text).await {
+                tracing::warn!("javob ketmadi: {why:?}");
+            }
+        }
+    }
+}
 fn say(chat: i64, text: &str, keyboard: &Value) -> Option<Value> {
-    Some(json!({"method": "sendMessage", "chat_id": chat, "text": text, "reply_markup": keyboard}))
+    Some(
+        json!({"method": "sendMessage", "chat_id": chat, "text": html(text), "parse_mode": "HTML", "reply_markup": keyboard}),
+    )
 }
 
 async fn message<C: ConnectionTrait>(
     db: &C,
     bot: Option<&Bot>,
     m: Message,
+    widgets: &mut Vec<Widget>,
 ) -> Result<Option<Value>, ApiError> {
     let id = m.chat.id;
     let text = m.text.unwrap_or_default();
@@ -142,7 +179,7 @@ async fn message<C: ConnectionTrait>(
             if panel::is_about(&text) {
                 return Ok(say(id, &panel::about(db).await?, &ask));
             }
-            let text = "Assalomu alaykum! Bu Hope School boti.\n\nDavomat, baho va uyga vazifa shu yerga keladi. Buning uchun pastdagi tugma bilan raqamingizni yuboring.";
+            let text = "\u{1}👋 Assalomu alaykum! Bu Hope School boti\n\n✅ Davomat, ⭐ baho va 📝 uyga vazifa shu yerga keladi.\n\n👇 Pastdagi tugma bilan raqamingizni yuboring.";
             return Ok(say(id, text, &ask));
         };
         // Yozayotgan bo'lsa, botni qayta yoqqan.
@@ -160,6 +197,9 @@ async fn message<C: ConnectionTrait>(
             && let Some(button) = bot.and_then(|b| b.open("Kabinetni ochish", "/"))
         {
             return Ok(say(id, "Kabinet shu yerda, parolsiz ochiladi.", &button));
+        }
+        if bot.is_some() {
+            *widgets = who.widgets(db, &text).await?;
         }
         let answer = if panel::is_about(&text) {
             Some(panel::about(db).await?)

@@ -118,7 +118,7 @@ jobs:
       - name: Telegram'ga hammasi ketdimi
         run: |
           sort telegram.log | uniq -c
-          for m in setWebhook setChatMenuButton createForumTopic sendMessage sendPhoto sendDocument; do grep -q "$m" telegram.log || { echo "::error::$m ketmadi"; exit 1; }; done
+          for m in setWebhook setChatMenuButton createForumTopic sendMessage sendWidget sendPhoto sendDocument; do grep -q "$m" telegram.log || { echo "::error::$m ketmadi"; exit 1; }; done
       - if: failure()
         run: docker ps -a; docker ps -q --filter name=api- | xargs -r -n1 docker logs --tail 100
       - if: failure()

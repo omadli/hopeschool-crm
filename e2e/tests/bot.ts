@@ -9,5 +9,6 @@ export async function write(chat: number, more: object) {
     body: JSON.stringify({ update_id: n++, message: { chat: { id: chat, type: 'private' }, from: { id: chat }, ...more } }),
   });
   expect(res.status).toBe(200);
-  return (await res.json()).text as string;
+  const text = await res.text();
+  return text ? (JSON.parse(text).text as string) : '';
 }
