@@ -232,7 +232,7 @@ pub async fn announce<C: ConnectionTrait>(
     db: &C,
     me: &Me,
     (group, teacher): (i64, i64),
-    title: String,
+    head: String,
     mut lines: Vec<String>,
 ) -> Result<(), ApiError> {
     let to = Target {
@@ -257,8 +257,7 @@ pub async fn announce<C: ConnectionTrait>(
         let more = lines.split_off(20).len();
         lines.push(format!("va yana {more} ta dars, jadvali kabinetda"));
     }
-    let text = format!("{title}\n\n{}", lines.join("\n"));
-    f.title = title;
+    let text = format!("{head}\n\n{}", lines.join("\n"));
     Ok(save(db, me, &text, f).await?)
 }
 

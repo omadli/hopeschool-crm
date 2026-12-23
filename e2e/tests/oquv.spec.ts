@@ -49,6 +49,9 @@ test("bitta darsni ko'chirish va qaytarish", async ({ page }) => {
   await page.getByRole('button', { name: "O'z vaqtiga qaytarish" }).click();
   await expect(box).toHaveCount(0);
   await expect(page.locator('.slot.gone', { hasText: s.group.name })).toHaveCount(0);
+  // Guruhdagilarga xabar yozildi: botga ulangan-ulanmagani ham ko'rinadi.
+  await page.goto('/xabarlar');
+  for (const text of ["Dars o'z vaqtiga qaytdi", "Dars ko'chirildi", "Dars jadvali o'zgardi"]) await expect(page.locator('.card').filter({ hasText: `${text}: ${s.group.name}` })).toContainText('Hech kimga yetmadi');
 });
 
 test("Excel'dan ko'chirish", async ({ page }) => {

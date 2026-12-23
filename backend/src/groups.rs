@@ -731,7 +731,7 @@ async fn change_plan(
     let before = before.map_or(String::new(), |p| plan_text(&p, &rooms));
     if let Some(c) = t.class(id) {
         let title = format!("Dars jadvali o'zgardi: {}", c.name);
-        let news = format!("📆 {}dan: {}", day_text(from), plan_text(&plan, &rooms));
+        let news = format!("{}dan: {}", day_text(from), plan_text(&plan, &rooms));
         letter::announce(txn, me, (id, c.teacher_id), title, vec![news]).await?;
     }
     Ok(format!(
@@ -1099,7 +1099,7 @@ pub async fn move_lessons(
             };
             changes.push(format!("Dars: {} → {}", text(&was), text(to)));
             news.push(format!(
-                "📆 {} {} o'rniga {}",
+                "{} {} o'rniga {}",
                 day_text(was.day),
                 was.start,
                 text(to)
@@ -1205,7 +1205,7 @@ pub async fn undo_move(
         day_text(m.from_day)
     );
     let start = class.plan_on(m.from_day).map_or("", |p| p.start.as_str());
-    let news = format!("📆 {} {start} da bo'ladi", day_text(m.from_day));
+    let news = format!("{} {start} da bo'ladi", day_text(m.from_day));
     let title = format!("Dars o'z vaqtiga qaytdi: {}", g.name);
     letter::announce(&txn, &me, (g.id, g.teacher_id), title, vec![news]).await?;
     let what = format!("Dars ko'chirildi: {}", g.name);

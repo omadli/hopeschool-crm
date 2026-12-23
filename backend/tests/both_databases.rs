@@ -317,6 +317,16 @@ async fn staff_and_roles(apps: &[Router; 2], owner: &mut Browser) -> Browser {
     assert_eq!(clerk.get("/api/audit").await.0, OK);
     let (_, me) = clerk.get("/api/me").await;
     assert_eq!(me["can"], json!({"lidlar": 2, "tarix": 2}));
+    // Xabar yozish ruxsatisiz: yozolmaydi, sanay olmaydi, o'qiy olmaydi.
+    let all = json!({"scope": "hamma", "ids": [], "side": "ota", "text": "Salom"});
+    for (method, uri) in [
+        ("GET", "/api/letters"),
+        ("POST", "/api/letters"),
+        ("POST", "/api/letters/reach"),
+    ] {
+        let got = clerk.send(method, uri, all.clone()).await.0;
+        assert_eq!(got, StatusCode::FORBIDDEN, "{method} {uri}");
+    }
     let (_, logins) = clerk.get("/api/logins").await;
     assert!(logins["rows"][0]["phone"].is_null(), "telefon ruxsati yo'q");
 

@@ -38,7 +38,7 @@ export function LetterSheet({ to, onClose }: { to?: { scope: Scope; ids: number[
 function Letter({ x }: { x: LetterRow }) {
   const wait = x.total - x.sent - x.failed;
   return (
-    <Card title={x.title} icon={IconMessage2} hint={`${x.who}, ${when(x.at)}`} right={<Badge size="lg" variant="light" tt="none" color={wait ? 'yellow' : 'green'}>{wait ? `${x.sent} / ${x.total} yuborildi` : `${x.sent} kishiga yetdi`}</Badge>}>
+    <Card title={x.title} icon={IconMessage2} hint={`${x.who}, ${when(x.at)}`} right={<Badge size="lg" variant="light" tt="none" color={wait ? 'yellow' : x.sent ? 'green' : 'gray'}>{wait ? `${x.sent} / ${x.total} yuborildi` : x.sent ? `${x.sent} kishiga yetdi` : 'Hech kimga yetmadi'}</Badge>}>
       <Text size="sm" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{x.text}</Text>
       {(x.failed > 0 || x.missed > 0) && <Text size="xs" c="dimmed" mt="xs">{[x.failed > 0 && `${x.failed} kishi botni to'xtatgan`, x.missed > 0 && `${x.missed} o'quvchi botga ulanmagan`].filter(Boolean).join(', ')}</Text>}
       {x.replies.length > 0 && <Stack gap="sm" mt="md">{x.replies.map((a, i) => (
