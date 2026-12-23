@@ -19,7 +19,7 @@ export function StudentTable({ filter }: { filter: StudentsParams }) {
   return (
     <Load of={list}>{(d) => (!d.rows.length ? <Empty>Bunday o'quvchi topilmadi</Empty> : (
       <>
-        {phone ? d.rows.map((s) => <Line key={s.id} to={`/oquvchilar/${s.id}`} left={<Face name={s.name} />} title={s.name} sub={openIn(s).map((e) => of(e.group_id)?.name).join(', ') || undefined} right={<StatusBadge s={s} />} />) : (
+        {phone ? d.rows.map((s) => <Line key={s.id} to={`/oquvchilar/${s.id}`} left={<Face name={s.name} />} title={s.name} sub={openIn(s).map((e) => of(e.group_id)?.name).filter(Boolean).join(', ') || undefined} right={<StatusBadge s={s} />} />) : (
           <Table className="tbl" highlightOnHover>
             <Table.Thead><Table.Tr><Table.Th>O'quvchi</Table.Th><Table.Th>Guruhlari</Table.Th><Table.Th>Holat</Table.Th><Table.Th>Ota-onasi</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>{d.rows.map((s) => (
@@ -150,7 +150,7 @@ export default function Students() {
   const edits = can('oquvchilar', 2); const imports = edits && !me.teacher;
   const excel = () => save.run(async () => {
     const rows: StudentRow[] = []; for (let i = 1, pages = 1; i <= pages; i++) { const d = await students({ ...filter, page: i }); rows.push(...d.rows); pages = d.pages; }
-    await (await import('../excel')).toExcel("O'quvchilar", ['Ism-familiya', 'Telefon', 'Guruhlari', 'Holat', 'Ota-onasi', 'Ota-ona telefoni'], rows.map((s) => [s.name, s.phone && phoneText(s.phone), openIn(s).map((e) => of(e.group_id)?.name).join(', '), STATUS[s.status][0], s.parent_name, s.parent_phone && phoneText(s.parent_phone)]));
+    await (await import('../excel')).toExcel("O'quvchilar", ['Ism-familiya', 'Telefon', 'Guruhlari', 'Holat', 'Ota-onasi', 'Ota-ona telefoni'], rows.map((s) => [s.name, s.phone && phoneText(s.phone), openIn(s).map((e) => of(e.group_id)?.name).filter(Boolean).join(', '), STATUS[s.status][0], s.parent_name, s.parent_phone && phoneText(s.parent_phone)]));
   });
   const files = [...(can('excel') ? [{ label: "Ro'yxatni yuklab olish", icon: IconDownload, run: excel }] : []), ...(imports ? [{ label: "Excel'dan ko'chirish", icon: IconUpload, run: () => setOpen('import') }] : [])];
   return (

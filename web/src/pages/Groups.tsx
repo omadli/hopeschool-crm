@@ -13,7 +13,7 @@ const planText = (p: PlanRow) => `${daysText(p.days)}, ${p.start}–${p.end}, ${
 
 export function GroupForm({ g, onClose }: { g?: GroupRow; onClose: () => void }) {
   const save = useSave(); const { me } = useMine(); const go = useNavigate();
-  const branches = (useBranches().data ?? []).filter((b) => !b.archived && (!me.branch_id || b.id === me.branch_id)); const courses = (useCourses().data ?? []).filter((c) => !c.archived || c.id === g?.course_id); const teachers = useTeachers().data ?? [];
+  const branches = (useBranches().data ?? []).filter((b) => !b.archived && (!me.branch_id || b.id === me.branch_id)); const courses = (useCourses().data ?? []).filter((c) => !c.archived || c.id === g?.course_id); const staff = useTeachers({ query: { enabled: !me.teacher } }).data ?? []; const teachers = me.teacher ? [{ id: me.id, name: me.name, teacher: true }] : staff;
   const [v, setV] = useState({ name: g?.name ?? '', course: g?.course_id ? String(g.course_id) : null, teacher: g ? String(g.teacher_id) : null, branch: g ? String(g.branch_id) : null, price: (g?.price ?? '') as number | string, capacity: (g?.capacity ?? 12) as number | string });
   const [plan, setPlan] = useState(g ? planOf(g) : blank(today())); const old = g && planOf(g);
   const moved = !!old && (['start', 'end', 'room_id'] as const).some((k) => old[k] !== plan[k]) || (!!old && old.days.join() !== plan.days.join());

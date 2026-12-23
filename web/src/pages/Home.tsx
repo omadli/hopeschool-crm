@@ -7,7 +7,7 @@ import { Card, Empty, Head, Line, Load } from '../ui';
 
 /** Tizimni ishga tushirish: bajarilgani o'zi belgilanadi, hammasi bo'lsa ro'yxat yo'qoladi. */
 function Start() {
-  const { me } = useMine(); const center = useCenter().data; const branches = useBranches().data; const people = usePeople({ query: { enabled: me.owner } }).data; const groups = useMyGroups().q.data; const kids = useStudents({}).data;
+  const { me, can } = useMine(); const center = useCenter().data; const branches = useBranches().data; const people = usePeople({ query: { enabled: me.owner } }).data; const groups = useMyGroups().q.data; const kids = useStudents({}, { query: { enabled: can('oquvchilar') } }).data;
   if (!center || !branches || (me.owner && !people)) return null;
   const steps = [
     { to: '/sozlamalar', done: !!center.phone, title: "Markaz ma'lumotini to'ldiring", text: 'Telefon, ish vaqti, Telegram kanal va guruh' },
