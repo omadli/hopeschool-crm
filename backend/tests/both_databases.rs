@@ -65,6 +65,23 @@ impl Browser {
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
     }
+    /// Rasm: JSON emas, baytlar.
+    async fn raw(&self, method: &str, uri: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "image/jpeg")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", &self.cookie)
+            .body(Body::from(body))
+            .unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        (
+            status,
+            to_bytes(res.into_body(), 1 << 20).await.unwrap().to_vec(),
+        )
+    }
     async fn get(&mut self, uri: &str) -> (StatusCode, Value) {
         self.send("GET", uri, Value::Null).await
     }
@@ -74,6 +91,15 @@ impl Browser {
     }
 }
 
+/// Telefon surati kabi: ichida joylashuv yozilgan JPEG.
+fn picture(w: u32, h: u32) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(vec![]);
+    let img = image::RgbImage::from_pixel(w, h, image::Rgb([200, 30, 30]));
+    img.write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+    let mut out = out.into_inner();
+    out.splice(2..2, *b"\xff\xfe\x00\x09GPSJOYI");
+    out
+}
 async fn start() -> (DatabaseConnection, [Router; 2]) {
     let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| {
         let file = std::env::temp_dir().join(format!("crm-test-{}.db", std::process::id()));
@@ -1276,6 +1302,57 @@ async fn journal(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browse
     assert_eq!(owner.send("POST", &moves, go()).await.0, CONFLICT); // vazifa bor
     let task = json!({"day": today, "text": ""});
     assert_eq!(teacher.send("PUT", &homework, task).await.0, OK);
+
+    // Vazifa rasmi: qayta yoziladi, yashirin ma'lumoti qolmaydi, begonaga ko'rinmaydi.
+    let shots = format!("/api/groups/{id}/photos?day={today}");
+    let file = picture(60, 40);
+    assert!(file.windows(7).any(|w| w == b"GPSJOYI"));
+    assert_eq!(admin.raw("POST", &shots, file.clone()).await.0, NO);
+    for bad in [b"<script>".to_vec(), file[..40].to_vec(), picture(2001, 1)] {
+        assert_eq!(teacher.raw("POST", &shots, bad).await.0, BAD);
+    }
+    let late = format!("/api/groups/{id}/photos?day={tomorrow}");
+    assert_eq!(teacher.raw("POST", &late, file.clone()).await.0, BAD);
+    let mut photos = vec![];
+    for _ in 0..5 {
+        let (status, n) = teacher.raw("POST", &shots, file.clone()).await;
+        assert_eq!(status, OK);
+        photos.push(serde_json::from_slice::<Value>(&n).unwrap());
+    }
+    let sixth = teacher.raw("POST", &shots, file.clone()).await;
+    assert_eq!(sixth.0, CONFLICT);
+    let (_, j) = teacher.get(&view).await;
+    assert_eq!(j["days"][5]["photos"], json!(photos), "{j}");
+    let one = format!("/api/photos/{}", photos[0]);
+    let (status, seen) = teacher.raw("GET", &one, vec![]).await;
+    assert_eq!((status, &seen[..2]), (OK, &[0xff, 0xd8][..]));
+    assert!(!seen.windows(7).any(|w| w == b"GPSJOYI"));
+    assert_eq!(admin.raw("GET", &one, vec![]).await.0, NO);
+    let nobody = Browser::new(&apps[0], "10.0.0.9");
+    assert_eq!(
+        nobody.raw("GET", &one, vec![]).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    // Boshqa o'qituvchining guruhi.
+    let own = format!(
+        "UPDATE study_group SET teacher_id = (SELECT MIN(id) FROM staff WHERE id <> {0}) WHERE id = {id}",
+        s.ali
+    );
+    db.execute_unprepared(&own).await.unwrap();
+    assert_eq!(teacher.raw("GET", &one, vec![]).await.0, MISSING);
+    assert_eq!(teacher.raw("DELETE", &one, vec![]).await.0, MISSING);
+    let back = format!(
+        "UPDATE study_group SET teacher_id = {} WHERE id = {id}",
+        s.ali
+    );
+    db.execute_unprepared(&back).await.unwrap();
+    // Rasmi bor dars ko'chmaydi.
+    assert_eq!(owner.send("POST", &moves, go()).await.0, CONFLICT);
+    for n in &photos {
+        let uri = format!("/api/photos/{n}");
+        assert_eq!(teacher.raw("DELETE", &uri, vec![]).await.0, OK);
+        assert_eq!(teacher.raw("DELETE", &uri, vec![]).await.0, MISSING);
+    }
 
     // Belgi qo'yish va ko'chirish bir vaqtda bo'lsa, bittasi o'tadi.
     let mut second = owner.clone();

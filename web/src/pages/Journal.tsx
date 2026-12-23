@@ -5,8 +5,9 @@ import { IconCheck, IconChecks, IconChevronLeft, IconChevronRight, IconClock, Ic
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Came, getJournalQueryKey, type GroupRow, type Journal, type MarkRow, type Pupil, saveGrade, saveHomework, saveMarks, useJournal, useSchedule } from '../api.gen';
+import { addPhoto, Came, getJournalQueryKey, type GroupRow, type Journal, type MarkRow, type Pupil, removePhoto, saveGrade, saveHomework, saveMarks, useJournal, useSchedule } from '../api.gen';
 import { addDays, addMonths, DAYS, dayText, monthText, ok, share, time, today, useMine, useMyGroups, weekday } from '../lib';
+import { PhotoButtons, Photos, shrink } from '../photo';
 import { GroupTag, type Mark, MarkIcon } from '../study';
 import { Card, Empty, Face, Head, Load, usePhone, useQuery } from '../ui';
 
@@ -18,7 +19,7 @@ const describe = (m: Mark) => (!m.came ? 'Belgilanmagan' : m.came === Came.keldi
 /** Jurnal va uni o'zgartirish. Yozuvlar navbat bilan ketadi, oxirgisi tugagach ro'yxatlar yangilanadi. */
 function useBook(id: number, from: string, to: string) {
   const all = useQueryClient(); const range = { from, to }; const q = useJournal(id, range);
-  const line = useRef(Promise.resolve()); const left = useRef(0);
+  const [busy, setBusy] = useState(false); const line = useRef(Promise.resolve()); const left = useRef(0);
   const send = (edit: (j: Journal) => Journal, work: () => Promise<unknown>, done?: string) => {
     const queryKey = getJournalQueryKey(id, range); left.current++;
     void all.cancelQueries({ queryKey }); all.setQueryData<Journal>(queryKey, (j) => j && edit(j));
@@ -30,10 +31,22 @@ function useBook(id: number, from: string, to: string) {
   return {
     q,
     mark: (day: string, items: ({ enroll_id: number } & Mark)[]) => send(put(day, items.map((i) => ({ enroll_id: i.enroll_id, set: { came: i.came, reason: i.reason } }))), () => saveMarks(id, { day, items })),
-    grade: (day: string, enroll_id: number, set: Pick<MarkRow, 'grade' | 'remark'>, done?: string) => send(put(day, [{ enroll_id, set }]), () => saveGrade(id, { day, enroll_id, ...set }), done),
+    // Faqat o'zgargani beriladi, ikkinchisi xotiradagi eng yangisidan: ekran yangilanishga ulgurmasa ham baho yo'qolmaydi.
+    grade: (day: string, e: Pupil, edit: GradeEdit, done?: string) => {
+      const { grade, remark } = markOf(all.getQueryData<Journal>(getJournalQueryKey(id, range))!, e, day); const set = { grade, remark, ...edit };
+      send(put(day, [{ enroll_id: e.enroll_id, set }]), () => saveGrade(id, { day, enroll_id: e.enroll_id, ...set }), done);
+    },
     homework: (day: string, text: string) => send((j) => ({ ...j, days: j.days.map((d) => (d.day === day ? { ...d, homework: text } : d)) }), () => saveHomework(id, { day, text }), text ? 'Vazifa saqlandi' : 'Vazifa olib tashlandi'),
+    addPhotos: (day: string, files: File[]) => {
+      setBusy(true);
+      // Bittasi o'tmasa ham, oldingilari saqlangan bo'ladi.
+      send((j) => j, async () => { try { for (const f of files) await addPhoto(id, await shrink(f), { day }); } finally { setBusy(false); } }, files.length > 1 ? "Rasmlar qo'shildi" : "Rasm qo'shildi");
+    },
+    dropPhoto: (day: string, photo: number) => send((j) => ({ ...j, days: j.days.map((d) => (d.day === day ? { ...d, photos: d.photos.filter((x) => x !== photo) } : d)) }), () => removePhoto(photo), 'Rasm olib tashlandi'),
+    busy,
   };
 }
+type GradeEdit = Partial<Pick<MarkRow, 'grade' | 'remark'>>;
 type Book = ReturnType<typeof useBook>;
 
 const CHOICES = [[Came.keldi, 'in', 'Keldi', IconCheck], [Came.kechikdi, 'late', 'Kechikdi', IconClock], [Came.kelmadi, 'out', 'Kelmadi', IconX]] as const;
@@ -140,14 +153,14 @@ function MonthMarks({ g }: { g: GroupRow }) {
   );
 }
 
-function GradeRow({ e, m, off, onSave }: { e: Pupil; m: MarkRow; off: boolean; onSave: (set: Pick<MarkRow, 'grade' | 'remark'>, done?: string) => void }) {
+function GradeRow({ e, m, off, onSave }: { e: Pupil; m: MarkRow; off: boolean; onSave: (set: GradeEdit, done?: string) => void }) {
   const [open, setOpen] = useState(false); const away = m.came === Came.kelmadi; const shut = !open && !m.remark;
   return (
     <div className="mark-row grade-row">
       <Row wrap="nowrap" gap="sm" miw={0}><Box visibleFrom="sm"><Face name={e.name} size={34} /></Box><div style={{ minWidth: 0 }}><Text size="sm" fw={600} lh={1.25} style={{ overflowWrap: 'anywhere' }}>{e.name}</Text>{!off && shut && !away && <button type="button" className="link grade-add" aria-label={`${e.name}: izoh yozish`} onClick={() => setOpen(true)}>Izoh yozish</button>}</div></Row>
-      {away && !m.grade ? <Badge variant="light" color="gray" tt="none">Kelmagan</Badge> : <div className="choices">{[5, 4, 3, 2].map((n) => <button key={n} type="button" disabled={off || (away && m.grade !== n)} className={`choice g${n}`} aria-pressed={m.grade === n} aria-label={`${e.name}: ${n} baho`} onClick={() => onSave({ grade: m.grade === n ? null : n, remark: m.remark })}><b>{n}</b></button>)}</div>}
+      {away && !m.grade ? <Badge variant="light" color="gray" tt="none">Kelmagan</Badge> : <div className="choices">{[5, 4, 3, 2].map((n) => <button key={n} type="button" disabled={off || (away && m.grade !== n)} className={`choice g${n}`} aria-pressed={m.grade === n} aria-label={`${e.name}: ${n} baho`} onClick={() => onSave({ grade: m.grade === n ? null : n })}><b>{n}</b></button>)}</div>}
       {(!away || m.remark) && <TextInput key={`${open}${m.remark}`} className={`grade-note${shut ? ' shut' : ''}`} aria-label={`${e.name}: ota-onasiga izoh`} placeholder={off ? "Izoh yo'q" : 'Ota-onasiga izoh (ixtiyoriy)'} maxLength={300} readOnly={off} autoFocus={open && !m.remark} defaultValue={m.remark}
-        onKeyDown={(x) => { if (x.key === 'Enter') x.currentTarget.blur(); }} onBlur={(x) => { const remark = x.currentTarget.value.trim(); if (remark !== m.remark) onSave({ grade: m.grade, remark }, remark ? 'Izoh saqlandi' : 'Izoh olib tashlandi'); }} />}
+        onKeyDown={(x) => { if (x.key === 'Enter') x.currentTarget.blur(); }} onBlur={(x) => { const remark = x.currentTarget.value.trim(); if (remark !== m.remark) onSave({ remark }, remark ? 'Izoh saqlandi' : 'Izoh olib tashlandi'); }} />}
     </div>
   );
 }
@@ -156,19 +169,21 @@ function Grades({ g }: { g: GroupRow }) {
   return (
     <Load of={book.q}>{(j) => {
       const days = past(j); const cur = day && days.includes(day) ? day : days.at(-1); if (!cur) return <Empty>Hali dars bo'lmagan</Empty>;
-      const list = j.pupils.filter((e) => inGroup(e, cur)); const task = j.days.find((d) => d.day === cur)!.homework;
+      const list = j.pupils.filter((e) => inGroup(e, cur)); const { homework: task, photos } = j.days.find((d) => d.day === cur)!;
       return (
         <>
           <Strip days={days} value={cur} now={j.today} onPick={setDay} />
           <div className="journal">
             <section>
               <Textarea key={cur} label={`Uyga vazifa, ${dayText(cur)}`} placeholder="Masalan: Unit 7, 3–5-mashqlar" autosize minRows={3} maxLength={2000} readOnly={off} defaultValue={task} onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== task) book.homework(cur, v); }} />
-              {!off && <Text size="sm" c="dimmed" mt={8}>Yozib bo'lgach o'zi saqlanadi</Text>}
+              {!off && <Text size="sm" c="dimmed" mt={8} mb="sm">Yozib bo'lgach o'zi saqlanadi</Text>}
+              {!off && photos.length < 5 && <PhotoButtons busy={book.busy} onFiles={(f) => book.addPhotos(cur, f)} />}
+              <Photos list={photos} onRemove={off ? undefined : (x) => book.dropPhoto(cur, x)} />
             </section>
             <section>
               <Text fw={600} size="sm">Baho va izoh</Text>
               {!list.length && <Empty>Bu kuni guruhda o'quvchi yo'q</Empty>}
-              {list.map((e) => <GradeRow key={`${e.enroll_id}${cur}`} e={e} m={markOf(j, e, cur)} off={off} onSave={(set, done) => book.grade(cur, e.enroll_id, set, done)} />)}
+              {list.map((e) => <GradeRow key={`${e.enroll_id}${cur}`} e={e} m={markOf(j, e, cur)} off={off} onSave={(set, done) => book.grade(cur, e, set, done)} />)}
             </section>
           </div>
         </>

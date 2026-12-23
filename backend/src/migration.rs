@@ -466,6 +466,15 @@ impl MigrationTrait for M0004 {
                 .foreign_key(&mut link("lesson_id", "lesson"))
                 .foreign_key(&mut link("enroll_id", "enroll"))
                 .to_owned(),
+            Table::create()
+                .table("photo")
+                .col(id())
+                .col(big_integer("lesson_id"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .col(blob("bytes"))
+                .foreign_key(&mut link("lesson_id", "lesson"))
+                .to_owned(),
         ];
         for table in tables {
             m.create_table(table).await?;
@@ -475,6 +484,7 @@ impl MigrationTrait for M0004 {
             "CREATE INDEX ix_lesson_day ON lesson (day)",
             "CREATE UNIQUE INDEX ux_mark ON mark (lesson_id, enroll_id)",
             "CREATE INDEX ix_mark_enroll ON mark (enroll_id, day)",
+            "CREATE INDEX ix_photo_lesson ON photo (lesson_id)",
             "CREATE INDEX ix_student_name ON student (name, id)",
             "CREATE INDEX ix_enroll_now ON enroll (group_id, trial, student_id) WHERE to_day IS NULL",
             // Dars qoldirgani bo'yicha bog'lanish ham o'quvchi izohi, faqat qaysi o'qishiga tegishli ekani yoziladi.

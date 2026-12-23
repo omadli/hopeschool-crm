@@ -20,6 +20,7 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 utoipa = { version = "6.0.0", features = ["axum_extras", "chrono"] }
 utoipa-axum = "0.3.0"
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

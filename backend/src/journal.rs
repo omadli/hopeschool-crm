@@ -21,7 +21,9 @@ use crate::{
     audit::{self, Kind, diff},
     auth::{Area, Me},
     clean,
-    entity::{enroll, lesson, mark, mark::Came, setting, student, student_note, study_group},
+    entity::{
+        enroll, lesson, mark, mark::Came, photo, setting, student, student_note, study_group,
+    },
     groups::{self, Range},
     students,
     timetable::{day_text, tashkent, today},
@@ -60,6 +62,8 @@ pub struct JournalDay {
     /// Ko'chirilgan bo'lsa, asl kuni
     pub moved_from: Option<NaiveDate>,
     pub homework: String,
+    /// Vazifa rasmlari: /api/photos/{id}
+    pub photos: Vec<i64>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct Pupil {
@@ -118,6 +122,14 @@ pub async fn journal(
         .all(&txn)
         .await?;
     let by_day: BTreeMap<NaiveDate, &lesson::Model> = lessons.iter().map(|l| (l.day, l)).collect();
+    let shots: Vec<(i64, i64)> = photo::Entity::find()
+        .select_only()
+        .columns([photo::Column::Id, photo::Column::LessonId])
+        .filter(photo::Column::LessonId.is_in(lessons.iter().map(|l| l.id)))
+        .order_by_asc(photo::Column::Id)
+        .into_tuple()
+        .all(&txn)
+        .await?;
     let days = days.into_iter().filter_map(|day| {
         // Arxivdagi guruhning faqat o'tilgan darslari bor.
         let slot = match t.class(id) {
@@ -135,6 +147,10 @@ pub async fn journal(
                 .get(&day)
                 .map(|l| l.homework.clone())
                 .unwrap_or_default(),
+            photos: by_day.get(&day).map_or(vec![], |l| {
+                let own = shots.iter().filter(|p| p.1 == l.id);
+                own.map(|p| p.0).collect()
+            }),
         })
     });
     let days = days.collect();
@@ -173,12 +189,17 @@ pub async fn journal(
 
 // --- yozish ---
 /// Jadval qulfi ostida: belgi qo'yilayotgan darsni shu payt hech kim ko'chira olmaydi.
-struct Open {
-    txn: DatabaseTransaction,
+pub(crate) struct Open {
+    pub txn: DatabaseTransaction,
     group: study_group::Model,
-    lesson: lesson::Model,
+    pub lesson: lesson::Model,
 }
-async fn open(db: &DatabaseConnection, me: &Me, id: i64, day: NaiveDate) -> Result<Open, ApiError> {
+pub(crate) async fn open(
+    db: &DatabaseConnection,
+    me: &Me,
+    id: i64,
+    day: NaiveDate,
+) -> Result<Open, ApiError> {
     me.need(Area::Davomat, 2)?;
     if day > today() {
         return Err(ApiError::Invalid("Bu dars hali bo'lmagan"));
@@ -221,7 +242,7 @@ async fn open(db: &DatabaseConnection, me: &Me, id: i64, day: NaiveDate) -> Resu
 }
 impl Open {
     /// Belgi birinchi marta qo'yilganda kim qo'ygani uning o'zida turadi, tarixga faqat tuzatish yoziladi.
-    async fn done(self, me: &Me, changes: Vec<String>) -> Result<(), ApiError> {
+    pub async fn done(self, me: &Me, changes: Vec<String>) -> Result<(), ApiError> {
         if !changes.is_empty() {
             let day = day_text(self.lesson.day);
             let what = format!("Jurnal tuzatildi: {}, {day}", self.group.name);

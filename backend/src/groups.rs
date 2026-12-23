@@ -20,7 +20,7 @@ use crate::{
     auth::{Area, Me},
     clean,
     entity::{
-        branch, course, enroll, group_plan, holiday, lesson, lesson_move, mark, role, room,
+        branch, course, enroll, group_plan, holiday, lesson, lesson_move, mark, photo, role, room,
         setting, staff, student, study_group,
     },
     timetable::{
@@ -207,9 +207,13 @@ async fn held<C: ConnectionTrait>(
     let graded = Condition::any()
         .add(mark::Column::Grade.is_not_null())
         .add(mark::Column::Remark.ne(""));
+    let own = Expr::col((photo::Entity, photo::Column::LessonId))
+        .equals((lesson::Entity, lesson::Column::Id));
+    let shot = photo::Entity::find().select_only().expr(Expr::val(1));
+    let shot = Expr::exists(shot.filter(own).into_query());
     let rows = lesson::Entity::find()
         .expr_as(has(came), "came")
-        .expr_as(has(graded), "graded")
+        .expr_as(has(graded).or(shot), "other")
         .filter(lesson::Column::Day.gte(since))
         .apply_if(only, |q, g| q.filter(lesson::Column::GroupId.eq(g)));
     #[derive(sea_orm::FromQueryResult)]
@@ -217,11 +221,12 @@ async fn held<C: ConnectionTrait>(
         #[sea_orm(nested)]
         lesson: lesson::Model,
         came: bool,
-        graded: bool,
+        /// Baho, izoh yoki vazifa rasmi
+        other: bool,
     }
     let rows = rows.into_model::<Row>().all(db).await?.into_iter();
     Ok(rows
-        .filter(|r| r.came || r.graded || !r.lesson.homework.is_empty())
+        .filter(|r| r.came || r.other || !r.lesson.homework.is_empty())
         .map(
             |Row {
                  lesson: l, came, ..

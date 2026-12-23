@@ -389,6 +389,8 @@ export interface JournalDay {
      * @nullable
      */
   moved_from?: string | null;
+  /** Vazifa rasmlari: /api/photos/{id} */
+  photos: number[];
   room: string;
   start: string;
 }
@@ -781,6 +783,10 @@ export type JournalParams = {
   to: string;
   /** @nullable */
   group?: number | null;
+};
+
+export type AddPhotoParams = {
+  day: string;
 };
 
 export type SuggestParams = {
@@ -2789,6 +2795,84 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getMoveLessonsMutationOptions(options), queryClient);
     }
 
+export const getAddPhotoUrl = (id: number,
+    params: AddPhotoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/groups/${id}/photos?${stringifiedParams}` : `/api/groups/${id}/photos`
+}
+
+export const addPhoto = async (id: number,
+    addPhotoBody: Blob,
+    params: AddPhotoParams, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getAddPhotoUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'image/jpeg' }, options?.headers),
+    body: addPhotoBody
+  }
+);}
+
+
+
+
+
+export const getAddPhotoMutationKey = () => ['addPhoto'] as const;
+
+export const getAddPhotoMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addPhoto>>, TError,AddPhotoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof addPhoto>>, TError,AddPhotoMutationVariables, TContext> => {
+
+const mutationKey = getAddPhotoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addPhoto>>, AddPhotoMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  addPhoto(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddPhotoMutationResult = NonNullable<Awaited<ReturnType<typeof addPhoto>>>
+    export type AddPhotoMutationBody = Blob
+    export type AddPhotoMutationError = ErrorType<ErrorBody>
+    export type AddPhotoMutationVariables = {id: number;data: Blob;params: AddPhotoParams}
+
+    export const useAddPhoto = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addPhoto>>, TError,AddPhotoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addPhoto>>,
+        TError,
+        AddPhotoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddPhotoMutationOptions(options), queryClient);
+    }
+
 export const getUpdatePlanUrl = (id: number,) => {
 
 
@@ -4308,6 +4392,176 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUndoMoveMutationOptions(options), queryClient);
+    }
+
+export const getPhotoUrl = (id: number,) => {
+
+
+
+
+  return `/api/photos/${id}`
+}
+
+/**
+ * @summary Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi.
+ */
+export const photo = async (id: number, options?: Parameters<typeof http>[1]): Promise<Blob> => {
+
+  return http<Blob>(getPhotoUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPhotoQueryKey = (id: number,) => {
+    const queryKey = [
+    `/api/photos/${id}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof photo>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getPhotoQueryOptions = <TData = Awaited<ReturnType<typeof photo>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof photo>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPhotoQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof photo>>> = ({ signal }) => photo(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof photo>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof photo>>, TError> }
+}
+
+export type PhotoQueryResult = NonNullable<Awaited<ReturnType<typeof photo>>>
+export type PhotoQueryError = ErrorType<ErrorBody>
+
+
+/** @summary Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
+export function usePhoto<TData = Awaited<ReturnType<typeof photo>>, TError = ErrorType<ErrorBody>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof photo>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof photo>>,
+          TError,
+          Awaited<ReturnType<typeof photo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof photo>>, TError> }
+/** @summary Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
+export function usePhoto<TData = Awaited<ReturnType<typeof photo>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof photo>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof photo>>,
+          TError,
+          Awaited<ReturnType<typeof photo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof photo>>, TError> }
+/** @summary Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
+export function usePhoto<TData = Awaited<ReturnType<typeof photo>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof photo>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof photo>>, TError> }
+/** @summary Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
+export function usePhoto<TData = Awaited<ReturnType<typeof photo>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof photo>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof photo>>, TError> } {
+
+  const queryOptions = getPhotoQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof photo>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRemovePhotoUrl = (id: number,) => {
+
+
+
+
+  return `/api/photos/${id}`
+}
+
+export const removePhoto = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getRemovePhotoUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemovePhotoMutationKey = () => ['removePhoto'] as const;
+
+export const getRemovePhotoMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePhoto>>, TError,RemovePhotoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePhoto>>, TError,RemovePhotoMutationVariables, TContext> => {
+
+const mutationKey = getRemovePhotoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePhoto>>, RemovePhotoMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removePhoto(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePhotoMutationResult = NonNullable<Awaited<ReturnType<typeof removePhoto>>>
+
+    export type RemovePhotoMutationError = ErrorType<ErrorBody>
+    export type RemovePhotoMutationVariables = {id: number}
+
+    export const useRemovePhoto = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePhoto>>, TError,RemovePhotoMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePhoto>>,
+        TError,
+        RemovePhotoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemovePhotoMutationOptions(options), queryClient);
     }
 
 export const getRisksUrl = () => {

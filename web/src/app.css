@@ -153,3 +153,10 @@ button.grade-add { display: none; font-weight: 500; font-size: 13px; min-height:
 .gpick[aria-pressed='true'] { border-color: var(--mantine-color-brand-5); box-shadow: inset 0 0 0 1px var(--mantine-color-brand-5); }
 .risk { padding-bottom: 14px; } .risk .line { border: 0; padding-bottom: 8px; }
 .choice:disabled, .cell:disabled { cursor: default; }
+
+/* Vazifa rasmlari */
+.photo { position: relative; width: 92px; height: 92px; }
+.photo > button:first-child { width: 100%; height: 100%; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--page); cursor: zoom-in; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-x { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 2px solid var(--mantine-color-body); border-radius: 14px; background: #333c4e; color: #fff; cursor: pointer; }
+.photo-x::after { content: ''; position: absolute; inset: -6px; }

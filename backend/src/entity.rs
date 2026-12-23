@@ -367,6 +367,22 @@ pub mod lesson {
 }
 
 /// Bitta o'quvchining bitta darsdagi davomati, bahosi va ota-onasiga izoh.
+pub mod photo {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "photo")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub lesson_id: i64,
+        pub who: String,
+        pub at: DateTimeUtc,
+        /// JPEG, serverda qayta yozilgan
+        #[sea_orm(column_type = "Blob")]
+        pub bytes: Vec<u8>,
+    }
+    no_relations!();
+}
 pub mod mark {
     use sea_orm::entity::prelude::*;
     use serde::{Deserialize, Serialize};
