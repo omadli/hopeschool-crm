@@ -110,6 +110,14 @@ pub enum Busy<'a> {
     Teacher(&'a Class),
 }
 
+/// Davomati, bahosi yoki vazifasi kiritilgan dars.
+#[derive(Clone, Debug)]
+pub struct Held {
+    pub slot: Slot,
+    /// Davomat kiritilgan (faqat vazifa emas)
+    pub marked: bool,
+}
+
 pub struct Table {
     pub today: NaiveDate,
     pub now: String,
@@ -118,6 +126,8 @@ pub struct Table {
     pub holidays: Vec<holiday::Model>,
     /// Filialdagi ishlayotgan xonalar
     pub rooms: BTreeMap<i64, Vec<i64>>,
+    /// O'tilgan darslar. Keyin jadval yoki bayram o'zgarsa ham joyida qoladi
+    pub held: BTreeMap<(i64, NaiveDate), Held>,
     /// Guruhda hozir o'qiyotganlar
     pub members: BTreeMap<i64, BTreeSet<i64>>,
 }
@@ -174,6 +184,9 @@ impl Table {
     }
     /// Shu kungi haqiqiy dars. Bayramda dars yo'q.
     pub fn lesson(&self, c: &Class, d: NaiveDate) -> Option<Slot> {
+        if let Some(h) = self.held.get(&(c.id, d)) {
+            return Some(h.slot.clone());
+        }
         if self.holiday(d).is_some() {
             return None;
         }
@@ -190,13 +203,11 @@ impl Table {
         }
         self.planned(c, d)
     }
-    /// Davomati kiritilgan dars ko'chmaydi. ponytail: davomat 3-bosqichda, shu yerga ulanadi.
-    fn marked(&self, _: &Class, _: NaiveDate) -> bool {
-        false
-    }
-    /// O'tmay qolgan dars 14 kun ichida ko'chiriladi.
+    /// O'tmay qolgan dars 14 kun ichida ko'chiriladi. Davomati kiritilgani ko'chmaydi.
     pub fn can_move(&self, c: &Class, d: NaiveDate) -> bool {
-        plus(d, 14) >= self.today && self.lesson(c, d).is_some() && !self.marked(c, d)
+        plus(d, 14) >= self.today
+            && self.lesson(c, d).is_some()
+            && !self.held.contains_key(&(c.id, d))
     }
 
     fn others(&self, c: &Class, d: NaiveDate) -> Vec<(&Class, Slot)> {
@@ -490,6 +501,7 @@ mod tests {
             ],
             moves: vec![],
             holidays: vec![],
+            held: BTreeMap::new(),
             rooms: BTreeMap::from([(1, vec![1, 2])]),
             members: BTreeMap::from([(1, BTreeSet::from([5, 6])), (2, BTreeSet::from([6]))]),
         }
@@ -527,6 +539,29 @@ mod tests {
         let back = slot("2027-03-03", "09:00", "10:30", 1);
         t.moves.push(moved(2, 1, "2027-03-05", back));
         assert!(text(t.undo_error(&t.moves[0])).contains("3-mart"));
+    }
+
+    #[test]
+    fn a_held_lesson_stays() {
+        let mut t = table();
+        let kept = slot("2027-03-01", "09:00", "10:30", 1);
+        let held = Held {
+            slot: kept.clone(),
+            marked: true,
+        };
+        t.held.insert((1, kept.day), held);
+        let c = t.classes[0].clone();
+        assert!(!t.can_move(&c, kept.day));
+        assert!(t.can_move(&t.classes[1], kept.day));
+        // Keyin bayram qo'yilsa ham, jadval o'zgarsa ham o'tilgan dars o'chmaydi.
+        t.holidays.push(holiday("2027-03-01", "2027-03-01"));
+        t.classes[0].set_plan(plan("2027-03-01", "246", "09:00", "10:30", 1));
+        assert_eq!(t.lesson(&t.classes[0], kept.day), Some(kept.clone()));
+        assert_eq!(t.lesson(&t.classes[1], kept.day), None);
+        // Uning kuniga boshqa dars ko'chmaydi.
+        t.holidays.clear();
+        let e = t.move_error(&t.classes[0], d("2027-03-02"), &kept);
+        assert!(text(e).contains("o'z darsi"));
     }
 
     #[test]

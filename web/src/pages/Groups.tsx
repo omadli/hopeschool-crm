@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Group as Row, Menu, NumberInput, Progress, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
-import { IconArchive, IconCalendarShare, IconDots, IconEdit, IconPlus, IconUserPlus } from '@tabler/icons-react';
+import { IconArchive, IconCalendarShare, IconChecklist, IconDots, IconEdit, IconPlus, IconUserPlus } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { archiveGroup, createGroup, type GroupRow, type PlanRow, updateGroup, useBranches, useCourses, useSchedule, useTeachers } from '../api.gen';
@@ -99,6 +99,7 @@ export function GroupPage() {
                 {edits && can('arxiv') && <Menu.Item leftSection={<IconArchive size={17} />} onClick={() => setOpen('away')}>Arxivga solish</Menu.Item>}
               </Menu.Dropdown>
             </Menu>}
+            {live && can('davomat') && <Button component={Link} to={`/davomat?guruh=${g.id}`} variant="default" leftSection={<IconChecklist size={18} />}>Davomat</Button>}
             {live && can('oquvchilar', 2) && <Button leftSection={<IconUserPlus size={18} />} onClick={() => setOpen('add')}>O'quvchi qo'shish</Button>}
           </Head>
           <Stack>

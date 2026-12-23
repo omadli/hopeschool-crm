@@ -1,0 +1,208 @@
+// Davomat, uyga vazifa va baho. Belgi bosilgan zahoti ko'rinadi, orqada navbat bilan saqlanadi.
+import { ActionIcon, Badge, Box, Button, Group as Row, Popover, SegmentedControl, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import { IconCheck, IconChecks, IconChevronLeft, IconChevronRight, IconClock, IconDownload, IconX } from '@tabler/icons-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { Came, getJournalQueryKey, type GroupRow, type Journal, type MarkRow, type Pupil, saveGrade, saveHomework, saveMarks, useJournal, useSchedule } from '../api.gen';
+import { addDays, addMonths, DAYS, dayText, monthText, ok, share, time, today, useMine, useMyGroups, weekday } from '../lib';
+import { GroupTag, type Mark, MarkIcon } from '../study';
+import { Card, Empty, Face, Head, Load, usePhone, useQuery } from '../ui';
+
+const NONE = { came: null, reason: '', grade: null, remark: '' };
+const inGroup = (e: Pupil, d: string) => e.from <= d && (!e.to || d <= e.to);
+const markOf = (j: Journal, e: Pupil, d: string): MarkRow => j.marks.find((m) => m.enroll_id === e.enroll_id && m.day === d) ?? { ...NONE, enroll_id: e.enroll_id, day: d };
+const describe = (m: Mark) => (!m.came ? 'Belgilanmagan' : m.came === Came.keldi ? 'Keldi' : m.came === Came.kechikdi ? 'Kechikib keldi' : m.reason ? `Sababli: ${m.reason}` : 'Sababsiz kelmadi');
+
+/** Jurnal va uni o'zgartirish. Yozuvlar navbat bilan ketadi, oxirgisi tugagach ro'yxatlar yangilanadi. */
+function useBook(id: number, from: string, to: string) {
+  const all = useQueryClient(); const range = { from, to }; const q = useJournal(id, range);
+  const line = useRef(Promise.resolve()); const left = useRef(0);
+  const send = (edit: (j: Journal) => Journal, work: () => Promise<unknown>, done?: string) => {
+    const queryKey = getJournalQueryKey(id, range); left.current++;
+    void all.cancelQueries({ queryKey }); all.setQueryData<Journal>(queryKey, (j) => j && edit(j));
+    line.current = line.current.then(work).then(() => { if (done) ok(done); }, (e: Error) => { notifications.show({ color: 'red', title: 'Saqlanmadi', message: e.message }); }).then(() => { if (!--left.current) void all.invalidateQueries(); });
+  };
+  const put = (day: string, rows: { enroll_id: number; set: Partial<MarkRow> }[]) => (j: Journal): Journal => ({
+    ...j, marks: [...j.marks.filter((m) => m.day !== day || !rows.some((r) => r.enroll_id === m.enroll_id)), ...rows.map((r) => ({ ...NONE, ...j.marks.find((m) => m.day === day && m.enroll_id === r.enroll_id), day, ...r.set, enroll_id: r.enroll_id }))],
+  });
+  return {
+    q,
+    mark: (day: string, items: ({ enroll_id: number } & Mark)[]) => send(put(day, items.map((i) => ({ enroll_id: i.enroll_id, set: { came: i.came, reason: i.reason } }))), () => saveMarks(id, { day, items })),
+    grade: (day: string, enroll_id: number, set: Pick<MarkRow, 'grade' | 'remark'>, done?: string) => send(put(day, [{ enroll_id, set }]), () => saveGrade(id, { day, enroll_id, ...set }), done),
+    homework: (day: string, text: string) => send((j) => ({ ...j, days: j.days.map((d) => (d.day === day ? { ...d, homework: text } : d)) }), () => saveHomework(id, { day, text }), text ? 'Vazifa saqlandi' : 'Vazifa olib tashlandi'),
+  };
+}
+type Book = ReturnType<typeof useBook>;
+
+const CHOICES = [[Came.keldi, 'in', 'Keldi', IconCheck], [Came.kechikdi, 'late', 'Kechikdi', IconClock], [Came.kelmadi, 'out', 'Kelmadi', IconX]] as const;
+/** Uchta tugma. Tanlangani yana bosilsa, belgi olinadi. */
+const Choices = ({ who, m, off, small, onPick }: { who: string; m: Mark; off: boolean; small?: boolean; onPick: (m: Mark) => void }) => (
+  <div className={`choices ${small ? 'small' : 'wide'}`}>
+    {CHOICES.map(([came, cls, label, I]) => <button key={came} type="button" disabled={off} className={`choice ${cls}`} aria-pressed={m.came === came} aria-label={`${who}: ${label}`} onClick={() => onPick({ came: m.came === came ? null : came, reason: '' })}><I size={small ? 18 : 21} stroke={2.2} /><span>{label}</span></button>)}
+  </div>
+);
+/** Yozib bo'lgach saqlanadi: Enter yoki boshqa joyga bosish. */
+const Reason = ({ m, off, onSave, onDone }: { m: Mark; off: boolean; onSave: (m: Mark) => void; onDone?: () => void }) => (
+  <TextInput key={m.reason} aria-label="Sabab" placeholder="Sababi (yozilmasa sababsiz)" maxLength={200} readOnly={off} defaultValue={m.reason} onBlur={(e) => { const reason = e.currentTarget.value.trim(); if (reason !== m.reason) onSave({ came: Came.kelmadi, reason }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); onDone?.(); } }} />
+);
+
+const toEnd = (el: HTMLElement | null) => { if (el && !el.dataset.done) { el.scrollLeft = el.scrollWidth; el.dataset.done = '1'; } };
+/** Oxirgi darslar, barmoq bilan suriladi. */
+const Strip = ({ days, value, now, onPick }: { days: string[]; value: string; now: string; onPick: (d: string) => void }) => (
+  <div className="days" ref={toEnd}>{days.map((d) => <button key={d} type="button" className="day" aria-pressed={d === value} aria-label={dayText(d)} onClick={() => onPick(d)}><span>{d === now ? 'Bugun' : DAYS[weekday(d) - 1]}</span><b>{Number(d.slice(8))}</b></button>)}</div>
+);
+/** Oy jadvali oxirgi o'tgan darsni ko'rsatib ochiladi. */
+const toNow = (el: HTMLElement | null) => { const last = el && !el.dataset.done && el.querySelector<HTMLElement>('th[data-last]'); if (last) { el.scrollLeft = last.offsetLeft + last.offsetWidth - el.clientWidth; el.dataset.done = '1'; } };
+const past = (j: Journal) => j.days.map((d) => d.day).filter((d) => d <= j.today).slice(-12);
+
+function useRest(book: Book) {
+  return (list: Pupil[], day: string) => {
+    const set = (came: Came | null) => book.mark(day, list.map((e) => ({ enroll_id: e.enroll_id, came, reason: '' }))); set(Came.keldi);
+    const id = notifications.show({ color: 'green', message: <Row justify="space-between"><span>{list.length} o'quvchi keldi deb belgilandi</span><Button size="compact-sm" variant="default" onClick={() => { set(null); notifications.hide(id); }}>Bekor qilish</Button></Row> });
+  };
+}
+
+function DayMarks({ g }: { g: GroupRow }) {
+  const now = today(); const book = useBook(g.id, addDays(now, -60), now); const [day, setDay] = useState<string>(); const rest = useRest(book); const off = !useMine().can('davomat', 2);
+  return (
+    <Load of={book.q}>{(j) => {
+      const days = past(j); const cur = day && days.includes(day) ? day : days.at(-1); if (!cur) return <Empty>Hali dars bo'lmagan</Empty>;
+      const list = j.pupils.filter((e) => inGroup(e, cur)); const wait = list.filter((e) => !markOf(j, e, cur).came);
+      return (
+        <>
+          <Strip days={days} value={cur} now={j.today} onPick={setDay} />
+          {!list.length ? <Empty>Bu kuni guruhda o'quvchi yo'q</Empty> : !wait.length ? <Text ta="center" size="sm" fw={600} my="sm">{list.filter((e) => markOf(j, e, cur).came !== Came.kelmadi).length} / {list.length} keldi, davomat kiritilgan</Text>
+            : off ? <Text ta="center" size="sm" fw={600} my="sm">{wait.length} o'quvchi belgilanmagan</Text>
+              : <Button fullWidth size="md" my="sm" leftSection={<IconChecks size={20} />} onClick={() => rest(wait, cur)}>{wait.length === list.length ? 'Hammasi keldi' : `Qolgan ${wait.length} tasi keldi`}</Button>}
+          {list.map((e) => { const m = markOf(j, e, cur); const save = (x: Mark) => book.mark(cur, [{ enroll_id: e.enroll_id, ...x }]); return (
+            <div key={`${e.enroll_id}${cur}`} className="mark-row">
+              <Row wrap="nowrap" gap="sm"><Text size="sm" fw={600} flex={1} miw={0} lh={1.25} style={{ overflowWrap: 'anywhere' }}>{e.name}</Text><Choices who={e.name} m={m} off={off} small onPick={save} /></Row>
+              {m.came === Came.kelmadi && <Box mt="xs"><Reason m={m} off={off} onSave={save} /></Box>}
+            </div>); })}
+        </>
+      );
+    }}</Load>
+  );
+}
+
+function MonthMarks({ g }: { g: GroupRow }) {
+  const now = today(); const [month, setMonth] = useState(now.slice(0, 7)); const book = useBook(g.id, `${month}-01`, addDays(`${addMonths(month, 1)}-01`, -1)); const rest = useRest(book);
+  const [open, setOpen] = useState<string>(); const { can } = useMine(); const off = !can('davomat', 2);
+  const excel = async (j: Journal) => { const { toExcel } = await import('../excel'); const days = j.days.filter((d) => d.day <= j.today); await toExcel(`${g.name} davomat ${month}`, ["O'quvchi", ...days.map((d) => dayText(d.day)), 'Davomat, %'], j.pupils.map((e) => [e.name, ...days.map((d) => { const m = markOf(j, e, d.day); return m.came && describe(m); }), share(j.marks.filter((m) => m.enroll_id === e.enroll_id))])); };
+  return (
+    <>
+      <Row justify="space-between" mb="md">
+        <Row gap={6}>
+          <ActionIcon variant="default" size={38} aria-label="Oldingi oy" onClick={() => setMonth(addMonths(month, -1))}><IconChevronLeft size={18} /></ActionIcon>
+          <Text fw={600} w={140} ta="center">{monthText(month)}</Text>
+          <ActionIcon variant="default" size={38} aria-label="Keyingi oy" disabled={month >= now.slice(0, 7)} onClick={() => setMonth(addMonths(month, 1))}><IconChevronRight size={18} /></ActionIcon>
+        </Row>
+        {book.q.data && (() => { const j = book.q.data; const day = j.days.filter((d) => d.day <= j.today).at(-1)?.day; const list = day ? j.pupils.filter((e) => inGroup(e, day)) : []; const wait = list.filter((e) => !markOf(j, e, day!).came); return (
+          <Row gap="sm">
+            {can('excel') && j.pupils.length > 0 && <Button variant="default" leftSection={<IconDownload size={18} />} onClick={() => excel(j)}>Excel</Button>}
+            {!off && wait.length > 0 && <Button leftSection={<IconChecks size={18} />} onClick={() => rest(wait, day!)}>{day === j.today ? 'Bugun' : dayText(day!)}: {wait.length === list.length ? 'hammasi keldi' : `qolgan ${wait.length} tasi keldi`}</Button>}
+          </Row>); })()}
+      </Row>
+      <Load of={book.q}>{(j) => (!j.days.length ? <Empty>Bu oyda dars yo'q</Empty> : !j.pupils.length ? <Empty>Bu oyda guruhda o'quvchi yo'q</Empty> : (
+        <>
+          <Box key={month} ref={toNow} style={{ overflow: 'auto', maxHeight: '64vh', position: 'relative' }}>
+            <table className="att">
+              <thead><tr>
+                <th className="who">O'quvchi</th>
+                {j.days.map((d) => <th key={d.day} data-last={d.day === past(j).at(-1) || undefined} className={d.day === j.today ? 'now' : ''}><Text size="xs" c="dimmed">{DAYS[weekday(d.day) - 1]}</Text><b>{Number(d.day.slice(8))}</b>{d.moved_from && <Text size="xs" fw={600} c="violet" title={`${dayText(d.moved_from)}dan ko'chirilgan`}>ko'chgan</Text>}</th>)}
+                <th className="pct">Davomat</th>
+              </tr></thead>
+              <tbody>{j.pupils.map((e) => { const pct = share(j.marks.filter((m) => m.enroll_id === e.enroll_id)); return (
+                <tr key={e.enroll_id}>
+                  <td className="who"><Row gap="sm" wrap="nowrap"><Face name={e.name} size={30} />{can('oquvchilar') ? <Text component={Link} to={`/oquvchilar/${e.student_id}`} size="sm" fw={500} truncate>{e.name}</Text> : <Text size="sm" fw={500} truncate>{e.name}</Text>}</Row></td>
+                  {j.days.map(({ day: d }) => {
+                    const cls = d === j.today ? 'now' : ''; if (!inGroup(e, d)) return <td key={d} className={cls}><Text ta="center" c="dimmed" title="Guruhda emas">–</Text></td>; if (d > j.today) return <td key={d} className={cls} />;
+                    const key = `${e.enroll_id} ${d}`; const m = markOf(j, e, d); const text = `${dayText(d)}: ${describe(m)}`; const save = (x: Mark) => book.mark(d, [{ enroll_id: e.enroll_id, ...x }]);
+                    return (
+                      <td key={d} className={cls}>
+                        <Popover opened={open === key} onChange={(o) => !o && setOpen(undefined)} width={276} position="bottom" withArrow shadow="md" trapFocus returnFocus>
+                          <Popover.Target><Tooltip label={text} disabled={open === key}><UnstyledButton className="cell" disabled={off} data-open={open === key || undefined} aria-label={`${e.name}, ${text}`} onClick={() => setOpen(open === key ? undefined : key)}><MarkIcon m={m} /></UnstyledButton></Tooltip></Popover.Target>
+                          <Popover.Dropdown><Text size="sm" fw={600} mb="xs">{e.name}, {dayText(d)}</Text><Choices who={e.name} m={m} off={off} onPick={(x) => { save(x); if (x.came !== Came.kelmadi) setOpen(undefined); }} />{m.came === Came.kelmadi && <Box mt="xs"><Reason m={m} off={off} onSave={save} onDone={() => setOpen(undefined)} /></Box>}</Popover.Dropdown>
+                        </Popover>
+                      </td>
+                    );
+                  })}
+                  <td className="pct">{pct == null ? '–' : `${pct}%`}</td>
+                </tr>); })}</tbody>
+            </table>
+          </Box>
+          <Row gap="lg" mt="md">{([['Keldi', Came.keldi, ''], ['Kechikdi', Came.kechikdi, ''], ['Sababsiz', Came.kelmadi, ''], ['Sababli', Came.kelmadi, '-']] as const).map(([t, came, reason]) => <Row key={t} gap={8}><MarkIcon m={{ came, reason }} /><Text size="sm">{t}</Text></Row>)}</Row>
+        </>
+      ))}</Load>
+    </>
+  );
+}
+
+function GradeRow({ e, m, off, onSave }: { e: Pupil; m: MarkRow; off: boolean; onSave: (set: Pick<MarkRow, 'grade' | 'remark'>, done?: string) => void }) {
+  const [open, setOpen] = useState(false); const away = m.came === Came.kelmadi; const shut = !open && !m.remark;
+  return (
+    <div className="mark-row grade-row">
+      <Row wrap="nowrap" gap="sm" miw={0}><Box visibleFrom="sm"><Face name={e.name} size={34} /></Box><div style={{ minWidth: 0 }}><Text size="sm" fw={600} lh={1.25} style={{ overflowWrap: 'anywhere' }}>{e.name}</Text>{!off && shut && !away && <button type="button" className="link grade-add" aria-label={`${e.name}: izoh yozish`} onClick={() => setOpen(true)}>Izoh yozish</button>}</div></Row>
+      {away && !m.grade ? <Badge variant="light" color="gray" tt="none">Kelmagan</Badge> : <div className="choices">{[5, 4, 3, 2].map((n) => <button key={n} type="button" disabled={off || (away && m.grade !== n)} className={`choice g${n}`} aria-pressed={m.grade === n} aria-label={`${e.name}: ${n} baho`} onClick={() => onSave({ grade: m.grade === n ? null : n, remark: m.remark })}><b>{n}</b></button>)}</div>}
+      {(!away || m.remark) && <TextInput key={`${open}${m.remark}`} className={`grade-note${shut ? ' shut' : ''}`} aria-label={`${e.name}: ota-onasiga izoh`} placeholder={off ? "Izoh yo'q" : 'Ota-onasiga izoh (ixtiyoriy)'} maxLength={300} readOnly={off} autoFocus={open && !m.remark} defaultValue={m.remark}
+        onKeyDown={(x) => { if (x.key === 'Enter') x.currentTarget.blur(); }} onBlur={(x) => { const remark = x.currentTarget.value.trim(); if (remark !== m.remark) onSave({ grade: m.grade, remark }, remark ? 'Izoh saqlandi' : 'Izoh olib tashlandi'); }} />}
+    </div>
+  );
+}
+function Grades({ g }: { g: GroupRow }) {
+  const now = today(); const book = useBook(g.id, addDays(now, -60), now); const [day, setDay] = useState<string>(); const off = !useMine().can('davomat', 2);
+  return (
+    <Load of={book.q}>{(j) => {
+      const days = past(j); const cur = day && days.includes(day) ? day : days.at(-1); if (!cur) return <Empty>Hali dars bo'lmagan</Empty>;
+      const list = j.pupils.filter((e) => inGroup(e, cur)); const task = j.days.find((d) => d.day === cur)!.homework;
+      return (
+        <>
+          <Strip days={days} value={cur} now={j.today} onPick={setDay} />
+          <div className="journal">
+            <section>
+              <Textarea key={cur} label={`Uyga vazifa, ${dayText(cur)}`} placeholder="Masalan: Unit 7, 3–5-mashqlar" autosize minRows={3} maxLength={2000} readOnly={off} defaultValue={task} onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== task) book.homework(cur, v); }} />
+              {!off && <Text size="sm" c="dimmed" mt={8}>Yozib bo'lgach o'zi saqlanadi</Text>}
+            </section>
+            <section>
+              <Text fw={600} size="sm">Baho va izoh</Text>
+              {!list.length && <Empty>Bu kuni guruhda o'quvchi yo'q</Empty>}
+              {list.map((e) => <GradeRow key={`${e.enroll_id}${cur}`} e={e} m={markOf(j, e, cur)} off={off} onSave={(set, done) => book.grade(cur, e.enroll_id, set, done)} />)}
+            </section>
+          </div>
+        </>
+      );
+    }}</Load>
+  );
+}
+
+const show = (el: HTMLElement | null) => { if (el && !el.dataset.done) { el.scrollIntoView({ block: 'nearest', inline: 'center' }); el.dataset.done = '1'; } };
+export default function JournalPage() {
+  const now = today(); const { q: list, live } = useMyGroups(); const day = useSchedule({ from: now, to: now }); const { get, put } = useQuery(); const { me, can } = useMine(); const phone = usePhone();
+  const first = useRef<number>(undefined); // birinchi belgidan keyin ro'yxat yangilansa ham, tanlangan guruh almashib ketmaydi
+  return (
+    <>
+      <Head title="Davomat" hint={can('davomat', 2) ? undefined : "Faqat ko'rish"} />
+      <Load of={{ data: list.data && day.data, error: list.error ?? day.error, refetch: () => { list.refetch(); day.refetch(); } }}>{({ lessons }) => {
+        const row = (id: number) => lessons.find((l) => l.group_id === id); const at = (g: GroupRow) => row(g.id)?.start ?? '99';
+        const all = [...live].sort((a, b) => at(a).localeCompare(at(b)) || a.name.localeCompare(b.name)); if (!all.length) return <Card><Empty>Guruh yo'q</Empty></Card>;
+        first.current ??= (all.find((g) => row(g.id) && !row(g.id)!.marked && at(g) <= time()) ?? all[0]).id;
+        const g = all.find((x) => x.id === Number(get('guruh') ?? first.current)) ?? all[0]; const part = get('qism') === 'baho' ? 'baho' : 'davomat'; const l = row(g.id);
+        return (
+          <>
+            <div className="pick" style={{ marginBottom: 12 }}>{all.map((x) => { const t = row(x.id); return (
+              <UnstyledButton key={x.id} className="card gpick" aria-pressed={x === g} ref={x === g ? show : undefined} onClick={() => put({ guruh: String(x.id) })}>
+                <GroupTag g={x} />
+                <Row gap={8} mt={4}><Text size="xs" c="dimmed">{t?.start ?? x.plan.start}</Text>{t && <Badge size="sm" variant="light" tt="none" color={t.marked ? 'green' : 'yellow'}>{t.marked ? 'Kiritilgan' : 'Bugun'}</Badge>}</Row>
+              </UnstyledButton>); })}</div>
+            <Card title={g.name} hint={[!me.teacher && g.teacher, l ? `Bugun ${l.start}–${l.end}, ${l.room}` : "Bugun dars yo'q"].filter(Boolean).join('. ')}>
+              <SegmentedControl mb="md" w={{ base: '100%', sm: 'auto' }} aria-label="Bo'lim" value={part} onChange={(v) => put({ qism: v === 'baho' ? v : null })} data={[{ value: 'davomat', label: 'Davomat' }, { value: 'baho', label: 'Vazifa va baho' }]} />
+              {part === 'baho' ? <Grades key={g.id} g={g} /> : phone ? <DayMarks key={g.id} g={g} /> : <MonthMarks key={g.id} g={g} />}
+            </Card>
+          </>
+        );
+      }}</Load>
+    </>
+  );
+}

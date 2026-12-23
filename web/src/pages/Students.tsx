@@ -3,10 +3,10 @@ import { IconArchive, IconArrowBackUp, IconChevronDown, IconDots, IconDownload, 
 import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { acceptTrial, addNote, archiveStudent, createStudent, enrollStudent, type ImportCheck, importStudents, leaveGroup, lookup, Status, students, type StudentRow, type StudentsParams, updateStudent, useStudentOne, useStudents, useTeachers } from '../api.gen';
+import { acceptTrial, addNote, archiveStudent, createStudent, enrollStudent, type ImportCheck, importStudents, leaveGroup, lookup, Status, students, type StudentRow, type StudentsParams, updateStudent, useStudentMarks, useStudentOne, useStudents, useTeachers } from '../api.gen';
 import type { Row as FileRow } from '../excel';
-import { dayText, num, phoneText, today, useMine, useMyGroups, useSave, when } from '../lib';
-import { GroupTag, STATUS, StatusBadge } from '../study';
+import { dayText, num, phoneText, share, today, useMine, useMyGroups, useSave, when } from '../lib';
+import { GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
 import { Ask, Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Phone, Search, Sheet, usePhone, useQuery } from '../ui';
 
 const openIn = (s: StudentRow) => s.enrolls.filter((e) => !e.to);
@@ -178,6 +178,15 @@ export default function Students() {
   );
 }
 
+function Marks({ id }: { id: number }) {
+  const list = useStudentMarks(id); const { of } = useMyGroups(); const pct = share(list.data ?? []);
+  return (
+    <Card title="Davomat va baholar" hint="Oxirgi 3 oy" right={pct != null && <Badge size="lg" variant="light" tt="none" color={pct < 70 ? 'red' : pct < 85 ? 'yellow' : 'green'}>{pct}% kelgan</Badge>}>
+      <Load of={list}>{(all) => { const rows = all.filter((m) => m.came || m.grade || m.remark).slice(0, 12); return rows.length ? rows.map((m) => <Line key={`${m.enroll_id}${m.day}`} left={<MarkIcon m={m} />} title={dayText(m.day)} sub={<>{of(m.group_id)?.name}{m.reason && `, sababi: ${m.reason}`}{m.remark && <><br />Izoh: {m.remark}</>}</>} right={m.grade && <span className={`grade g${m.grade}`}>{m.grade}</span>} />) : <Empty>Hali belgi yo'q</Empty>; }}</Load>
+    </Card>
+  );
+}
+
 export function StudentPage() {
   const id = Number(useParams().id); const one = useStudentOne(id); const { me, can } = useMine(); const { of } = useMyGroups(); const save = useSave(); const go = useNavigate();
   const [open, setOpen] = useState<'edit' | 'join' | 'away'>(); const [note, setNote] = useState(''); const close = () => setOpen(undefined); const phones = can('telefon');
@@ -216,6 +225,7 @@ export function StudentPage() {
                   <Text size="sm" c="dimmed" mt={6}>{g.teacher}. {dayText(e.from)}dan{e.to ? ` ${dayText(e.to)}gacha` : ''}</Text>
                   {!!e.opening_debt && <Text size="sm" mt={4}>Daftardagi eski qarz: {num(e.opening_debt)} so'm</Text>}
                 </Card>); })}
+              {can('davomat') && s.enrolls.length > 0 && <Marks id={s.id} />}
             </Stack></Grid.Col>
             <Grid.Col span={{ base: 12, md: 5, lg: 4 }}><Stack>
               <Card title="Aloqa"><Stack gap="md">

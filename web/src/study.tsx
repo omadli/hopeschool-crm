@@ -1,9 +1,9 @@
 // O'quv bo'limlarining umumiy qismlari: kun va vaqt tanlash, guruh belgisi, jadval maydonlari, dars oynalari.
 import { Badge, Box, Chip, Group as Row, Select, Text } from '@mantine/core';
 import { DatePickerInput, TimePicker } from '@mantine/dates';
-import { IconCalendar } from '@tabler/icons-react';
+import { IconCalendar, IconCheck, IconClock, IconX } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
-import { type GroupRow, type PlanForm, Status, type StudentRow, useBranches } from './api.gen';
+import { Came, type GroupRow, type MarkRow, type PlanForm, Status, type StudentRow, useBranches } from './api.gen';
 import { dayText, DAYS } from './lib';
 
 type Field = { value: string; onChange: (v: string) => void; label?: ReactNode; 'aria-label'?: string; error?: ReactNode; description?: ReactNode };
@@ -35,3 +35,11 @@ export function PlanFields({ value: p, onChange, branch }: { value: PlanForm; on
     </>
   );
 }
+
+export type Mark = Pick<MarkRow, 'came' | 'reason'>;
+export function MarkIcon({ m }: { m: Mark }) {
+  if (!m.came) return <span className="m none" />;
+  const away = m.came === Came.kelmadi;
+  return <span className={`m ${!away ? 'in' : m.reason ? 'exc' : 'out'}`}>{away ? <IconX size={18} stroke={2.4} /> : <IconCheck size={18} stroke={2.4} />}{m.came === Came.kechikdi && <span className="late"><IconClock size={11} stroke={2.6} /></span>}</span>;
+}
+export const Streak = ({ n }: { n: number }) => <Badge variant="light" tt="none" size="lg" color={n > 3 ? 'red' : 'orange'}>{n} ta dars</Badge>;

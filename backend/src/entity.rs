@@ -317,6 +317,8 @@ pub mod student_note {
         pub at: DateTimeUtc,
         pub who: String,
         pub text: String,
+        /// Dars qoldirgani bo'yicha bog'lanish bo'lsa, qaysi o'qishi
+        pub enroll_id: Option<i64>,
     }
     no_relations!();
 }
@@ -341,6 +343,72 @@ pub mod enroll {
         /// student | group: arxivlash yopgan, qaytarilsa davom etadi.
         pub closed_by: Option<String>,
         pub who: String,
+    }
+    no_relations!();
+}
+
+/// O'tilgan dars: birinchi belgi, baho yoki vazifada ochiladi. Vaqti, xonasi va o'qituvchisi o'sha paytdagidek qoladi.
+pub mod lesson {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "lesson")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub group_id: i64,
+        pub day: Date,
+        pub start: String,
+        pub end: String,
+        pub room_id: i64,
+        pub teacher_id: i64,
+        pub homework: String,
+    }
+    no_relations!();
+}
+
+/// Bitta o'quvchining bitta darsdagi davomati, bahosi va ota-onasiga izoh.
+pub mod mark {
+    use sea_orm::entity::prelude::*;
+    use serde::{Deserialize, Serialize};
+    use utoipa::ToSchema;
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        EnumIter,
+        DeriveActiveEnum,
+        Serialize,
+        Deserialize,
+        ToSchema,
+    )]
+    #[sea_orm(rs_type = "String", db_type = "String(StringLen::None)")]
+    #[serde(rename_all = "lowercase")]
+    pub enum Came {
+        #[sea_orm(string_value = "keldi")]
+        Keldi,
+        #[sea_orm(string_value = "kechikdi")]
+        Kechikdi,
+        #[sea_orm(string_value = "kelmadi")]
+        Kelmadi,
+    }
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "mark")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub lesson_id: i64,
+        pub enroll_id: i64,
+        /// Bo'sh: hali belgilanmagan
+        pub came: Option<Came>,
+        /// Kelmagani sababi. Yozilmasa sababsiz
+        pub reason: String,
+        pub grade: Option<i32>,
+        /// Faqat ota-ona va xodimlar ko'radi
+        pub remark: String,
+        pub who: String,
+        pub at: DateTimeUtc,
     }
     no_relations!();
 }

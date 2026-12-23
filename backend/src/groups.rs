@@ -20,11 +20,11 @@ use crate::{
     auth::{Area, Me},
     clean,
     entity::{
-        branch, course, enroll, group_plan, holiday, lesson_move, role, room, setting, staff,
-        student, study_group,
+        branch, course, enroll, group_plan, holiday, lesson, lesson_move, mark, role, room,
+        setting, staff, student, study_group,
     },
     timetable::{
-        Busy, Class, MoveError, Plan, Slot, Table, WEEK, day_text, plus, tashkent, today,
+        Busy, Class, Held, MoveError, Plan, Slot, Table, WEEK, day_text, plus, tashkent, today,
         valid_time,
     },
 };
@@ -80,7 +80,11 @@ pub async fn find(
         .await?
         .ok_or(ApiError::NotFound)
 }
-async fn live(txn: &DatabaseTransaction, me: &Me, id: i64) -> Result<study_group::Model, ApiError> {
+pub async fn live(
+    txn: &DatabaseTransaction,
+    me: &Me,
+    id: i64,
+) -> Result<study_group::Model, ApiError> {
     let g = find(txn, me, id).await?;
     if g.archived_at.is_some() {
         return Err(ApiError::Conflict("Guruh arxivda"));
@@ -101,7 +105,12 @@ pub async fn lock(db: &DatabaseConnection) -> Result<DatabaseTransaction, DbErr>
     Ok(txn)
 }
 pub async fn load<C: ConnectionTrait>(db: &C) -> Result<Table, DbErr> {
+    load_since(db, today()).await
+}
+/// O'tilgan darslar `since` kunidan olinadi. Ko'chirishga oxirgi 14 kun kerak, shuncha doim bor.
+pub async fn load_since<C: ConnectionTrait>(db: &C, since: NaiveDate) -> Result<Table, DbErr> {
     let (today, now) = tashkent(Utc::now());
+    let since = since.min(today - chrono::Days::new(14));
     let groups = study_group::Entity::find()
         .filter(study_group::Column::ArchivedAt.is_null())
         .order_by_asc(study_group::Column::Id)
@@ -147,9 +156,11 @@ pub async fn load<C: ConnectionTrait>(db: &C) -> Result<Table, DbErr> {
         let set: &mut std::collections::BTreeSet<i64> = members.entry(g).or_default();
         set.insert(s);
     }
+    let held = held(db, since).await?;
     Ok(Table {
         today,
         now,
+        held,
         classes: groups
             .into_iter()
             .map(|g| Class {
@@ -173,6 +184,47 @@ pub async fn load<C: ConnectionTrait>(db: &C) -> Result<Table, DbErr> {
         rooms,
         members,
     })
+}
+/// Belgi, baho yoki vazifa kiritilgan darslar. Hammasi olib tashlansa, dars yana oddiy bo'ladi.
+async fn held<C: ConnectionTrait>(
+    db: &C,
+    since: NaiveDate,
+) -> Result<BTreeMap<(i64, NaiveDate), Held>, DbErr> {
+    let recent = lesson::Entity::find().filter(lesson::Column::Day.gte(since));
+    let ids = || {
+        let all = recent.clone().select_only();
+        all.column(lesson::Column::Id).into_query()
+    };
+    let with = |only: Condition| {
+        mark::Entity::find()
+            .select_only()
+            .column(mark::Column::LessonId)
+            .distinct()
+            .filter(mark::Column::LessonId.in_subquery(ids()))
+            .filter(only)
+            .into_tuple::<i64>()
+            .all(db)
+    };
+    let came = with(Condition::all().add(mark::Column::Came.is_not_null())).await?;
+    let graded = Condition::any()
+        .add(mark::Column::Grade.is_not_null())
+        .add(mark::Column::Remark.ne(""));
+    let graded = with(graded).await?;
+    let came: std::collections::BTreeSet<i64> = came.into_iter().collect();
+    let rows = recent.clone().all(db).await?.into_iter();
+    Ok(rows
+        .filter(|l| came.contains(&l.id) || graded.contains(&l.id) || !l.homework.is_empty())
+        .map(|l| {
+            let slot = Slot {
+                day: l.day,
+                start: l.start,
+                end: l.end,
+                room_id: l.room_id,
+            };
+            let marked = came.contains(&l.id);
+            ((l.group_id, l.day), Held { slot, marked })
+        })
+        .collect())
 }
 pub async fn taught_by<C: ConnectionTrait>(db: &C, staff: i64) -> Result<Option<String>, DbErr> {
     Ok(study_group::Entity::find()
@@ -348,7 +400,7 @@ pub async fn groups(State(s): State<AppState>, me: Me) -> Result<Json<Vec<GroupR
     });
     Ok(Json(rows.collect()))
 }
-async fn room_names<C: ConnectionTrait>(db: &C) -> Result<BTreeMap<i64, String>, DbErr> {
+pub async fn room_names<C: ConnectionTrait>(db: &C) -> Result<BTreeMap<i64, String>, DbErr> {
     let all = room::Entity::find().all(db).await?;
     Ok(all.into_iter().map(|r| (r.id, r.name)).collect())
 }
@@ -838,7 +890,7 @@ pub struct Range {
     pub group: Option<i64>,
 }
 impl Range {
-    fn days(&self) -> Result<Vec<NaiveDate>, ApiError> {
+    pub fn days(&self) -> Result<Vec<NaiveDate>, ApiError> {
         if self.to < self.from || self.to > plus(self.from, 62) {
             return Err(ApiError::Invalid("Muddat ko'pi bilan 2 oy bo'lsin"));
         }
@@ -853,6 +905,8 @@ pub struct Lesson {
     pub slot: Slot,
     pub room: String,
     pub can_move: bool,
+    /// Davomat kiritilgan
+    pub marked: bool,
     pub moved: Option<Moved>,
 }
 #[derive(Serialize, ToSchema)]
@@ -906,7 +960,7 @@ pub async fn schedule(
 ) -> Result<Json<Schedule>, ApiError> {
     may_look(&me)?;
     let days = r.days()?;
-    let t = load(&s.db).await?;
+    let t = load_since(&s.db, r.from).await?;
     let rooms = room_names(&s.db).await?;
     let mine: Vec<&Class> = t
         .classes
@@ -930,6 +984,7 @@ pub async fn schedule(
                     group_id: c.id,
                     room: rooms.get(&slot.room_id).cloned().unwrap_or_default(),
                     can_move: t.can_move(c, *day),
+                    marked: t.held.get(&(c.id, *day)).is_some_and(|h| h.marked),
                     slot,
                     moved,
                 });

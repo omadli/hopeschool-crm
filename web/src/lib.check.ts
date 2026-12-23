@@ -1,7 +1,7 @@
 // bun src/lib.check.ts
 import assert from 'node:assert/strict';
 import { readRows } from './excel';
-import { addDays, daysText, dayText, deviceName, digits, lasts, later, mondayOf, nearDay, newPassword, num, phoneText, today, weekday, when } from './lib';
+import { addMonths, monthText, share, addDays, daysText, dayText, deviceName, digits, lasts, later, mondayOf, nearDay, newPassword, num, phoneText, today, weekday, when } from './lib';
 
 const now = Date.parse('2026-12-23T20:30:00Z'); // Toshkentda 24-dekabr 01:30
 assert.equal(when('2026-12-23T19:05:00Z', now), 'bugun, 00:05');
@@ -34,4 +34,7 @@ assert.deepEqual(readRows([['Ism-familiya', 'Telefon', 'Ota-onasi', 'Ota-ona tel
   { line: 4, name: 'Vali', phone: '+998 90 123', parent_name: '', parent_phone: '', group: '', debt: -1 },
 ]);
 assert.equal(typeof readRows([['Boshqa', 'jadval']]), 'string');
+assert.deepEqual([addMonths('2026-12', 1), addMonths('2027-01', -1), addMonths('2026-05', 0), monthText('2027-01')], ['2027-01', '2026-12', '2026-05', 'Yanvar 2027']);
+assert.equal(share([{ came: 'keldi' }, { came: 'kechikdi' }, { came: 'kelmadi' }, { came: null }]), 67);
+assert.equal(share([{}]), undefined);
 console.log('lib: hammasi joyida');

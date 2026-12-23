@@ -46,7 +46,7 @@ fn scope(me: &Me) -> Condition {
     }
     c.add(student::Column::Id.not_in_subquery(everyone()))
 }
-async fn find(txn: &DatabaseTransaction, me: &Me, id: i64) -> Result<student::Model, ApiError> {
+pub async fn find(txn: &DatabaseTransaction, me: &Me, id: i64) -> Result<student::Model, ApiError> {
     student::Entity::find_by_id(id)
         .filter(scope(me))
         .one(txn)

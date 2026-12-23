@@ -91,6 +91,13 @@ export const weekday = (d: string) => ((new Date(`${d}T00:00Z`).getUTCDay() + 6)
 export const mondayOf = (d: string) => addDays(d, 1 - weekday(d));
 export const DAYS = ['Du', 'Se', 'Cho', 'Pa', 'Ju', 'Sha', 'Yak'];
 export const today = (now = Date.now()) => clock.format(now).slice(0, 10);
+/** Hozirgi soat: "14:05" */
+export const time = (now = Date.now()) => clock.format(now).slice(-5);
+/** Oylar "2026-12" ko'rinishida. */
+export const addMonths = (m: string, n: number) => { const k = Number(m.slice(0, 4)) * 12 + Number(m.slice(5)) - 1 + n; return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`; };
+export const monthText = (m: string) => { const t = MONTHS[Number(m.slice(5)) - 1]; return `${t[0].toUpperCase()}${t.slice(1)} ${m.slice(0, 4)}`; };
+/** Necha foiz darsga kelgan. Belgi yo'q bo'lsa bo'sh. */
+export const share = (marks: { came?: string | null }[]) => { const all = marks.filter((m) => m.came); return all.length ? Math.round((all.filter((m) => m.came !== 'kelmadi').length / all.length) * 100) : undefined; };
 /** "5-yanvar", boshqa yil bo'lsa yili ham. */
 export const dayText = (d: string, year = today().slice(0, 4)) => `${Number(d.slice(8))}-${MONTHS[Number(d.slice(5, 7)) - 1]}${d.slice(0, 4) === year ? '' : ` ${d.slice(0, 4)}`}`;
 /** "Bugun", "Ertaga" yoki "5-yanvar, ju" */
