@@ -53,6 +53,7 @@ Serverda: `sudo -u hopeschool /home/hopeschool/crm/scripts/<nomi>`.
 | `tiklash.sh` | Nusxani yoniga tiklaydi, `--almashtir` bilan ishlab turgan baza o'rniga qo'yadi |
 | `telegram.sh "matn"` | Dasturchiga xabar yuboradi |
 | `holat.sh` | Konteynerlar, sayt javobi, oxirgi nusxa, disk |
+| `sozlama.sh db` | Baza yoki nginx'ning yangi sozlamasini qo'llaydi (sayt bir necha soniya to'xtaydi). Oddiy yangilash ularga tegmaydi |
 | `loglar.sh [xizmat] [nechta]` | Oxirgi yozuvlar |
 
 ## Baza nusxasi

@@ -20,11 +20,12 @@ undo() {
 }
 trap undo ERR
 
-dc up -d --wait db
+# Ishlab turgan baza va nginx hech qachon qayta yaratilmaydi: sozlamasi o'zgargan bo'lsa ham sayt to'xtamaydi.
+dc up -d --wait --no-recreate db
 dc run --rm -T migrate
 dc up -d --no-deps --wait --wait-timeout 90 --scale "$new=2" "$new"
 point "$new"
-dc up -d --no-deps nginx
+dc up -d --no-deps --no-recreate nginx
 dc exec -T nginx nginx -t -q -c /crm/nginx.conf
 dc exec -T nginx nginx -c /crm/nginx.conf -s reload
 for i in 1 2 3 4 5; do
@@ -35,3 +36,7 @@ trap - ERR
 [ -z "$old" ] || dc rm -sf "$old"
 dc up -d --no-deps backup
 echo "Tayyor: $new, $IMAGE"
+for s in db nginx; do
+  now=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$(dc ps -q "$s")")
+  [ "$now" = "$(dc config --hash "$s" | awk '{print $2}')" ] || echo "Eslatma: $s sozlamasi o'zgargan, qulay vaqtda qo'llang: scripts/sozlama.sh $s"
+done
