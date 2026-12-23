@@ -27,16 +27,16 @@ export function PhotoButtons({ busy, onFiles }: { busy: boolean; onFiles: (f: Fi
     </Row>
   );
 }
-export function Photos({ list, onRemove }: { list: number[]; onRemove?: (id: number) => void }) {
+export function Photos({ list, base = '/api/photos', onRemove }: { list: number[]; base?: string; onRemove?: (id: number) => void }) {
   const [open, setOpen] = useState<number>(); if (!list.length) return null;
   return (
     <>
       <Row gap={12} mt="sm">{list.map((id, i) => (
         <div key={id} className="photo">
-          <button type="button" aria-label={`${i + 1}-rasmni kattalashtirish`} onClick={() => setOpen(id)}><img src={`/api/photos/${id}`} alt="" loading="lazy" /></button>
+          <button type="button" aria-label={`${i + 1}-rasmni kattalashtirish`} onClick={() => setOpen(id)}><img src={`${base}/${id}`} alt="" loading="lazy" /></button>
           {onRemove && <button type="button" className="photo-x" aria-label={`${i + 1}-rasmni olib tashlash`} onClick={() => onRemove(id)}><IconX size={15} /></button>}
         </div>))}</Row>
-      {open && <Sheet opened size="xl" title="Uyga vazifa rasmi" onClose={() => setOpen(undefined)}><img src={`/api/photos/${open}`} alt="Uyga vazifa rasmi" style={{ display: 'block', width: '100%', borderRadius: 10 }} /></Sheet>}
+      {open && <Sheet opened size="xl" title="Uyga vazifa rasmi" onClose={() => setOpen(undefined)}><img src={`${base}/${open}`} alt="Uyga vazifa rasmi" style={{ display: 'block', width: '100%', borderRadius: 10 }} /></Sheet>}
     </>
   );
 }

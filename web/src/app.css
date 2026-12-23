@@ -160,3 +160,25 @@ button.grade-add { display: none; font-weight: 500; font-size: 13px; min-height:
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .photo-x { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 2px solid var(--mantine-color-body); border-radius: 14px; background: #333c4e; color: #fff; cursor: pointer; }
 .photo-x::after { content: ''; position: absolute; inset: -6px; }
+
+/* Ota-ona va o'quvchi kabineti */
+.hero { background: var(--mantine-color-brand-6); color: #fff; border-radius: 16px; padding: 20px 22px; }
+.hero .big { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; margin: 2px 0; }
+.chip.kid { height: 44px; border-radius: 22px; padding: 0 18px 0 8px; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal > * { aspect-ratio: 1; max-height: 52px; width: 100%; border-radius: 11px; display: grid; place-items: center; font-size: 14px; font-weight: 600; }
+.cal .wd { aspect-ratio: auto; height: 22px; font-size: 12px; font-weight: 500; color: var(--mantine-color-dimmed); }
+.cal .off { color: var(--mantine-color-dimmed); font-weight: 400; }
+.cal-key i { width: 14px; height: 14px; border-radius: 5px; }
+:is(.cal, .cal-key) .plan { box-shadow: inset 0 0 0 1.5px var(--mantine-color-brand-3); }
+:is(.cal, .cal-key) .in { background: #d8f5e3; color: #14683c; }
+:is(.cal, .cal-key) .lt { background: #ffecb8; color: #6b4a00; }
+:is(.cal, .cal-key) .exc { background: #e0e4ec; color: #475069; }
+:is(.cal, .cal-key) .out { background: #fde1e2; color: #b3161c; }
+:is(.cal, .cal-key) .hol { background: #e8e0ff; color: #5a33b8; }
+.cal .today { box-shadow: inset 0 0 0 2px var(--mantine-color-brand-5); }
+[data-mantine-color-scheme='dark'] :is(.cal, .cal-key) .in { background: #174a30; color: #8ce7b1; }
+[data-mantine-color-scheme='dark'] :is(.cal, .cal-key) .lt { background: #59420c; color: #ffd978; }
+[data-mantine-color-scheme='dark'] :is(.cal, .cal-key) .exc { background: #3a4256; color: #cbd3e4; }
+[data-mantine-color-scheme='dark'] :is(.cal, .cal-key) .out { background: #5c1c22; color: #ffb3b6; }
+[data-mantine-color-scheme='dark'] :is(.cal, .cal-key) .hol { background: #3b2b66; color: #cdbbff; }

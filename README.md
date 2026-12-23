@@ -26,6 +26,17 @@ cd web && bun install && bun run dev
 
 API o'zgarsa: `cargo run -- openapi > ../web/openapi.json`, keyin `web/` ichida `bun run gen`.
 
+## Brauzer testlari
+
+Ishlab turgan sinov tizimida, kompyuterdagi Chrome bilan. Testlar ma'lumot qo'shadi, haqiqiy bazada ishlatmang.
+
+```bash
+cd e2e && bun install
+URL=http://localhost:8092 OWNER_PHONE=... OWNER_PASSWORD=... bunx playwright test
+```
+
+CI har o'zgarishda oldingi versiyani o'rnatadi, uzilishsiz yangilanishini o'lchaydi, shu testlarni yuritadi va baza nusxasi tiklanishini tekshiradi. Serverga aynan sinalgan image chiqadi.
+
 ## Serverga qo'yish
 
 Bitta image: API va sayt fayllari birga. `deploy/.env.example` dan `deploy/.env` yarating, keyin:

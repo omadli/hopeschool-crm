@@ -1,6 +1,7 @@
 pub mod audit;
 pub mod auth;
 pub mod entity;
+pub mod family;
 pub mod groups;
 pub mod journal;
 pub mod migration;
@@ -55,7 +56,8 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(settings::center))
 }
 
-fn private() -> OpenApiRouter<AppState> {
+/// Kirgan har kim: xodim, ota-ona, o'quvchi. Bu yerga faqat o'zi yoki farzandi haqidagi manzil qo'shiladi.
+fn anyone() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(auth::me))
         .routes(routes!(auth::sign_out))
@@ -63,6 +65,11 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::my_sessions))
         .routes(routes!(auth::end_others))
         .routes(routes!(auth::end_session))
+        .routes(routes!(family::family))
+        .routes(routes!(family::family_photo))
+}
+fn private() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .routes(routes!(staff::people, staff::create_staff))
         .routes(routes!(staff::update_staff))
         .routes(routes!(staff::archive_staff))
@@ -100,6 +107,7 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(students::lookup))
         .routes(routes!(students::import_students))
         .routes(routes!(students::add_note))
+        .routes(routes!(family::open_cabinet))
         .routes(routes!(students::enroll_student))
         .routes(routes!(students::accept_trial))
         .routes(routes!(students::leave_group))
@@ -120,7 +128,11 @@ pub fn router(state: AppState) -> Router {
         .split_for_parts()
         .0
         .route_layer(from_fn_with_state(state.clone(), auth::guard));
-    let web = public().split_for_parts().0.merge(private);
+    let anyone = anyone()
+        .split_for_parts()
+        .0
+        .route_layer(from_fn_with_state(state.clone(), auth::guard_any));
+    let web = public().split_for_parts().0.merge(private).merge(anyone);
     // Webhook brauzerdan kelmaydi, o'z sirini tekshiradi va OpenAPI'ga kirmaydi.
     let hook = axum::routing::post(telegram::webhook);
     web.route_layer(from_fn(auth::same_site))
@@ -129,7 +141,11 @@ pub fn router(state: AppState) -> Router {
 }
 
 pub fn openapi() -> OpenApi {
-    let mut api = public().merge(private()).split_for_parts().1;
+    let mut api = public()
+        .merge(anyone())
+        .merge(private())
+        .split_for_parts()
+        .1;
     api.info = Info::new("Hope School CRM", env!("CARGO_PKG_VERSION"));
     api
 }

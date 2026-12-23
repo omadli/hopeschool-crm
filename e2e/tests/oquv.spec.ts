@@ -1,0 +1,85 @@
+import writeXlsx from 'write-excel-file/node';
+import { call, expect, firstSignIn, must, person, school, test, today } from './umumiy';
+
+test("o'quvchini guruhga yozish va arxivlash", async ({ page }) => {
+  const s = await school(page); const name = `Nodira ${s.t}`;
+  await page.goto(`/guruhlar/${s.group.id}`);
+  await page.getByRole('button', { name: "O'quvchi qo'shish" }).click();
+  const box = page.getByRole('dialog');
+  await box.getByLabel('Telefon raqami').fill(`97${s.t}1`);
+  await box.getByLabel('Ism-familiya').fill(name);
+  await page.getByRole('button', { name: "Qo'shish", exact: true }).click();
+  await page.getByText(name, { exact: true }).click();
+  await page.getByRole('button', { name: 'Amallar' }).click();
+  await page.getByRole('menuitem', { name: 'Arxivga solish' }).click();
+  await page.getByRole('button', { name: 'Arxivga solish' }).click();
+  await expect(page).toHaveURL(/oquvchilar$/);
+  await page.goto('/arxiv');
+  await page.getByRole('button', { name: `${name}: qaytarish` }).click();
+  await expect(page.getByRole('button', { name: `${name}: qaytarish` })).toHaveCount(0);
+});
+
+test.describe('rad javoblar', () => {
+  test.use({ rad: true });
+  test('band xona va band o\'qituvchi', async ({ page }) => {
+  const s = await school(page); const plan = s.body.plan;
+  const room = await call(page, 'POST', '/api/groups', { ...s.body, name: `Boshqa ${s.t}` });
+  expect(room.status).toBe(409); expect(room.data.message).toContain(s.group.name);
+  const busy = await call(page, 'POST', '/api/groups', { ...s.body, name: `Boshqa ${s.t}`, plan: { ...plan, room_id: s.rooms[1] } });
+  expect(busy.status).toBe(409);
+  });
+});
+
+test("bitta darsni ko'chirish va qaytarish", async ({ page }) => {
+  // Ertadan keyingi hafta: dars hali boshlanmagan
+  const s = await school(page); const next = new Date(Date.parse(today()) + 7 * 864e5).toISOString().slice(0, 10);
+  await must(page, 'PUT', `/api/groups/${s.group.id}`, { ...s.body, plan: { ...s.body.plan, days: [((new Date(next).getUTCDay() + 6) % 7) + 1], start: '10:00', end: '11:00' } });
+  await page.goto(`/jadval?kun=${next}`);
+  const slot = page.locator('button.slot', { hasText: s.group.name }); const box = page.getByRole('dialog');
+  await slot.first().click();
+  await page.getByRole('button', { name: "Ko'chirish", exact: true }).click();
+  await box.locator('.mantine-Chip-label').first().click();
+  await box.getByLabel('Sababi').fill('bayram');
+  await page.getByRole('button', { name: "Ko'chirish", exact: true }).click();
+  await expect(box).toHaveCount(0);
+  await expect(page.locator('.slot.gone', { hasText: s.group.name })).toBeVisible();
+  const { lessons } = await must(page, 'GET', `/api/schedule?from=${today()}&to=${new Date(Date.parse(next) + 30 * 864e5).toISOString().slice(0, 10)}&group=${s.group.id}`);
+  await page.goto(`/jadval?kun=${lessons.find((l: any) => l.moved).day}`);
+  await slot.filter({ hasText: "ko'chgan" }).click();
+  await page.getByRole('button', { name: "O'z vaqtiga qaytarish" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(page.locator('.slot.gone', { hasText: s.group.name })).toHaveCount(0);
+});
+
+test("Excel'dan ko'chirish", async ({ page }) => {
+  const s = await school(page);
+  const file = async (rows: (string | number | null)[][]) => ({ name: 'royxat.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: await writeXlsx([['Ism-familiya', 'Telefon', 'Ota-onasi', 'Ota-ona telefoni', 'Guruh', "Eski qarz, so'm"], ...rows].map((r) => r.map((v) => (v === null ? null : typeof v === 'number' ? { value: v, type: Number } : { value: v, type: String })))).toBuffer() });
+  await page.goto('/oquvchilar');
+  await page.getByRole('button', { name: 'Excel', exact: true }).click();
+  await page.getByRole('menuitem', { name: "Excel'dan ko'chirish" }).click();
+  const input = page.locator('input[type=file]');
+  await input.setInputFiles(await file([[`Bir ${s.t}`, Number(`97${s.t}1`), null, null, s.group.name, 150000], [`Ikki ${s.t}`, '12', null, null, null, null]]));
+  await expect(page.getByText(`3-qator: Ikki ${s.t}`)).toBeVisible();
+  await input.setInputFiles(await file(Array.from({ length: 5 }, (_, i) => [`Kochgan${i} ${s.t}`, `97${s.t}${i}`, null, null, s.group.name, null])));
+  await page.getByRole('button', { name: "5 ta o'quvchini saqlash" }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await must(page, 'GET', `/api/students?q=Kochgan0 ${s.t}`)).rows).toHaveLength(1);
+});
+
+test("cheklangan rol faqat o'ziga ochilganini ko'radi", async ({ page, browser }) => {
+  const s = await school(page); const phone = `91${s.t}7`;
+  const role = await must(page, 'POST', '/api/roles', { name: `Qabul ${s.t}`, note: '', can: { oquvchilar: 1 } });
+  await must(page, 'POST', '/api/staff', { name: `Qabul ${s.t}`, phone, role_id: role, branch_id: s.branch, password: 'vaqtincha-1' });
+  // rad emas: menyudagi biror sahifa yopiq manzilni so'rasa, test yiqiladi
+  const { page: v, done } = await person(browser, 1280);
+  await firstSignIn(v, phone);
+  for (const url of ['/', '/jadval', '/guruhlar', `/guruhlar/${s.group.id}`, '/oquvchilar', `/oquvchilar/${s.pupils[0].id}`]) {
+    await v.goto(url);
+    await expect(v.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(v.locator('[aria-busy]')).toHaveCount(0);
+    await expect(v.getByText(/\+998/)).toHaveCount(0); // telefon ruxsati yo'q
+  }
+  await expect(v.getByRole('button', { name: 'Kabinetga kirish' })).toHaveCount(0);
+  for (const url of ['/xodimlar', '/sozlamalar', '/tarix', '/davomat']) { await v.goto(url); await expect(v).toHaveURL(/\/$/); }
+  await done();
+});

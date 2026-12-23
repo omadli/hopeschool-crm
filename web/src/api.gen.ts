@@ -84,6 +84,17 @@ export interface BranchRow {
   rooms: RoomRow[];
 }
 
+export interface Cabinet {
+  /** Vaqtinchalik, faqat shu javobda ko'rinadi. Birinchi kirishda almashtiriladi */
+  password: string;
+  phone: string;
+}
+
+export interface CabinetForm {
+  /** Ota-onasiga. Yo'q bo'lsa, o'quvchining o'ziga */
+  parent: boolean;
+}
+
 export type Came = typeof Came[keyof typeof Came];
 
 
@@ -103,6 +114,14 @@ export interface Center {
   phone?: string;
   phone2?: string;
   site?: string;
+}
+
+export interface Coming {
+  day: string;
+  end: string;
+  group_id: number;
+  room: string;
+  start: string;
 }
 
 export interface Contact {
@@ -186,6 +205,66 @@ export interface EnrollRow {
 
 export interface ErrorBody {
   message: string;
+}
+
+export interface FamilyGroup {
+  color: string;
+  /**
+     * 1 dushanba … 7 yakshanba
+     * @items.minimum 0
+     */
+  days: number[];
+  end: string;
+  id: number;
+  name: string;
+  /** Hozir o'qiyapti */
+  open: boolean;
+  start: string;
+  teacher: string;
+  trial: boolean;
+}
+
+export interface Off {
+  from: string;
+  name: string;
+  to: string;
+}
+
+export interface MarkRow {
+  came?: Came | null;
+  day: string;
+  enroll_id: number;
+  /** @nullable */
+  grade?: number | null;
+  reason: string;
+  remark: string;
+}
+
+export type StudentMark = MarkRow & {
+  group_id: number;
+};
+
+export interface Task {
+  day: string;
+  group_id: number;
+  /** /api/family/photos/{id} */
+  photos: number[];
+  text: string;
+}
+
+export interface Family {
+  /** Bugundan 35 kungacha darslar */
+  coming: Coming[];
+  groups: FamilyGroup[];
+  holidays: Off[];
+  /** Yangisi oldinda. O'qituvchi izohi faqat ota-onaga beriladi */
+  marks: StudentMark[];
+  parent: boolean;
+  /** Belgilar shu kundan beri: uch oy oldingi oyning boshi */
+  since: string;
+  /** Oxirgi vazifalar, yangisi oldinda */
+  tasks: Task[];
+  today: string;
 }
 
 export interface Found {
@@ -395,16 +474,6 @@ export interface JournalDay {
   start: string;
 }
 
-export interface MarkRow {
-  came?: Came | null;
-  day: string;
-  enroll_id: number;
-  /** @nullable */
-  grade?: number | null;
-  reason: string;
-  remark: string;
-}
-
 export interface Pupil {
   enroll_id: number;
   from: string;
@@ -421,6 +490,13 @@ export interface Journal {
   marks: MarkRow[];
   pupils: Pupil[];
   today: string;
+}
+
+export interface Kid {
+  id: number;
+  name: string;
+  /** Kirgan odam ota-onasi. Yo'q bo'lsa, o'quvchining o'zi */
+  parent: boolean;
 }
 
 export interface LeaveForm {
@@ -490,7 +566,7 @@ export interface LoginRow {
      */
   session_id?: number | null;
   /**
-     * Raqam hech bir xodimniki bo'lmasa, bo'sh
+     * Raqam hech kimniki bo'lmasa, bo'sh
      * @nullable
      */
   who?: string | null;
@@ -581,7 +657,13 @@ export interface Profile {
   /** @nullable */
   branch_id?: number | null;
   can: Partial<Record<'lidlar' | 'marketing' | 'davomat' | 'oquvchilar' | 'guruhlar' | 'oqituvchilar' | 'tolovlar' | 'kassa' | 'moliya' | 'xabarlar' | 'sozlamalar' | 'tarix' | 'telefon' | 'maosh' | 'kochir' | 'chegirma' | 'muzlat' | 'arxiv' | 'excel' | 'topshir', number>>;
-  id: number;
+  /**
+     * Xodim raqami. Ota-ona va o'quvchida bo'sh
+     * @nullable
+     */
+  id?: number | null;
+  /** Shu raqam ota-onasi yoki o'zi deb yozilgan o'quvchilar */
+  kids: Kid[];
   must_change: boolean;
   name: string;
   owner: boolean;
@@ -715,10 +797,6 @@ export interface StudentRow {
 
 export type StudentFull = StudentRow & {
   notes: NoteRow[];
-};
-
-export type StudentMark = MarkRow & {
-  group_id: number;
 };
 
 export interface StudentPage {
@@ -1990,6 +2068,203 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getLeaveGroupMutationOptions(options), queryClient);
     }
+
+export const getFamilyPhotoUrl = (id: number,) => {
+
+
+
+
+  return `/api/family/photos/${id}`
+}
+
+/**
+ * @summary Vazifa rasmi: farzandi shu dars kuni guruhda bo'lgan bo'lsa.
+ */
+export const familyPhoto = async (id: number, options?: Parameters<typeof http>[1]): Promise<Blob> => {
+
+  return http<Blob>(getFamilyPhotoUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getFamilyPhotoQueryKey = (id: number,) => {
+    const queryKey = [
+    `/api/family/photos/${id}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof familyPhoto>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getFamilyPhotoQueryOptions = <TData = Awaited<ReturnType<typeof familyPhoto>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyPhoto>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFamilyPhotoQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof familyPhoto>>> = ({ signal }) => familyPhoto(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof familyPhoto>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyPhoto>>, TError> }
+}
+
+export type FamilyPhotoQueryResult = NonNullable<Awaited<ReturnType<typeof familyPhoto>>>
+export type FamilyPhotoQueryError = ErrorType<ErrorBody>
+
+
+/** @summary Vazifa rasmi: farzandi shu dars kuni guruhda bo'lgan bo'lsa. */
+export function useFamilyPhoto<TData = Awaited<ReturnType<typeof familyPhoto>>, TError = ErrorType<ErrorBody>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyPhoto>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof familyPhoto>>,
+          TError,
+          Awaited<ReturnType<typeof familyPhoto>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyPhoto>>, TError> }
+/** @summary Vazifa rasmi: farzandi shu dars kuni guruhda bo'lgan bo'lsa. */
+export function useFamilyPhoto<TData = Awaited<ReturnType<typeof familyPhoto>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyPhoto>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof familyPhoto>>,
+          TError,
+          Awaited<ReturnType<typeof familyPhoto>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyPhoto>>, TError> }
+/** @summary Vazifa rasmi: farzandi shu dars kuni guruhda bo'lgan bo'lsa. */
+export function useFamilyPhoto<TData = Awaited<ReturnType<typeof familyPhoto>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyPhoto>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyPhoto>>, TError> }
+/** @summary Vazifa rasmi: farzandi shu dars kuni guruhda bo'lgan bo'lsa. */
+export function useFamilyPhoto<TData = Awaited<ReturnType<typeof familyPhoto>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyPhoto>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyPhoto>>, TError> } {
+
+  const queryOptions = getFamilyPhotoQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyPhoto>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getFamilyUrl = (id: number,) => {
+
+
+
+
+  return `/api/family/${id}`
+}
+
+export const family = async (id: number, options?: Parameters<typeof http>[1]): Promise<Family> => {
+
+  return http<Family>(getFamilyUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getFamilyQueryKey = (id: number,) => {
+    const queryKey = [
+    `/api/family/${id}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof family>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getFamilyQueryOptions = <TData = Awaited<ReturnType<typeof family>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof family>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFamilyQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof family>>> = ({ signal }) => family(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof family>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof family>>, TError> }
+}
+
+export type FamilyQueryResult = NonNullable<Awaited<ReturnType<typeof family>>>
+export type FamilyQueryError = ErrorType<ErrorBody>
+
+
+export function useFamily<TData = Awaited<ReturnType<typeof family>>, TError = ErrorType<ErrorBody>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof family>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof family>>,
+          TError,
+          Awaited<ReturnType<typeof family>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof family>>, TError> }
+export function useFamily<TData = Awaited<ReturnType<typeof family>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof family>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof family>>,
+          TError,
+          Awaited<ReturnType<typeof family>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof family>>, TError> }
+export function useFamily<TData = Awaited<ReturnType<typeof family>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof family>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof family>>, TError> }
+export function useFamily<TData = Awaited<ReturnType<typeof family>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof family>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof family>>, TError> } {
+
+  const queryOptions = getFamilyQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof family>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGroupsUrl = () => {
 
@@ -6052,6 +6327,79 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getArchiveStudentMutationOptions(options), queryClient);
+    }
+
+export const getOpenCabinetUrl = (id: number,) => {
+
+
+
+
+  return `/api/students/${id}/cabinet`
+}
+
+/**
+ * @summary Yangi parol beradi. Oldin ochilgan bo'lsa, eskisi ishlamay qoladi va hamma qurilmadan chiqadi.
+ */
+export const openCabinet = async (id: number,
+    cabinetForm: CabinetForm, options?: Parameters<typeof http>[1]): Promise<Cabinet> => {
+
+  return http<Cabinet>(getOpenCabinetUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cabinetForm)
+  }
+);}
+
+
+
+
+
+export const getOpenCabinetMutationKey = () => ['openCabinet'] as const;
+
+export const getOpenCabinetMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openCabinet>>, TError,OpenCabinetMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof openCabinet>>, TError,OpenCabinetMutationVariables, TContext> => {
+
+const mutationKey = getOpenCabinetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof openCabinet>>, OpenCabinetMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  openCabinet(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OpenCabinetMutationResult = NonNullable<Awaited<ReturnType<typeof openCabinet>>>
+    export type OpenCabinetMutationBody = CabinetForm
+    export type OpenCabinetMutationError = ErrorType<ErrorBody>
+    export type OpenCabinetMutationVariables = {id: number;data: CabinetForm}
+
+    /** @summary Yangi parol beradi. Oldin ochilgan bo'lsa, eskisi ishlamay qoladi va hamma qurilmadan chiqadi. */
+export const useOpenCabinet = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openCabinet>>, TError,OpenCabinetMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof openCabinet>>,
+        TError,
+        OpenCabinetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOpenCabinetMutationOptions(options), queryClient);
     }
 
 export const getEnrollStudentUrl = (id: number,) => {

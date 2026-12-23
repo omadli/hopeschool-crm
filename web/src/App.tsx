@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { type Icon, IconArchive, IconCalendarWeek, IconChecklist, IconGridDots, IconHistory, IconHome, IconLogout, IconMoon, IconSchool, IconSettings, IconShieldCheck, IconSun, IconUserCircle, IconUserOff, IconUsers } from '@tabler/icons-react';
+import { type Icon, IconArchive, IconCalendarWeek, IconChecklist, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMoon, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserOff, IconUsers } from '@tabler/icons-react';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
@@ -12,6 +12,9 @@ import { Login, NewPassword } from './pages/Login';
 import { Profile } from './pages/Profile';
 import { Fail } from './ui';
 
+const FamilyHome = lazy(() => import('./pages/Family').then((m) => ({ default: m.FamilyHome })));
+const FamilyAttendance = lazy(() => import('./pages/Family').then((m) => ({ default: m.FamilyAttendance })));
+const FamilyGrades = lazy(() => import('./pages/Family').then((m) => ({ default: m.FamilyGrades })));
 const Settings = lazy(() => import('./pages/Settings'));
 const Staff = lazy(() => import('./pages/Staff'));
 const History = lazy(() => import('./pages/History'));
@@ -28,6 +31,13 @@ const Schedule = lazy(() => import('./pages/Schedule'));
 type Item = { to: string; label: string; icon: Icon; page: ReactNode; one?: ReactNode; tab?: boolean; show: boolean };
 function useMenu(): { title?: string; items: Item[] }[] {
   const { me, can, study, settings, history } = useMine();
+  // Ota-ona va o'quvchi: xodim raqami yo'q
+  if (me.id == null) return [{ items: [
+    { to: '/', label: 'Bosh sahifa', icon: IconHome, page: <FamilyHome />, tab: true, show: true },
+    { to: '/davomat', label: 'Davomat', icon: IconChecklist, page: <FamilyAttendance />, tab: true, show: true },
+    { to: '/baholar', label: 'Baholar', icon: IconStar, page: <FamilyGrades />, tab: true, show: true },
+    { to: '/profil', label: 'Profilim', icon: IconUserCircle, page: <Profile />, tab: true, show: true },
+  ] }];
   return [
     { items: [{ to: '/', label: 'Bosh sahifa', icon: IconHome, page: <Home />, tab: true, show: true }] },
     {
@@ -49,7 +59,10 @@ function useMenu(): { title?: string; items: Item[] }[] {
         { to: '/arxiv', label: 'Arxiv', icon: IconArchive, page: <Archive />, show: settings || can('arxiv') },
       ],
     },
-    { items: [{ to: '/profil', label: 'Profilim', icon: IconUserCircle, page: <Profile />, show: true }] },
+    { items: [
+      { to: '/farzandlarim', label: 'Farzandlarim', icon: IconHeart, page: <FamilyHome full />, show: me.kids.length > 0 },
+      { to: '/profil', label: 'Profilim', icon: IconUserCircle, page: <Profile />, show: true },
+    ] },
   ].map((s) => ({ ...s, items: s.items.filter((i) => i.show) })).filter((s) => s.items.length);
 }
 
@@ -110,7 +123,7 @@ function Shell() {
       </AppShell>
       <nav className="tabs" aria-label="Asosiy menyu">
         {tabs.map((i) => <Link key={i.to} to={i.to} className={`tab${on(i.to) ? ' active' : ''}`} aria-current={on(i.to) ? 'page' : undefined}><i.icon size={23} stroke={1.8} />{i.label.split(' ')[0].replace('Bosh', 'Asosiy').replace(/larim$/, 'lar')}</Link>)}
-        <button type="button" className={`tab${rest.some((i) => on(i.to)) ? ' active' : ''}`} onClick={sheet.open}><IconGridDots size={23} stroke={1.8} />Yana</button>
+        {rest.length > 0 && <button type="button" className={`tab${rest.some((i) => on(i.to)) ? ' active' : ''}`} onClick={sheet.open}><IconGridDots size={23} stroke={1.8} />Yana</button>}
       </nav>
       <Modal opened={more} onClose={sheet.close} className="sheet" radius="lg" centered title={<Text fw={700} size="lg">Hamma bo'limlar</Text>}>
         <div className="tiles">

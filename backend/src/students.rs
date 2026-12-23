@@ -56,7 +56,11 @@ pub async fn find(txn: &DatabaseTransaction, me: &Me, id: i64) -> Result<student
         .await?
         .ok_or(ApiError::NotFound)
 }
-async fn live(txn: &DatabaseTransaction, me: &Me, id: i64) -> Result<student::Model, ApiError> {
+pub(crate) async fn live(
+    txn: &DatabaseTransaction,
+    me: &Me,
+    id: i64,
+) -> Result<student::Model, ApiError> {
     let s = find(txn, me, id).await?;
     if s.archived_at.is_some() {
         return Err(ApiError::Conflict("O'quvchi arxivda"));

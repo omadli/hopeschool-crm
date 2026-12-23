@@ -57,26 +57,55 @@ jobs:
         if: always()
         working-directory: web
 
+  # Image yig'iladi, serverdagidek o'rnatiladi, brauzerda sinaladi. Asosiy kodda aynan shu sinalgan image chiqadi.
   image:
     needs: [backend, web]
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions: { contents: read, packages: write }
+    env:
+      NEW: ghcr.io/${{ github.repository }}:${{ github.sha }}
+      OLD: ghcr.io/${{ github.repository }}:${{ github.event.pull_request.base.sha || github.event.before }}
+      HTTP_PORT: "8092"
+      DB_PASSWORD: sinov
+      TELEGRAM_WEBHOOK_SECRET: sinov
     steps:
       - uses: actions/checkout@v7.0.1
+      - run: shellcheck -S warning -e SC2154 deploy/*.sh deploy/backup/*.sh scripts/*.sh
       - uses: docker/setup-buildx-action@v4.4.1
-      - if: github.ref == 'refs/heads/main'
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - uses: docker/build-push-action@v7.4.0
         with:
-          push: ${{ github.ref == 'refs/heads/main' }}
-          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          load: true
+          tags: ${{ env.NEW }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: docker/build-push-action@v7.4.0
         with:
           context: deploy/backup
-          push: ${{ github.ref == 'refs/heads/main' }}
-          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}-backup
+          load: true
+          tags: ${{ env.NEW }}-backup
+      - name: Oldingi versiyadan uzilishsiz yangilash
+        run: |
+          BACKUP_KEY=$(docker run --rm --entrypoint age-keygen "$NEW-backup" 2>/dev/null | grep -om1 'age1[a-z0-9]*')
+          export BACKUP_KEY; echo "BACKUP_KEY=$BACKUP_KEY" >> "$GITHUB_ENV"
+          if docker pull -q "$OLD" && docker pull -q "$OLD-backup"; then from=$OLD; else from=$NEW; echo "::notice::Oldingi versiya topilmadi, yangisi ustidan sinaladi"; fi
+          deploy/deploy.sh "$from"
+          printf 'Mashq Rahbar\n900000009\nmashq-parol-1\nmashq-parol-1\n' | scripts/admin.sh
+          node e2e/uzilish.mjs http://127.0.0.1:8092 deploy/deploy.sh "$NEW"
+      - uses: oven-sh/setup-bun@v2.2.0
+      - name: Brauzer testlari
+        working-directory: e2e
+        run: bun install --frozen-lockfile && bunx playwright test
+      - name: Baza nusxasi olinib, tiklanadimi
+        run: scripts/backup.sh
+      - if: failure()
+        run: docker ps -a; docker ps -q --filter name=api- | xargs -r -n1 docker logs --tail 100
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with: { name: brauzer-testlari, path: e2e/playwright-report, retention-days: 7, if-no-files-found: ignore }
+      - if: github.ref == 'refs/heads/main'
+        run: docker push -q "$NEW" && docker push -q "$NEW-backup"
 
   # Asosiy kodga qo'shilgan commit serverga o'zi chiqadi. DEPLOY_HOST kiritilmaguncha o'tkazib yuboriladi.
   deploy:
@@ -85,7 +114,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Serverni yangilash
+      - uses: actions/checkout@v7.0.1
+      - name: Serverni yangilash, sayt to'xtamaganini o'lchab
         env:
           HOST: ${{ vars.DEPLOY_HOST }}
           HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
@@ -94,6 +124,6 @@ jobs:
           umask 077
           echo "$KEY" > key
           echo "$HOST $HOST_KEY" > known
-          ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=known -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 "hopeschool@$HOST" "$GITHUB_SHA"
+          node e2e/uzilish.mjs "https://$HOST" ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=known -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 "hopeschool@$HOST" "$GITHUB_SHA" || { [ $? = 3 ] && echo "::warning::Yangi versiya qo'yildi, lekin yangilash paytida javobsiz so'rov bo'ldi"; }
       - name: Sayt ochiladimi
         run: curl -fsS --retry 5 --retry-all-errors "https://${{ vars.DEPLOY_HOST }}/api/health/ready"
