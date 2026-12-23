@@ -12,6 +12,7 @@ Buyruqlar `backend/` ichida, Rust 1.100 bilan:
 ```bash
 export DATABASE_URL='sqlite://dev.db?mode=rwc' TELEGRAM_WEBHOOK_SECRET=dev
 cargo run -- migrate
+echo 'parol' | cargo run -- owner "Ism Familiya" 901234567   # birinchi rahbar
 cargo run -- api                          # 127.0.0.1:8080
 cargo test                                # SQLite
 TEST_DATABASE_URL=postgres://... cargo test   # PostgreSQL, bo'sh baza kerak
@@ -24,3 +25,25 @@ cd web && bun install && bun run dev
 ```
 
 API o'zgarsa: `cargo run -- openapi > ../web/openapi.json`, keyin `web/` ichida `bun run gen`.
+
+## Serverga qo'yish
+
+Bitta image: API va sayt fayllari birga. `deploy/.env.example` dan `deploy/.env` yarating, keyin:
+
+```bash
+./deploy/deploy.sh ghcr.io/omadli/hopeschool-crm:<commit>
+```
+
+- Yangi 2 nusxa ko'tariladi, sog'lom bo'lsa nginx ularga o'tadi, eskisi so'rovini tugatib o'chadi. Yangisi ishlamasa, eskisi qoladi.
+- Ortga qaytish: oldingi commit bilan yana shu buyruq. Shuning uchun migratsiya faqat qo'shadi, eski kod ishlayverishi kerak.
+- Birinchi rahbar (`deploy/` ichida): `echo 'parol' | IMAGE=... docker compose run --rm -T migrate owner "Ism" 901234567`.
+- `BEHIND_PROXY=1`: foydalanuvchi IP'si nginx bergan `X-Real-IP` dan olinadi. Nginx'siz yoqilmaydi.
+- HTTPS shart: kirish cookie'si faqat HTTPS'da ishlaydi (`localhost` bundan mustasno).
+
+## Baza nusxasi
+
+Har kuni 02:00 da `backup` konteyneri nusxa oladi, uni sinov bazasiga tiklab ko'radi, `age` ochiq kaliti bilan shifrlab, 30 kun saqlaydi. Maxfiy kalit serverda turmaydi. Tiklash:
+
+```bash
+age -d -i kalit.txt crm_2026-12-23_0200.age | pg_restore --no-owner -d crm
+```

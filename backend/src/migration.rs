@@ -1,5 +1,6 @@
 //! Qoida: migratsiya faqat qo'shadi (jadval, ustun, indeks). Deploy paytida
 //! eski va yangi kod bitta bazada ishlaydi, SQLite esa ustunni o'zgartira olmaydi.
+use sea_orm::{ConnectionTrait, DbBackend};
 use sea_orm_migration::{prelude::*, schema::*};
 
 pub struct Migrator;
@@ -7,7 +8,7 @@ pub struct Migrator;
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(M0001)]
+        vec![Box::new(M0001), Box::new(M0002)]
     }
 }
 
@@ -41,5 +42,239 @@ impl MigrationTrait for M0001 {
                 .to_owned(),
         )
         .await
+    }
+}
+
+struct M0002;
+
+impl MigrationName for M0002 {
+    fn name(&self) -> &str {
+        "m0002_kirish_va_sozlamalar"
+    }
+}
+
+/// (ro'yxat, kalit, nomi, rangi, qiymati). Kalitlisi dastur mantig'iga bog'langan.
+type Item = (
+    &'static str,
+    Option<&'static str>,
+    &'static str,
+    Option<&'static str>,
+    Option<i32>,
+);
+#[rustfmt::skip]
+const ITEMS: &[Item] = &[
+    ("stages", Some("new"), "Yangi", Some("brand"), Some(1)),
+    ("stages", None, "Bog'lanildi", Some("yellow"), Some(5)),
+    ("stages", Some("trial"), "Sinov darsida", Some("violet"), None),
+    ("stages", Some("student"), "O'quvchi bo'ldi", Some("green"), None),
+    ("stages", Some("rejected"), "Rad etildi", Some("gray"), None),
+    ("sources", Some("site"), "Sayt", Some("brand"), None),
+    ("sources", Some("telegram"), "Telegram", Some("cyan"), None),
+    ("sources", Some("instagram"), "Instagram", Some("pink"), None),
+    ("sources", None, "Facebook", Some("brand"), None),
+    ("sources", None, "Tanish orqali", Some("green"), None),
+    ("sources", None, "O'zi keldi", Some("orange"), None),
+    ("tags", None, "Issiq", Some("red"), None),
+    ("tags", None, "Narx so'radi", Some("orange"), None),
+    ("tags", None, "Keyinroq", Some("cyan"), None),
+    ("calls", None, "Gaplashildi", Some("green"), None),
+    ("calls", None, "Ko'tarmadi", Some("orange"), None),
+    ("calls", None, "Keyinroq so'radi", Some("cyan"), None),
+    ("calls", None, "Raqam xato", Some("red"), None),
+    ("rejects", None, "Narxi to'g'ri kelmadi", None, None),
+    ("rejects", None, "Vaqti to'g'ri kelmadi", None, None),
+    ("rejects", None, "Javob bermadi", None, None),
+    ("rejects", None, "Boshqa markazni tanladi", None, None),
+    ("methods", Some("cash"), "Naqd", Some("brand"), None),
+    ("methods", None, "Karta", Some("teal"), None),
+    ("methods", None, "O'tkazma", Some("violet"), None),
+    ("costs", Some("salary"), "Maosh", Some("brand"), None),
+    ("costs", Some("ads"), "Reklama", Some("pink"), None),
+    ("costs", None, "Ijara", Some("orange"), None),
+    ("costs", None, "Kommunal", Some("cyan"), None),
+    ("costs", None, "Jihoz va kitob", Some("violet"), None),
+    ("discounts", None, "Aka-uka, opa-singil", Some("brand"), Some(10)),
+    ("discounts", None, "A'lochi", Some("green"), Some(20)),
+    ("discounts", None, "Ijtimoiy yordam", Some("orange"), Some(30)),
+    ("discounts", None, "Xodim farzandi", Some("violet"), Some(50)),
+    ("pauses", None, "Kasallik", None, None),
+    ("pauses", None, "Safar", None, None),
+    ("pauses", None, "Maktabda imtihon", None, None),
+    ("replies", None, "Assalomu alaykum, {ism}! Bu {markaz}. Arizangizni oldik, qaysi vaqtda qo'ng'iroq qilsak qulay?", None, None),
+    ("replies", None, "{ism}, birinchi darslar bepul. Qaysi kuni kela olasiz?", None, None),
+    ("messages", None, "{ism} darsga kelmadi. Sababini yozib yuboring, iltimos.", None, None),
+    ("messages", None, "{ism} darslarda juda yaxshi qatnashyapti. Rahmat!", None, None),
+];
+#[rustfmt::skip]
+const ROLES: &[(Option<&str>, &str, &str, &str)] = &[
+    (Some("owner"), "Rahbar", "Hammasini ko'radi va o'zgartiradi", "{}"),
+    (None, "Filial rahbari", "O'z filialini to'liq boshqaradi", r#"{"lidlar":2,"davomat":2,"oquvchilar":2,"guruhlar":2,"oqituvchilar":1,"tolovlar":2,"kassa":2,"moliya":2,"xabarlar":2,"telefon":2,"maosh":2,"chegirma":2,"muzlat":2,"arxiv":2,"excel":2,"topshir":2,"kochir":2}"#),
+    (None, "Qabul xodimi", "Arizalar, o'quvchilar va to'lov qabul qilish", r#"{"lidlar":2,"davomat":1,"oquvchilar":2,"guruhlar":1,"oqituvchilar":1,"tolovlar":2,"kassa":2,"xabarlar":2,"telefon":2,"muzlat":2}"#),
+    (Some("teacher"), "O'qituvchi", "Faqat o'z guruhlari va o'quvchilari", r#"{"davomat":2,"oquvchilar":2,"xabarlar":2,"telefon":2,"maosh":2,"excel":2}"#),
+];
+
+fn id() -> ColumnDef {
+    big_integer("id").auto_increment().primary_key().take()
+}
+fn link(column: &str, table: &'static str) -> ForeignKeyCreateStatement {
+    ForeignKey::create()
+        .from_col(Alias::new(column))
+        .to(table, "id")
+        .to_owned()
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0002 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let tables = [
+            Table::create()
+                .table("account")
+                .col(id())
+                .col(string("phone").unique_key())
+                .col(big_integer_null("telegram_id").unique_key())
+                .col(text_null("password_hash"))
+                .col(boolean("must_change"))
+                .col(timestamp_with_time_zone("created_at"))
+                .to_owned(),
+            Table::create()
+                .table("login")
+                .col(id())
+                .col(timestamp_with_time_zone("at"))
+                .col(string("phone"))
+                .col(big_integer_null("account_id"))
+                .col(boolean("ok"))
+                .col(string("how"))
+                .col(string("ip"))
+                .col(text("agent"))
+                .col(string_null("device"))
+                .col(boolean("new_device"))
+                .foreign_key(&mut link("account_id", "account"))
+                .to_owned(),
+            Table::create()
+                .table("session")
+                .col(id())
+                .col(big_integer("account_id"))
+                .col(big_integer("login_id"))
+                .col(string("token_hash").unique_key())
+                .col(timestamp_with_time_zone("seen_at"))
+                .col(timestamp_with_time_zone("expires_at"))
+                .col(timestamp_with_time_zone_null("ended_at"))
+                .foreign_key(&mut link("account_id", "account"))
+                .foreign_key(&mut link("login_id", "login"))
+                .to_owned(),
+            Table::create()
+                .table("role")
+                .col(id())
+                .col(string_null("key").unique_key())
+                .col(string("name"))
+                .col(text("note"))
+                .col(text("can"))
+                .col(timestamp_with_time_zone_null("archived_at"))
+                .to_owned(),
+            Table::create()
+                .table("branch")
+                .col(id())
+                .col(string("name"))
+                .col(text("address"))
+                .col(text("map_url"))
+                .col(timestamp_with_time_zone_null("archived_at"))
+                .to_owned(),
+            Table::create()
+                .table("staff")
+                .col(id())
+                .col(big_integer("account_id").unique_key())
+                .col(big_integer("role_id"))
+                .col(big_integer_null("branch_id"))
+                .col(string("name"))
+                .col(timestamp_with_time_zone("created_at"))
+                .col(timestamp_with_time_zone_null("archived_at"))
+                .foreign_key(&mut link("account_id", "account"))
+                .foreign_key(&mut link("role_id", "role"))
+                .foreign_key(&mut link("branch_id", "branch"))
+                .to_owned(),
+            Table::create()
+                .table("list_item")
+                .col(id())
+                .col(string("list"))
+                .col(string_null("key"))
+                .col(text("name"))
+                .col(string_null("color"))
+                .col(integer_null("value"))
+                .col(integer("position"))
+                .col(timestamp_with_time_zone_null("archived_at"))
+                .to_owned(),
+            Table::create()
+                .table("setting")
+                .col(string("key").primary_key())
+                .col(text("value"))
+                .to_owned(),
+            Table::create()
+                .table("audit")
+                .col(id())
+                .col(timestamp_with_time_zone("at"))
+                .col(big_integer_null("staff_id"))
+                .col(string("who"))
+                .col(string("kind"))
+                .col(text("what"))
+                .col(text("changes"))
+                .to_owned(),
+        ];
+        for table in tables {
+            m.create_table(table).await?;
+        }
+        for (name, table, columns) in [
+            ("ix_login_phone_at", "login", ["phone", "at"]),
+            ("ix_login_ip_at", "login", ["ip", "at"]),
+            ("ix_login_account", "login", ["account_id", "at"]),
+            ("ix_session_account", "session", ["account_id", "ended_at"]),
+            ("ix_session_login", "session", ["login_id", "ended_at"]),
+            ("ix_audit_who_at", "audit", ["who", "at"]),
+        ] {
+            let mut index = Index::create().name(name).table(table).to_owned();
+            for column in columns {
+                index.col(column);
+            }
+            m.create_index(index).await?;
+        }
+
+        // Tarixni ilova ham, xato kod ham o'zgartira olmasin.
+        let db = m.get_connection();
+        if m.get_database_backend() == DbBackend::Sqlite {
+            for what in ["UPDATE", "DELETE"] {
+                db.execute_unprepared(&format!("CREATE TRIGGER audit_no_{what} BEFORE {what} ON audit BEGIN SELECT RAISE(ABORT, 'audit faqat qoshiladi'); END")).await?;
+            }
+        } else {
+            db.execute_unprepared("CREATE FUNCTION audit_locked() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit faqat qoshiladi'; END $$").await?;
+            db.execute_unprepared("CREATE TRIGGER audit_locked BEFORE UPDATE OR DELETE OR TRUNCATE ON audit FOR EACH STATEMENT EXECUTE FUNCTION audit_locked()").await?;
+        }
+
+        let mut roles = Query::insert()
+            .into_table("role")
+            .columns(["key", "name", "note", "can"])
+            .to_owned();
+        for &(key, name, note, can) in ROLES {
+            roles.values_panic([
+                key.map(str::to_owned).into(),
+                name.into(),
+                note.into(),
+                can.into(),
+            ]);
+        }
+        m.execute(roles).await?;
+        let mut items = Query::insert()
+            .into_table("list_item")
+            .columns(["list", "key", "name", "color", "value", "position"])
+            .to_owned();
+        for (i, &(list, key, name, color, value)) in ITEMS.iter().enumerate() {
+            items.values_panic([
+                list.into(),
+                key.map(str::to_owned).into(),
+                name.into(),
+                color.map(str::to_owned).into(),
+                value.into(),
+                (i as i32).into(),
+            ]);
+        }
+        m.execute(items).await
     }
 }

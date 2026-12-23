@@ -1,45 +1,51 @@
+import '@fontsource-variable/inter';
 import '@mantine/core/styles.css';
-import { Button, Container, createTheme, MantineProvider, Stack, Text, Title } from '@mantine/core';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import '@mantine/notifications/styles.css';
+import './app.css';
+import { createTheme, MantineProvider, mergeThemeOverrides } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useCreate, useSummary } from './api.gen';
+import { BrowserRouter } from 'react-router';
+import { App } from './App';
+import { getMeQueryKey, useCenter } from './api.gen';
+import { HttpError } from './http';
+import { PALETTES } from './theme';
 
 const theme = createTheme({
-  colors: {
-    brand: ['#eef4ff', '#d9e6ff', '#b3cdff', '#84acf7', '#5189ec', '#2c6bd4', '#2257b3', '#1c468f', '#18386f', '#122a52'],
-  },
+  fontFamily: "'Inter Variable', 'Segoe UI', sans-serif",
+  headings: { fontFamily: "'Inter Variable', 'Segoe UI', sans-serif", fontWeight: '700' },
+  colors: { brand: PALETTES.blue.colors, dark: ['#d5dbe7', '#b6bfd0', '#929db3', '#69758d', '#3d475b', '#323a4b', '#262e3f', '#1b2130', '#171c28', '#141821'] },
   primaryColor: 'brand',
-  primaryShade: 5,
-  defaultRadius: 'xl',
+  primaryShade: { light: 5, dark: 5 },
+  defaultRadius: 'md',
+  cursorType: 'pointer',
 });
 
-// 0-bosqich sinovi: tiplar Rust'dan keladi, sahifa 1-bosqichda almashtiriladi.
-function App() {
-  const summary = useSummary({ from: '2026-12-01', to: '2026-12-31' });
-  const create = useCreate({ mutation: { onSuccess: () => summary.refetch() } });
-  const total = summary.data?.status === 200 ? summary.data.data.total : undefined;
+const denied = (e: Error) => e instanceof HttpError && e.status > 0 && e.status < 500;
+const client: QueryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: (n, e) => !denied(e) && n < 2 } },
+  // Sessiya tugagan bo'lsa, qaysi sahifada bo'lsa ham kirish oynasi chiqadi.
+  queryCache: new QueryCache({ onError: (e, q) => { if (e instanceof HttpError && e.status === 401 && q.queryKey[0] !== getMeQueryKey()[0]) client.invalidateQueries({ queryKey: getMeQueryKey() }); } }),
+});
+
+// Yangi versiya chiqqach, ochiq turgan eski sahifa eski faylni topolmaydi: sahifa bir marta yangilanadi.
+addEventListener('vite:preloadError', (e) => {
+  if (Date.now() - Number(sessionStorage.getItem('reload')) < 10_000) return;
+  sessionStorage.setItem('reload', String(Date.now()));
+  e.preventDefault();
+  location.reload();
+});
+
+function Root() {
+  const color = useCenter().data?.color ?? 'blue';
+  const mine = useMemo(() => mergeThemeOverrides(theme, { colors: { brand: (PALETTES[color] ?? PALETTES.blue).colors } }), [color]);
   return (
-    <Container size="xs" py="xl">
-      <Stack>
-        <Title order={1}>Dekabr tushumi</Title>
-        <Text fz="xl">{total === undefined ? '…' : `${total.toLocaleString('ru-RU')} so'm`}</Text>
-        <Button
-          loading={create.isPending}
-          onClick={() =>
-            create.mutate({ data: { amount: 350_000, paid_on: '2026-12-22', idempotency_key: crypto.randomUUID() } })
-          }
-        >
-          Sinov to'lovini qo'shish
-        </Button>
-      </Stack>
-    </Container>
+    <MantineProvider theme={mine} defaultColorScheme="light">
+      <Notifications position="bottom-right" autoClose={2500} limit={2} />
+      <BrowserRouter><App /></BrowserRouter>
+    </MantineProvider>
   );
 }
-
-createRoot(document.getElementById('root')!).render(
-  <MantineProvider theme={theme}>
-    <QueryClientProvider client={new QueryClient()}>
-      <App />
-    </QueryClientProvider>
-  </MantineProvider>,
-);
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><Root /></QueryClientProvider>);

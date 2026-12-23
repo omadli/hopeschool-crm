@@ -1,0 +1,168 @@
+//! Amallar tarixi: o'zgarish bilan bitta tranzaksiyada yoziladi.
+use axum::{
+    Json,
+    extract::{Query, State},
+};
+use chrono::{DateTime, Utc};
+use sea_orm::{
+    ActiveValue::Set, Condition, ExprTrait, QueryOrder, QuerySelect, QueryTrait,
+    entity::prelude::*, sea_query::Func,
+};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+
+use crate::{
+    ApiError, AppState,
+    auth::{Area, Me},
+    entity::audit,
+};
+
+pub const PAGE: u64 = 20;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Add,
+    Edit,
+    Archive,
+    Restore,
+}
+impl Kind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Edit => "edit",
+            Self::Archive => "archive",
+            Self::Restore => "restore",
+        }
+    }
+    pub fn archived(yes: bool) -> Self {
+        if yes { Self::Archive } else { Self::Restore }
+    }
+}
+
+/// O'zgargan maydonlar: "Ismi: A → B".
+pub fn diff<const N: usize>(fields: [(&str, &str, &str); N]) -> Vec<String> {
+    let show = |v: &str| {
+        if v.is_empty() {
+            "bo'sh".to_owned()
+        } else {
+            v.to_owned()
+        }
+    };
+    fields
+        .into_iter()
+        .filter(|(_, old, new)| old != new)
+        .map(|(name, old, new)| format!("{name}: {} → {}", show(old), show(new)))
+        .collect()
+}
+
+pub async fn write<C: ConnectionTrait>(
+    db: &C,
+    me: Option<&Me>,
+    kind: Kind,
+    what: String,
+    changes: Vec<String>,
+) -> Result<(), DbErr> {
+    audit::Entity::insert(audit::ActiveModel {
+        at: Set(Utc::now()),
+        staff_id: Set(me.map(|m| m.staff_id)),
+        who: Set(me.map_or("Server".into(), |m| m.name.clone())),
+        kind: Set(kind.as_str().into()),
+        what: Set(what),
+        changes: Set(serde_json::to_string(&changes).expect("matnlar JSON bo'ladi")),
+        ..Default::default()
+    })
+    .exec_without_returning(db)
+    .await?;
+    Ok(())
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct AuditFilter {
+    pub q: Option<String>,
+    pub who: Option<String>,
+    #[param(inline)]
+    pub kind: Option<Kind>,
+    /// 1 dan boshlanadi
+    pub page: Option<u64>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AuditRow {
+    pub id: i64,
+    pub at: DateTime<Utc>,
+    pub who: String,
+    pub kind: Kind,
+    pub what: String,
+    pub changes: Vec<String>,
+}
+#[derive(Serialize, ToSchema)]
+pub struct AuditPage {
+    pub rows: Vec<AuditRow>,
+    pub total: u64,
+    pub pages: u64,
+    /// Filtr uchun: tarixda bor hamma ismlar
+    pub people: Vec<String>,
+}
+
+pub fn has(column: impl sea_orm::IntoSimpleExpr, text: &str) -> Expr {
+    Expr::expr(Func::lower(column.into_simple_expr())).like(format!("%{}%", text.to_lowercase()))
+}
+
+#[utoipa::path(get, path = "/api/audit", params(AuditFilter), responses((status = 200, description = "Bajarildi", body = AuditPage)))]
+pub async fn actions(
+    State(s): State<AppState>,
+    me: Me,
+    Query(f): Query<AuditFilter>,
+) -> Result<Json<AuditPage>, ApiError> {
+    me.everywhere(Area::Tarix, 1)?;
+    let text = f.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
+    let query = audit::Entity::find()
+        .apply_if(f.who, |q, v| q.filter(audit::Column::Who.eq(v)))
+        .apply_if(f.kind, |q, v| q.filter(audit::Column::Kind.eq(v.as_str())))
+        .apply_if(text, |q, v| {
+            q.filter(
+                Condition::any()
+                    .add(has(audit::Column::What, v))
+                    .add(has(audit::Column::Changes, v)),
+            )
+        });
+    let pager = query.order_by_desc(audit::Column::Id).paginate(&s.db, PAGE);
+    let count = pager.num_items_and_pages().await?;
+    let rows = pager
+        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
+        .await?
+        .into_iter()
+        .map(|a| AuditRow {
+            id: a.id,
+            at: a.at,
+            who: a.who,
+            kind: serde_json::from_value(a.kind.into()).unwrap_or(Kind::Edit),
+            what: a.what,
+            changes: serde_json::from_str(&a.changes).unwrap_or_default(),
+        })
+        .collect();
+    let people = audit::Entity::find()
+        .select_only()
+        .column(audit::Column::Who)
+        .distinct()
+        .order_by_asc(audit::Column::Who)
+        .into_tuple()
+        .all(&s.db)
+        .await?;
+    Ok(Json(AuditPage {
+        rows,
+        total: count.number_of_items,
+        pages: count.number_of_pages,
+        people,
+    }))
+}
+
+/// Katta-kichik harfga qaramay tengmi?
+pub fn same(column: impl sea_orm::IntoSimpleExpr, text: &str) -> Expr {
+    ExprTrait::eq(
+        Expr::expr(Func::lower(column.into_simple_expr())),
+        text.to_lowercase(),
+    )
+}

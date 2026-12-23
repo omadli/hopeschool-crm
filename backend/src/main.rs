@@ -1,5 +1,7 @@
+use axum::{Router, http::StatusCode, routing::any};
 use crm::{AppState, connect, migration::Migrator, router};
 use sea_orm_migration::MigratorTrait;
+use tower_http::services::{ServeDir, ServeFile};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -9,11 +11,12 @@ async fn main() -> Result<(), Error> {
     match std::env::args().nth(1).as_deref() {
         Some("api") => api().await,
         Some("migrate") => Ok(Migrator::up(&connect(&env("DATABASE_URL")?).await?, None).await?),
+        Some("owner") => owner().await,
         Some("openapi") => {
             println!("{}", crm::openapi().to_pretty_json()?);
             Ok(())
         }
-        _ => Err("foydalanish: crm api | migrate | openapi".into()),
+        _ => Err("foydalanish: crm api | migrate | openapi | owner <ism> <telefon>".into()),
     }
 }
 
@@ -28,15 +31,30 @@ async fn api() -> Result<(), Error> {
     let state = AppState {
         db: connect(&env("DATABASE_URL")?).await?,
         webhook_secret: env("TELEGRAM_WEBHOOK_SECRET")?.into(),
+        behind_proxy: std::env::var("BEHIND_PROXY").is_ok_and(|v| v == "1"),
     };
     let addr = std::env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("{addr} da ishlayapti");
     // Deploy paytida eski nusxa boshlangan so'rovlarini tugatib o'chadi.
-    axum::serve(listener, router(state))
+    let mut app = router(state);
+    if let Ok(dir) = std::env::var("WEB_DIR") {
+        app = with_web(app, &dir);
+    }
+    let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
+}
+
+/// Sayt fayllari API bilan bitta image'da: ikkalasi doim bir versiyada bo'ladi.
+fn with_web(app: Router, dir: &str) -> Router {
+    let page = ServeFile::new(format!("{dir}/index.html"));
+    // Yo'q API manzili va eski fayl 404 qaytaradi, sahifani emas.
+    app.route("/api/{*rest}", any(|| async { StatusCode::NOT_FOUND }))
+        .nest_service("/assets", ServeDir::new(format!("{dir}/assets")))
+        .fallback_service(ServeDir::new(dir).fallback(page))
 }
 
 async fn shutdown() {
@@ -48,4 +66,20 @@ async fn shutdown() {
     }
     #[cfg(not(unix))]
     let _ = tokio::signal::ctrl_c().await;
+}
+
+/// Birinchi rahbarni ochadi yoki parolini yangilaydi. Parol stdin'dan: buyruqlar tarixida qolmaydi.
+async fn owner() -> Result<(), Error> {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let [name, phone] = args.as_slice() else {
+        return Err("foydalanish: crm owner <ism> <telefon>, parol stdin'dan".into());
+    };
+    let mut password = String::new();
+    std::io::stdin().read_line(&mut password)?;
+    let db = connect(&env("DATABASE_URL")?).await?;
+    crm::staff::rescue_owner(&db, name, phone, password.trim_end().into())
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    println!("Tayyor: {name}");
+    Ok(())
 }
