@@ -116,6 +116,16 @@ enum Letter {
         photos: Vec<String>,
     },
 }
+/// Avval xabar ketgan bo'lsa, bekor bo'lgani ham aytiladi: ota-onada eskisi qolib ketmasin.
+fn taken_back(m: &message::Model, text: String) -> Letter {
+    if m.last.is_empty() {
+        return Letter::Nothing;
+    }
+    Letter::Ready {
+        text,
+        photos: vec![],
+    }
+}
 async fn compose(
     db: &DatabaseConnection,
     m: &message::Model,
@@ -156,7 +166,10 @@ async fn compose(
         .await?;
     if kind == Kind::Davomat {
         let Some((came, reason)) = mark.and_then(|m| Some((m.came?, m.reason))) else {
-            return Ok(Letter::Nothing);
+            return Ok(taken_back(
+                m,
+                format!("{}: davomat belgisi olib tashlandi\n{place}", kid.name),
+            ));
         };
         let head = match came {
             Came::Keldi => format!("✅ {} darsga keldi", kid.name),
@@ -170,12 +183,12 @@ async fn compose(
         });
     }
     let mut parts = vec![];
-    if let Some(m) = mark {
-        if let Some(grade) = m.grade {
+    if let Some(mark) = mark {
+        if let Some(grade) = mark.grade {
             parts.push(format!("Baho: {grade}"));
         }
-        if !m.remark.is_empty() && is_parent(&kid, &c) {
-            parts.push(format!("O'qituvchi izohi: {}", m.remark));
+        if !mark.remark.is_empty() && is_parent(&kid, &c) {
+            parts.push(format!("O'qituvchi izohi: {}", mark.remark));
         }
     }
     if !l.homework.is_empty() {
@@ -204,7 +217,10 @@ async fn compose(
         parts.push("📝 Uyga vazifa rasmda".into());
     }
     if parts.is_empty() {
-        return Ok(Letter::Nothing);
+        return Ok(taken_back(
+            m,
+            format!("{}: baho va vazifa olib tashlandi\n{place}", kid.name),
+        ));
     }
     Ok(Letter::Ready {
         text: format!("📘 {}\n{place}\n\n{}", kid.name, parts.join("\n\n")),

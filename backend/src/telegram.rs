@@ -132,9 +132,8 @@ async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>
             let text = "Assalomu alaykum! Bu Hope School boti.\n\nDavomat, baho va uyga vazifa shu yerga keladi. Buning uchun pastdagi tugma bilan raqamingizni yuboring.";
             return Ok(say(id, text, &ask));
         };
-        if start {
-            switch(db, id, true).await?;
-        }
+        // Yozayotgan bo'lsa, botni qayta yoqqan.
+        switch(db, id, true).await?;
         let kids = family::kids(db, &known.phone).await?;
         return Ok(say(id, &hello(&kids), &nothing));
     };
@@ -143,7 +142,10 @@ async fn message<C: ConnectionTrait>(db: &C, m: Message) -> Result<Option<Value>
         let text = "Bu boshqa odamning raqami. Pastdagi tugmani bosib, o'zingiznikini yuboring.";
         return Ok(say(id, text, &ask));
     }
-    let Ok(phone) = parse_phone(&contact.phone_number) else {
+    // Telegram raqamni doim davlat kodi bilan beradi: 9 xonali chet el raqami o'zimiznikiga o'xshab qolmasin.
+    let full = |p: &String| p.trim_start_matches('+').len() == 12;
+    let phone = Some(contact.phone_number).filter(full);
+    let Some(phone) = phone.and_then(|p| parse_phone(&p).ok()) else {
         let text =
             "Hozircha faqat O'zbekiston raqamlari ulanadi (+998). Markazga qo'ng'iroq qiling.";
         return Ok(say(id, text, &nothing));

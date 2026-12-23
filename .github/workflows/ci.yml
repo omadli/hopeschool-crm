@@ -100,7 +100,7 @@ jobs:
           deploy/deploy.sh "$from"
           printf 'Mashq Rahbar\n900000009\nmashq-parol-1\nmashq-parol-1\n' | scripts/admin.sh
           node e2e/uzilish.mjs http://127.0.0.1:8092 deploy/deploy.sh "$NEW"
-      # Brauzer testlari bot ulangan holda o'tadi: rasm Telegram'dan qaytib ochiladi.
+      # Brauzer testlari bot ulangan holda o'tadi.
       - name: Telegram guruhini ulash
         run: |
           echo "TELEGRAM_API=http://172.17.0.1:8099" >> "$GITHUB_ENV"

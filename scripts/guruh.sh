@@ -36,4 +36,9 @@ put SITE_URL "$site"
 put TELEGRAM_GROUP_ID "$group"
 # Sayt to'xtamaydi: yangi sozlama bilan ikkinchi nusxa ko'tariladi.
 ./deploy.sh "$IMAGE"
+for i in $(seq 15); do
+  ask getWebhookInfo | grep -qF "\"url\":\"$site/api/telegram/webhook\"" && break
+  [ "$i" = 15 ] && { echo "XATO: bot saytga ulanmadi. Sababi: scripts/loglar.sh api"; exit 1; }
+  sleep 2
+done
 echo "Ulandi. Topic'lar bir daqiqa ichida ochiladi. Tekshirish: scripts/telegram.sh \"Salom\""

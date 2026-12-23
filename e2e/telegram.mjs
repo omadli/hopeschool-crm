@@ -1,11 +1,12 @@
 // Soxta Telegram: har so'rovning nomini yozadi, yuklangan rasmni qaytarib beradi. Ishga tushirish: node telegram.mjs [port]
 import { createServer } from "node:http";
-let n = 0;
+let n = 0, hook = "";
 const photos = new Map();
 const answers = {
   getMe: () => ({ id: 1, is_bot: true, username: "sinov_bot" }),
   getUpdates: () => [{ update_id: 1, message: { chat: { id: -1001234567890, title: "Hope School hodisalar", type: "supergroup" } } }],
-  getWebhookInfo: () => ({ url: "" }),
+  getWebhookInfo: () => ({ url: hook }),
+  setWebhook: (body) => { hook = /https?:[^\r]*/.exec(body.toString())[0]; return true; },
   createForumTopic: () => ({ message_thread_id: ++n }),
   sendPhoto: (body) => {
     const id = `rasm-${++n}`;

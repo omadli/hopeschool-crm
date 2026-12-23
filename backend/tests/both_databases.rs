@@ -1857,7 +1857,10 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         json!({"contact": {"phone_number": "998955550009", "first_name": "A", "user_id": 9}});
     let got = write(501, stolen).await["text"].to_string();
     assert!(got.contains("boshqa odamning raqami"), "{got}");
-    assert!(share(501, "+7 900 123-45-67").await.contains("+998"));
+    // 9 xonali chet el raqami bizning raqam deb olinmaydi.
+    for foreign in ["+79001234567", "955550009", "+955550009"] {
+        assert!(share(501, foreign).await.contains("+998"), "{foreign}");
+    }
     // Otasi va onasi bitta raqamdan ikkita Telegram'da, o'quvchining o'zi, begona ota-ona, notanish odam.
     for chat in [501, 502] {
         let got = share(chat, "+998955550009").await;
@@ -1951,6 +1954,14 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let got = sent();
     assert_eq!(to(&got), [501, 502], "{got:?}");
     assert!(got[0].2.contains("Tuzatildi") && got[0].2.contains("kechikib"));
+    // Belgi olib tashlansa, oldin xabar olganga aytiladi, olmaganga aytilmaydi.
+    mark(json!([item(&begona, Value::Null, "")]), today).await;
+    after(2).await.unwrap();
+    let got = sent();
+    assert!(
+        to(&got) == [504] && got[0].2.contains("belgisi olib tashlandi"),
+        "{got:?}"
+    );
     // Eski kunni to'ldirish hech kimga xabar bermaydi.
     mark(
         json!([item(&nodira, json!("keldi"), "")]),
@@ -2001,7 +2012,7 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     after(6).await.unwrap();
     let got = to(&sent());
     assert!(got.len() == 3 && !got.contains(&off), "{got:?}");
-    write(off, start.clone()).await;
+    write(off, json!({"text": "salom"})).await;
     // Telegram kutishni so'rasa, hech biri yo'qolmaydi.
     homework(owner, "Unit 13").await;
     let wait = json!({"ok": false, "error_code": 429, "description": "Too Many Requests", "parameters": {"retry_after": 7}});
