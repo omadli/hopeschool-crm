@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// Shu kuni guruhda bo'lganlar. `to_day` oxirgi kuni.
-fn on_day(day: NaiveDate) -> Condition {
+pub(crate) fn on_day(day: NaiveDate) -> Condition {
     between(day, day)
 }
 fn between(from: NaiveDate, to: NaiveDate) -> Condition {

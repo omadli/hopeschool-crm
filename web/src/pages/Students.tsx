@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Badge, Button, Collapse, CopyButton, FileButton, Grid, Group as Row, Menu, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
-import { IconArchive, IconArrowBackUp, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconFileSpreadsheet, IconKey, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
+import { IconArchive, IconArrowBackUp, IconBrandTelegram, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconFileSpreadsheet, IconKey, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
 import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -10,7 +10,8 @@ import { GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
 import { Ask, Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Phone, Search, Sheet, usePhone, useQuery } from '../ui';
 
 const openIn = (s: StudentRow) => s.enrolls.filter((e) => !e.to);
-const Tel = ({ d }: { d?: string | null }) => (d ? <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>{phoneText(d)}</Text> : null);
+const InBot = () => <IconBrandTelegram size={14} color="var(--mantine-color-brand-5)" role="img" aria-label="Botga ulangan" style={{ verticalAlign: -2, marginLeft: 4 }} />;
+const Tel = ({ d, bot }: { d?: string | null; bot: boolean }) => (d ? <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>{phoneText(d)}{bot && <InBot />}</Text> : null);
 
 /** Ro'yxat: kompyuterda jadval, telefonda qatorlar. */
 export function StudentTable({ filter }: { filter: StudentsParams }) {
@@ -24,10 +25,10 @@ export function StudentTable({ filter }: { filter: StudentsParams }) {
             <Table.Thead><Table.Tr><Table.Th>O'quvchi</Table.Th><Table.Th>Guruhlari</Table.Th><Table.Th>Holat</Table.Th><Table.Th>Ota-onasi</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>{d.rows.map((s) => (
               <Table.Tr key={s.id} onClick={() => go(`/oquvchilar/${s.id}`)}>
-                <Table.Td><Row gap="sm" wrap="nowrap"><Face name={s.name} size={36} /><div><Text component={Link} to={`/oquvchilar/${s.id}`} size="sm" fw={600} onClick={(e) => e.stopPropagation()}>{s.name}</Text><Tel d={s.phone} /></div></Row></Table.Td>
+                <Table.Td><Row gap="sm" wrap="nowrap"><Face name={s.name} size={36} /><div><Text component={Link} to={`/oquvchilar/${s.id}`} size="sm" fw={600} onClick={(e) => e.stopPropagation()}>{s.name}</Text><Tel d={s.phone} bot={s.bot} /></div></Row></Table.Td>
                 <Table.Td><Stack gap={4}>{openIn(s).map((e) => { const g = of(e.group_id); return g && <GroupTag key={e.id} g={g} />; })}</Stack></Table.Td>
                 <Table.Td><StatusBadge s={s} /></Table.Td>
-                <Table.Td>{s.parent_name && <Text size="sm">{s.parent_name}</Text>}<Tel d={s.parent_phone} />{!s.parent_name && !s.parent_phone && <Text size="sm" c="dimmed">Kiritilmagan</Text>}</Table.Td>
+                <Table.Td>{s.parent_name && <Text size="sm">{s.parent_name}</Text>}<Tel d={s.parent_phone} bot={s.parent_bot} />{!s.parent_name && !s.parent_phone && <Text size="sm" c="dimmed">Kiritilmagan</Text>}</Table.Td>
               </Table.Tr>))}</Table.Tbody>
           </Table>
         )}
@@ -212,7 +213,7 @@ function CabinetSheet({ s, onClose }: { s: StudentRow; onClose: () => void }) {
 export function StudentPage() {
   const id = Number(useParams().id); const one = useStudentOne(id); const { me, can } = useMine(); const { of } = useMyGroups(); const save = useSave(); const go = useNavigate();
   const [open, setOpen] = useState<'edit' | 'join' | 'away' | 'cabinet'>(); const [note, setNote] = useState(''); const close = () => setOpen(undefined); const phones = can('telefon');
-  const contact = (who: string, tel?: string | null) => <Row justify="space-between" wrap="nowrap"><div style={{ minWidth: 0 }}><Text size="xs" c="dimmed">{who}</Text>{tel ? <Text component="a" href={`tel:+998${tel}`} fw={600} style={{ whiteSpace: 'nowrap' }}>{phoneText(tel)}</Text> : <Text size="sm">Kiritilmagan</Text>}</div>{tel && <ActionIcon component="a" href={`tel:+998${tel}`} variant="default" size={38} aria-label={`${who}: qo'ng'iroq`}><IconPhone size={18} /></ActionIcon>}</Row>;
+  const contact = (who: string, tel: string | null | undefined, bot: boolean) => <Row justify="space-between" wrap="nowrap"><div style={{ minWidth: 0 }}><Text size="xs" c="dimmed">{who}</Text>{tel ? <Text component="a" href={`tel:+998${tel}`} fw={600} style={{ whiteSpace: 'nowrap' }}>{phoneText(tel)}</Text> : <Text size="sm">Kiritilmagan</Text>}{tel && <Text size="xs" c={bot ? undefined : 'dimmed'}>{bot ? <>Botga ulangan<InBot /></> : 'Botga ulanmagan'}</Text>}</div>{tel && <ActionIcon component="a" href={`tel:+998${tel}`} variant="default" size={38} aria-label={`${who}: qo'ng'iroq`}><IconPhone size={18} /></ActionIcon>}</Row>;
   return (
     <Load of={one}>{(s) => {
       const edits = can('oquvchilar', 2) && !s.archived; const files = can('oquvchilar', 2) && can('arxiv');
@@ -251,7 +252,7 @@ export function StudentPage() {
             </Stack></Grid.Col>
             <Grid.Col span={{ base: 12, md: 5, lg: 4 }}><Stack>
               <Card title="Aloqa"><Stack gap="md">
-                {phones ? <>{contact("O'quvchi", s.phone)}{contact(s.parent_name || 'Ota-onasi', s.parent_phone)}</> : <><Text size="sm">{s.parent_name ? `Ota-onasi: ${s.parent_name}` : 'Ota-onasi kiritilmagan'}</Text><Text size="sm" c="dimmed">Raqamlarni ko'rishga ruxsat yo'q</Text></>}
+                {phones ? <>{contact("O'quvchi", s.phone, s.bot)}{contact(s.parent_name || 'Ota-onasi', s.parent_phone, s.parent_bot)}</> : <><Text size="sm">{s.parent_name ? `Ota-onasi: ${s.parent_name}` : 'Ota-onasi kiritilmagan'}</Text><Text size="sm" c="dimmed">Raqamlarni ko'rishga ruxsat yo'q</Text></>}
                 {edits && phones && !me.teacher && <Button variant="default" leftSection={<IconKey size={17} />} onClick={() => setOpen('cabinet')}>Kabinetga kirish</Button>}
               </Stack></Card>
               <Card title="Izohlar"><Stack gap="sm">

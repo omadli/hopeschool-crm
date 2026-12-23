@@ -31,6 +31,17 @@ if [ -n "$other" ] && [ "$other" != "$site/api/telegram/webhook" ]; then
   [ "$new" = ha ] || { echo "Hech narsa o'zgarmadi"; exit 1; }
 fi
 
+until
+  problem=
+  ask "getChat?chat_id=$group" | grep -q '"is_forum":true' || problem="guruh sozlamasida Topics yoqilmagan yoki bot guruhda emas"
+  [ -n "$problem" ] || ask "getChatMember?chat_id=$group&user_id=${token%%:*}" | grep -q '"can_manage_topics":true' || problem="botda \"Manage topics\" ruxsati yo'q (guruh, Administratorlar, bot)"
+  [ -z "$problem" ]
+do
+  echo "Topic'lar ochilmaydi: $problem"
+  read -rp "To'g'rilab Enter bosing (o'tkazib yuborish: yo'q): " new || break
+  [ "$new" != "yo'q" ] || break
+done
+
 put TELEGRAM_BOT_TOKEN "$token"
 put SITE_URL "$site"
 put TELEGRAM_GROUP_ID "$group"

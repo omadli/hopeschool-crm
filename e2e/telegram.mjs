@@ -7,6 +7,8 @@ const answers = {
   getUpdates: () => [{ update_id: 1, message: { chat: { id: -1001234567890, title: "Hope School hodisalar", type: "supergroup" } } }],
   getWebhookInfo: () => ({ url: hook }),
   setWebhook: (body) => { hook = /https?:[^\r]*/.exec(body.toString())[0]; return true; },
+  getChat: () => ({ is_forum: true }),
+  getChatMember: () => ({ status: "administrator", can_manage_topics: true }),
   createForumTopic: () => ({ message_thread_id: ++n }),
   sendPhoto: (body) => {
     const id = `rasm-${++n}`;
@@ -18,7 +20,7 @@ const answers = {
 };
 createServer(async (req, res) => {
   const body = Buffer.concat(await req.toArray());
-  const method = req.url.split("/").pop();
+  const method = req.url.split("?")[0].split("/").pop();
   if (req.method === "GET" && req.url.startsWith("/file/")) {
     const photo = photos.get(method);
     res.writeHead(photo ? 200 : 404).end(photo);

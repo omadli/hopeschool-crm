@@ -1,5 +1,5 @@
 //! O'quvchilar, guruhdagi o'qishi, izohlar va daftardan ko'chirish (Excel).
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
     Json,
@@ -18,7 +18,7 @@ use crate::{
     audit::{self, Kind, PAGE, diff, has, same},
     auth::{Area, Me, parse_phone},
     clean,
-    entity::{enroll, student, student_note, study_group},
+    entity::{chat, enroll, student, student_note, study_group},
     groups::{self, Side, close_or_reopen},
     timetable::{day_text, today},
 };
@@ -110,6 +110,9 @@ pub struct StudentRow {
     pub phone: Option<String>,
     pub parent_name: String,
     pub parent_phone: Option<String>,
+    /// O'zi va ota-onasi botga ulangan
+    pub bot: bool,
+    pub parent_bot: bool,
     pub status: Status,
     /// Faqat xodimga ko'rinadigan guruhlardagisi, yangisi oldinda
     pub enrolls: Vec<EnrollRow>,
@@ -150,7 +153,25 @@ fn by_status(status: Status, groups: &SelectStatement) -> Condition {
         Status::Guruhsiz => c.add(Id.not_in_subquery(everyone())),
     }
 }
-fn row(me: &Me, s: student::Model, enrolls: Vec<enroll::Model>) -> StudentRow {
+/// Shu o'quvchilar va ota-onalaridan botga ulanganlarining raqamlari.
+async fn linked<C: ConnectionTrait>(
+    db: &C,
+    list: &[student::Model],
+) -> Result<BTreeSet<String>, DbErr> {
+    let phones = list.iter().flat_map(|s| [&s.phone, &s.parent_phone]);
+    let rows = chat::Entity::find()
+        .filter(chat::Column::Phone.is_in(phones.flatten()))
+        .filter(chat::Column::OffAt.is_null())
+        .all(db)
+        .await?;
+    Ok(rows.into_iter().map(|c| c.phone).collect())
+}
+fn row(
+    me: &Me,
+    s: student::Model,
+    enrolls: Vec<enroll::Model>,
+    linked: &BTreeSet<String>,
+) -> StudentRow {
     let open = || enrolls.iter().filter(|e| e.to_day.is_none());
     let status = if open().any(|e| !e.trial) {
         Status::Faol
@@ -163,7 +184,10 @@ fn row(me: &Me, s: student::Model, enrolls: Vec<enroll::Model>) -> StudentRow {
     };
     let phones = me.can(Area::Telefon, 1);
     let money = me.can(Area::Tolovlar, 1);
+    let bot = |p: &Option<String>| p.as_ref().is_some_and(|p| linked.contains(p));
     StudentRow {
+        bot: bot(&s.phone),
+        parent_bot: bot(&s.parent_phone),
         id: s.id,
         name: s.name,
         phone: s.phone.filter(|_| phones),
@@ -302,9 +326,10 @@ pub async fn students(
         .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
         .await?;
     let mut enrolls = enrolls_of(&s.db, &me, list.iter().map(|x| x.id).collect()).await?;
+    let linked = linked(&s.db, &list).await?;
     let rows = list.into_iter().map(|x| {
         let mine = enrolls.remove(&x.id).unwrap_or_default();
-        row(&me, x, mine)
+        row(&me, x, mine, &linked)
     });
     Ok(Json(StudentPage {
         rows: rows.collect(),
@@ -337,13 +362,14 @@ pub async fn student_one(
     let txn = s.db.begin().await?;
     let found = find(&txn, &me, id).await?;
     let mine = enrolls_of(&txn, &me, vec![id]).await?.remove(&id);
+    let linked = linked(&txn, std::slice::from_ref(&found)).await?;
     let notes = student_note::Entity::find()
         .filter(student_note::Column::StudentId.eq(id))
         .order_by_desc(student_note::Column::Id)
         .all(&txn)
         .await?;
     Ok(Json(StudentFull {
-        student: row(&me, found, mine.unwrap_or_default()),
+        student: row(&me, found, mine.unwrap_or_default(), &linked),
         notes: notes
             .into_iter()
             .map(|n| NoteRow {

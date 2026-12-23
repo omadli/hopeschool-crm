@@ -1,0 +1,304 @@
+//! Botdagi tugmalar: ota-ona, o'quvchi, xodim va mehmon uchun. Ma'lumot kabinetdagi bilan bitta joydan olinadi.
+use std::collections::BTreeMap;
+
+use sea_orm::{QueryOrder, entity::prelude::*};
+use serde_json::{Value, json};
+
+use crate::{
+    entity::{account, branch, course, mark::Came, role, staff},
+    family::{self, Family, Kid},
+    groups, settings,
+    timetable::{day_text, today},
+};
+
+const PLAN: &str = "📅 Dars jadvali";
+const VISITS: &str = "✅ Davomat";
+const GRADES: &str = "⭐ Baholar";
+const TASKS: &str = "📝 Uyga vazifa";
+const LESSONS: &str = "📋 Bugungi darslar";
+const ABOUT: &str = "ℹ️ Markaz haqida";
+
+/// Botga yozgan odam kim: farzandlari va ishlaydigan bo'lsa, xodimligi.
+pub struct Person {
+    kids: Vec<Kid>,
+    worker: Option<staff::Model>,
+}
+impl Person {
+    pub async fn find<C: ConnectionTrait>(db: &C, phone: &str) -> Result<Self, DbErr> {
+        let account = account::Entity::find()
+            .filter(account::Column::Phone.eq(phone))
+            .one(db)
+            .await?;
+        let worker = match account {
+            Some(a) => {
+                staff::Entity::find()
+                    .filter(staff::Column::AccountId.eq(a.id))
+                    .filter(staff::Column::ArchivedAt.is_null())
+                    .one(db)
+                    .await?
+            }
+            None => None,
+        };
+        let kids = family::kids(db, phone).await?;
+        Ok(Self { kids, worker })
+    }
+    pub fn menu(&self) -> Value {
+        let mut rows = vec![];
+        if !self.kids.is_empty() {
+            rows.push(vec![PLAN, VISITS]);
+            rows.push(vec![GRADES, TASKS]);
+        }
+        if self.worker.is_some() {
+            rows.push(vec![LESSONS]);
+        }
+        rows.push(vec![ABOUT]);
+        json!({"keyboard": rows, "resize_keyboard": true, "is_persistent": true})
+    }
+    pub fn hello(&self) -> String {
+        let list = |parent: bool| {
+            let own = self.kids.iter().filter(|k| k.parent == parent);
+            own.map(|k| k.name.as_str()).collect::<Vec<_>>().join(", ")
+        };
+        let (children, own) = (list(true), list(false));
+        if !children.is_empty() {
+            format!(
+                "✅ Ulandi. Farzandingiz: {children}\n\nDavomat, baho va uyga vazifa shu yerga keladi."
+            )
+        } else if !own.is_empty() {
+            format!("✅ Ulandi. {own}, baho va uyga vazifa shu yerga keladi.")
+        } else if let Some(w) = &self.worker {
+            format!("✅ Ulandi. Assalomu alaykum, {}!", w.name)
+        } else {
+            "Raqamingiz saqlandi, lekin markaz ro'yxatida topilmadi. Markazga shu raqamingizni ayting, qo'shilgach xabarlar o'zi kela boshlaydi.".into()
+        }
+    }
+    /// Tugma bosilgan bo'lsa, javobi. Boshqa gap bo'lsa yoki tugma unga tegishli bo'lmasa, yo'q.
+    pub async fn answer<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        button: &str,
+    ) -> Result<Option<String>, DbErr> {
+        if let (LESSONS, Some(w)) = (button, &self.worker) {
+            return lessons(db, w).await.map(Some);
+        }
+        let write: fn(&Family) -> String = match button {
+            PLAN => plan,
+            VISITS => visits,
+            GRADES => grades,
+            TASKS => tasks,
+            _ => return Ok(None),
+        };
+        let mut parts = vec![];
+        for kid in &self.kids {
+            let f = family::view(db, kid).await?;
+            parts.push(format!("👤 {}\n\n{}", kid.name, write(&f)));
+        }
+        Ok((!parts.is_empty()).then(|| short(&parts.join("\n\n──────\n\n"), 3900)))
+    }
+}
+pub fn is_about(text: &str) -> bool {
+    text == ABOUT
+}
+pub fn guest() -> Value {
+    json!({
+        "keyboard": [[{"text": "📱 Raqamimni yuborish", "request_contact": true}], [ABOUT]],
+        "resize_keyboard": true,
+    })
+}
+
+fn short(text: &str, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text.into();
+    }
+    text.chars().take(most).chain(['…']).collect()
+}
+fn group(f: &Family, id: i64) -> &str {
+    f.groups.iter().find(|g| g.id == id).map_or("", |g| &g.name)
+}
+fn or(lines: Vec<String>, empty: &str) -> String {
+    if lines.is_empty() {
+        return empty.into();
+    }
+    lines.join("\n")
+}
+
+fn plan(f: &Family) -> String {
+    const DAYS: [&str; 7] = ["Du", "Se", "Cho", "Pa", "Ju", "Sha", "Yak"];
+    let week = f.today + chrono::Days::new(7);
+    let next = f.coming.iter().filter(|c| c.day < week);
+    let lines = next.map(|c| {
+        let day = if c.day == f.today {
+            "Bugun".into()
+        } else {
+            let name = DAYS[chrono::Datelike::weekday(&c.day).num_days_from_monday() as usize];
+            format!("{name}, {}", day_text(c.day))
+        };
+        let place = group(f, c.group_id);
+        format!("{day}: {}–{}, {place}, {}", c.start, c.end, c.room)
+    });
+    or(lines.collect(), "Yaqin 7 kunda dars yo'q")
+}
+fn visits(f: &Family) -> String {
+    let came: Vec<_> = f
+        .marks
+        .iter()
+        .filter_map(|m| Some((m.mark.came?, m)))
+        .collect();
+    let count = |kind: Came| {
+        let month = |d: chrono::NaiveDate| {
+            d.format("%Y-%m").to_string() == f.today.format("%Y-%m").to_string()
+        };
+        came.iter()
+            .filter(|(c, m)| *c == kind && month(m.mark.day))
+            .count()
+    };
+    let lines = came.iter().take(12).map(|(c, m)| {
+        let what = match c {
+            Came::Keldi => "✅ keldi".into(),
+            Came::Kechikdi => "⏰ kechikdi".into(),
+            Came::Kelmadi if m.mark.reason.is_empty() => "❌ kelmadi".into(),
+            Came::Kelmadi => format!("❌ kelmadi ({})", m.mark.reason),
+        };
+        format!("{} {what}, {}", day_text(m.mark.day), group(f, m.group_id))
+    });
+    let lines: Vec<String> = lines.collect();
+    if lines.is_empty() {
+        return "Davomat hali belgilanmagan".into();
+    }
+    format!(
+        "Shu oyda: {} marta keldi, {} marta kechikdi, {} marta kelmadi\n\n{}",
+        count(Came::Keldi),
+        count(Came::Kechikdi),
+        count(Came::Kelmadi),
+        lines.join("\n")
+    )
+}
+/// Izoh o'quvchining o'ziga kelmaydi: `family::view` uni bo'sh qoldiradi.
+fn grades(f: &Family) -> String {
+    let with = f.marks.iter().filter(|m| m.mark.grade.is_some());
+    let lines = with.take(12).map(|m| {
+        let grade = m.mark.grade.unwrap_or_default();
+        let note = if m.mark.remark.is_empty() {
+            String::new()
+        } else {
+            format!("\n    {}", m.mark.remark)
+        };
+        format!(
+            "{}: {grade}, {}{note}",
+            day_text(m.mark.day),
+            group(f, m.group_id)
+        )
+    });
+    or(lines.collect(), "Hali baho qo'yilmagan")
+}
+fn tasks(f: &Family) -> String {
+    let lines = f.tasks.iter().take(5).map(|t| {
+        let mut text = format!("{}, {}", day_text(t.day), group(f, t.group_id));
+        if !t.text.is_empty() {
+            text += &format!("\n{}", short(&t.text, 400));
+        }
+        if !t.photos.is_empty() {
+            text += &format!(
+                "\n🖼 {} ta rasmi bor, kabinetda: crm.hopeschool.uz",
+                t.photos.len()
+            );
+        }
+        text + "\n"
+    });
+    or(lines.collect(), "Hali uyga vazifa berilmagan")
+}
+
+/// O'qituvchiga o'z darslari, filial xodimiga filialiniki, qolganlarga hammasi.
+async fn lessons<C: ConnectionTrait>(db: &C, w: &staff::Model) -> Result<String, DbErr> {
+    let role = role::Entity::find_by_id(w.role_id).one(db).await?;
+    let teacher = role.is_some_and(|r| r.key.as_deref() == Some("teacher"));
+    let day = today();
+    let t = groups::load_since(db, day, None).await?;
+    let rooms = groups::room_names(db).await?;
+    let names: BTreeMap<i64, String> = staff::Entity::find()
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s.name))
+        .collect();
+    let mut list: Vec<_> = t
+        .classes
+        .iter()
+        .filter(|c| !teacher || c.teacher_id == w.id)
+        .filter(|c| teacher || w.branch_id.is_none_or(|b| b == c.branch_id))
+        .filter_map(|c| Some((t.lesson(c, day)?, c)))
+        .collect();
+    list.sort_by(|a, b| (&a.0.start, &a.1.name).cmp(&(&b.0.start, &b.1.name)));
+    let lines = list.iter().map(|(s, c)| {
+        let who = if teacher {
+            String::new()
+        } else {
+            format!(", {}", names.get(&c.teacher_id).map_or("", String::as_str))
+        };
+        let room = rooms.get(&s.room_id).map_or("", String::as_str);
+        let sign = if t.held.contains_key(&(c.id, day)) {
+            "✅"
+        } else {
+            "▫️"
+        };
+        format!("{sign} {}–{} {}, {room}{who}", s.start, s.end, c.name)
+    });
+    let text = or(lines.collect(), "Bugun dars yo'q");
+    Ok(short(&format!("{}\n\n{text}", day_text(day)), 3900))
+}
+
+pub async fn about<C: ConnectionTrait>(db: &C) -> Result<String, DbErr> {
+    let c = settings::load_center(db).await?;
+    let mut text = c.name;
+    let mut line = |sign: &str, what: &str| {
+        if !what.is_empty() {
+            text += &format!("\n{sign} {what}");
+        }
+    };
+    line("🕘", &c.hours);
+    for p in [&c.phone, &c.phone2] {
+        if !p.is_empty() {
+            line("📞", &format!("+998{p}"));
+        }
+    }
+    line("🌐", &c.site);
+    line("📢 Kanal:", &c.channel);
+    line("💬 Guruh:", &c.group);
+    let branches = branch::Entity::find()
+        .filter(branch::Column::ArchivedAt.is_null())
+        .order_by_asc(branch::Column::Id);
+    for b in branches.all(db).await? {
+        line("\n📍", &b.name);
+        line("", &b.address);
+        line("", &b.map_url);
+    }
+    let courses = course::Entity::find()
+        .filter(course::Column::ArchivedAt.is_null())
+        .order_by_asc(course::Column::Name);
+    let courses = courses.all(db).await?;
+    if !courses.is_empty() {
+        line("\n📚", "Kurslar");
+    }
+    for c in courses {
+        let price = c.price.map(|p| format!(", oyiga {} so'm", money(p)));
+        line("•", &format!("{}{}", c.name, price.unwrap_or_default()));
+    }
+    Ok(short(&text, 3900))
+}
+fn money(n: i64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, d) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(d);
+    }
+    out
+}
+
+#[test]
+fn money_is_grouped() {
+    let got = [0, 950, 300_000, 1_250_000].map(money);
+    assert_eq!(got, ["0", "950", "300 000", "1 250 000"]);
+}

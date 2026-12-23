@@ -51,7 +51,7 @@ impl Default for Center {
         }
     }
 }
-async fn load_center<C: ConnectionTrait>(db: &C) -> Result<Center, DbErr> {
+pub(crate) async fn load_center<C: ConnectionTrait>(db: &C) -> Result<Center, DbErr> {
     let row = setting::Entity::find_by_id("center").one(db).await?;
     Ok(row
         .and_then(|r| serde_json::from_str(&r.value).ok())

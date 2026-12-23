@@ -779,11 +779,14 @@ export const Status = {
 
 export interface StudentRow {
   archived: boolean;
+  /** O'zi va ota-onasi botga ulangan */
+  bot: boolean;
   created_at: string;
   /** Faqat xodimga ko'rinadigan guruhlardagisi, yangisi oldinda */
   enrolls: EnrollRow[];
   id: number;
   name: string;
+  parent_bot: boolean;
   parent_name: string;
   /** @nullable */
   parent_phone?: string | null;

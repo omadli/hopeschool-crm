@@ -5456,6 +5456,8 @@
           "id",
           "name",
           "parent_name",
+          "bot",
+          "parent_bot",
           "status",
           "enrolls",
           "created_at",
@@ -5464,6 +5466,10 @@
         "properties": {
           "archived": {
             "type": "boolean"
+          },
+          "bot": {
+            "type": "boolean",
+            "description": "O'zi va ota-onasi botga ulangan"
           },
           "created_at": {
             "type": "string",
@@ -5482,6 +5488,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "parent_bot": {
+            "type": "boolean"
           },
           "parent_name": {
             "type": "string"
