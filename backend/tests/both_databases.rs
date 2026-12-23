@@ -1,4 +1,6 @@
 //! Bitta test to'plami ikkala bazada: TEST_DATABASE_URL berilmasa SQLite.
+use std::sync::{Arc, Mutex};
+
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -6,7 +8,9 @@ use axum::{
 };
 use chrono::{Datelike, Days, NaiveDate};
 use crm::{AppState, connect, entity::account, migration::Migrator, router, staff, telegram};
-use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
+};
 use sea_orm_migration::MigratorTrait;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -115,6 +119,7 @@ async fn start() -> (DatabaseConnection, [Router; 2]) {
             db,
             webhook_secret: "sir".into(),
             behind_proxy: true,
+            bot: None,
         })
     });
     (a, apps)
@@ -139,6 +144,7 @@ async fn works_the_same_on_both_databases() {
     import(&mut owner, &study).await;
     journal(&db, &apps, &mut owner, &study).await;
     family(&db, &apps, &mut owner, &study).await;
+    group_chat(&db, &mut owner, &study).await;
     webhook(&db, &apps).await;
 }
 
@@ -1608,4 +1614,175 @@ async fn family(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser
     assert_eq!(list["rows"][0]["who"], "Barno"); // xodim nomi ustun
     let (_, list) = owner.get("/api/logins?q=955550008").await;
     assert_eq!(list["rows"][0]["who"], "Ota-ona (Begona)");
+}
+
+/// Soxta Telegram: har so'rovni yozib boradi, rasmni qaytarib beradi.
+#[derive(Clone, Default)]
+struct Fake {
+    calls: Arc<Mutex<Vec<(String, String)>>>,
+    /// Keyingi so'rovga shu javob beriladi
+    next: Arc<Mutex<Option<Value>>>,
+}
+impl Fake {
+    async fn start() -> (Self, String) {
+        let fake = Self::default();
+        let me = fake.clone();
+        let api = axum::routing::post(move |uri: axum::http::Uri, body: axum::body::Bytes| {
+            let method = uri.path().rsplit('/').next().unwrap().to_owned();
+            let text = String::from_utf8_lossy(&body).into_owned();
+            let mut calls = me.calls.lock().unwrap();
+            calls.push((method.clone(), text));
+            let n = calls.len();
+            let answer = me.next.lock().unwrap().take().unwrap_or_else(|| {
+                json!({"ok": true, "result": match method.as_str() {
+                    "createForumTopic" => json!({"message_thread_id": n + 100}),
+                    "sendPhoto" => json!({"photo": [{"file_id": "kichik"}, {"file_id": format!("rasm-{n}")}]}),
+                    "getFile" => json!({"file_path": "photos/1.jpg"}),
+                    _ => json!({}),
+                }})
+            });
+            std::future::ready(axum::Json(answer))
+        });
+        let file = axum::routing::get(|| async { "telegramdagi rasm" });
+        let app = Router::new()
+            .route("/botTOKEN/{method}", api)
+            .route("/file/botTOKEN/photos/1.jpg", file);
+        let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", socket.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+        (fake, url)
+    }
+    fn take(&self, method: &str) -> Vec<String> {
+        let calls = std::mem::take(&mut *self.calls.lock().unwrap());
+        let own = calls.into_iter().filter(|c| c.0 == method);
+        own.map(|c| c.1).collect()
+    }
+}
+
+/// Tarix, kirish va rasmlar guruhga boradi, har biri o'z topic'iga, bir martadan.
+async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
+    use crm::bot::{Bot, Fail, take_turn};
+    let (fake, url) = Fake::start().await;
+    let bot = Arc::new(Bot::new(&url, "TOKEN", Some(-100)).unwrap());
+    let tick = || bot.tick(db, chrono::TimeDelta::zero());
+
+    // Birinchi marta: topic'lar ochiladi, eski tarix to'kilmaydi. Kutgan rasmlar yuklanadi.
+    tick().await.unwrap();
+    let calls = fake.calls.lock().unwrap().clone();
+    let count = |m: &str| calls.iter().filter(|c| c.0 == m).count();
+    assert_eq!((count("createForumTopic"), count("sendMessage")), (6, 0));
+    while crm::entity::photo::Entity::find()
+        .filter(crm::entity::photo::Column::FileId.is_null())
+        .count(db)
+        .await
+        .unwrap()
+        > 0
+    {
+        tick().await.unwrap();
+    }
+    fake.take("");
+
+    let body = json!({"name": "Guruhga Xabar", "phone": "966660001", "parent_name": "", "parent_phone": "", "group_id": null, "trial": false});
+    let (_, kid) = owner.send("POST", "/api/students", body).await;
+    let list = [("guruhlar", 2)]
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let body = json!({"name": "Xabarchi", "note": "", "can": list});
+    assert_eq!(owner.send("POST", "/api/roles", body).await.0, OK);
+    let mut guest = Browser::new(&owner.app, "10.9.0.1");
+    assert_eq!(guest.login("910000000", PASSWORD).await, OK); // Ali
+    tick().await.unwrap();
+    let said = fake.take("sendMessage");
+    assert_eq!(said.len(), 3, "{said:?}");
+    let find = |x: &str| {
+        said.iter()
+            .find(|m| m.contains(x))
+            .unwrap_or_else(|| panic!("{x}: {said:?}"))
+    };
+    let thread = |m: &str| {
+        let after = m.split("name=\"message_thread_id\"").nth(1).unwrap();
+        after.split("\r\n\r\n").nth(1).unwrap()[..3].to_owned()
+    };
+    let topics: std::collections::BTreeSet<_> = [
+        find("O'quvchi: Guruhga Xabar"),
+        find("Rol: Xabarchi"),
+        find("Ali"),
+    ]
+    .iter()
+    .map(|m| thread(m))
+    .collect();
+    assert_eq!(topics.len(), 3, "{said:?}");
+    // Raqam guruhga chiqmaydi.
+    assert!(!said.iter().any(|m| m.contains("966660001")), "{said:?}");
+    tick().await.unwrap();
+    assert_eq!(fake.take("sendMessage").len(), 0);
+
+    // Telegram javob bermasa, xabar yo'qolmaydi, keyin bir marta boradi.
+    let uri = format!("/api/students/{kid}/archive");
+    assert_eq!(
+        owner.send("POST", &uri, json!({"archived": true})).await.0,
+        OK
+    );
+    let wait = json!({"ok": false, "error_code": 429, "description": "Too Many Requests", "parameters": {"retry_after": 7}});
+    *fake.next.lock().unwrap() = Some(wait);
+    assert!(matches!(tick().await, Err(Fail::Wait(7))));
+    fake.take("");
+    tick().await.unwrap();
+    assert_eq!(fake.take("sendMessage").len(), 1);
+    // Topic qo'lda o'chirilgan bo'lsa, yangisi ochiladi.
+    assert_eq!(
+        owner.send("POST", &uri, json!({"archived": false})).await.0,
+        OK
+    );
+    let gone = json!({"ok": false, "error_code": 400, "description": "Bad Request: message thread not found"});
+    *fake.next.lock().unwrap() = Some(gone);
+    assert!(matches!(tick().await, Err(Fail::Refused(_))));
+    fake.take("");
+    tick().await.unwrap();
+    let calls = fake.calls.lock().unwrap().clone();
+    let names: Vec<_> = calls.iter().map(|c| c.0.as_str()).collect();
+    assert_eq!(names, ["createForumTopic", "sendMessage"]);
+
+    // Rasm: guruhga yuklanadi, bazada faqat file_id qoladi, saytda Telegram'dan ko'rinadi.
+    let group = s.id_of(owner, "Oila").await;
+    let day = crm::timetable::today();
+    let uri = format!("/api/groups/{group}/photos?day={day}");
+    let (status, id) = owner.raw("POST", &uri, picture(9, 9)).await;
+    assert_eq!(status, OK);
+    let id: i64 = serde_json::from_slice(&id).unwrap();
+    let uri = format!("/api/photos/{id}");
+    let (status, before) = owner.raw("GET", &uri, vec![]).await;
+    assert_eq!((status, &before[..2]), (OK, &b"\xff\xd8"[..]));
+    fake.take("");
+    tick().await.unwrap();
+    let sent = fake.take("sendPhoto");
+    assert!(
+        sent.len() == 1 && sent[0].contains("Oila"),
+        "{}",
+        sent.len()
+    );
+    let row = crm::entity::photo::Entity::find_by_id(id)
+        .one(db)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(row.bytes.is_empty() && row.file_id.unwrap().starts_with("rasm-"));
+    // Bot sozlanmagan nusxa buzilmaydi, aniq xato aytadi.
+    assert_eq!(
+        owner.raw("GET", &uri, vec![]).await.0,
+        StatusCode::BAD_GATEWAY
+    );
+    let mut with_bot = owner.clone();
+    with_bot.app = router(AppState {
+        db: db.clone(),
+        webhook_secret: "sir".into(),
+        behind_proxy: true,
+        bot: Some(bot.clone()),
+    });
+    let (status, got) = with_bot.raw("GET", &uri, vec![]).await;
+    assert_eq!((status, got.as_slice()), (OK, &b"telegramdagi rasm"[..]));
+
+    // Ikki nusxadan bittasi yuboradi.
+    assert!(take_turn(db).await.unwrap());
+    assert!(!take_turn(db).await.unwrap());
 }

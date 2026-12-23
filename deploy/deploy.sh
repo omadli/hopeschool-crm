@@ -26,6 +26,8 @@ dc run --rm -T migrate
 dc up -d --no-deps --wait --wait-timeout 90 --scale "$new=2" "$new"
 point "$new"
 dc up -d --no-deps --no-recreate nginx
+# Birinchi o'rnatishda nginx hali turib ulgurmagan bo'ladi.
+dc exec -T nginx sh -c 'for i in $(seq 100); do [ -s /run/nginx.pid ] && exit 0; sleep 0.1; done; exit 1'
 dc exec -T nginx nginx -t -q -c /crm/nginx.conf
 dc exec -T nginx nginx -c /crm/nginx.conf -s reload
 for i in 1 2 3 4 5; do

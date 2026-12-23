@@ -1,5 +1,7 @@
 use axum::{Router, http::StatusCode, routing::any};
-use crm::{AppState, connect, migration::Migrator, router};
+use std::sync::Arc;
+
+use crm::{AppState, bot::Bot, connect, migration::Migrator, router};
 use sea_orm_migration::MigratorTrait;
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -27,12 +29,38 @@ fn env(name: &str) -> Result<String, Error> {
         .ok_or_else(|| format!("{name} berilmagan").into())
 }
 
+/// Token va guruh ixtiyoriy: kiritilmasa, hammasi ishlaydi, faqat guruhga hech narsa bormaydi.
+fn bot() -> Result<Option<Arc<Bot>>, Error> {
+    let Ok(token) = env("TELEGRAM_BOT_TOKEN") else {
+        return Ok(None);
+    };
+    let group = match env("TELEGRAM_GROUP_ID") {
+        Ok(id) => Some(
+            id.parse()
+                .map_err(|_| "TELEGRAM_GROUP_ID raqam bo'lsin, masalan -1001234567890")?,
+        ),
+        Err(_) => None,
+    };
+    let api = env("TELEGRAM_API").unwrap_or_else(|_| "https://api.telegram.org".into());
+    Ok(Some(Arc::new(Bot::new(&api, &token, group)?)))
+}
+
 async fn api() -> Result<(), Error> {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let at = info.location().map(ToString::to_string);
+        crm::bot::trouble(format!("Dastur to'xtab qoldi: {}", at.unwrap_or_default()));
+        before(info);
+    }));
     let state = AppState {
         db: connect(&env("DATABASE_URL")?).await?,
         webhook_secret: env("TELEGRAM_WEBHOOK_SECRET")?.into(),
         behind_proxy: std::env::var("BEHIND_PROXY").is_ok_and(|v| v == "1"),
+        bot: bot()?,
     };
+    if let Some(bot) = state.bot.clone() {
+        tokio::spawn(crm::bot::run(state.db.clone(), bot));
+    }
     let addr = std::env::var("LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("{addr} da ishlayapti");

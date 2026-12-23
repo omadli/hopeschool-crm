@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use axum::{
     Json,
     extract::{Path, State},
-    http::header,
     response::IntoResponse,
 };
 use chrono::{Datelike, Days, Months, NaiveDate, Utc};
@@ -311,9 +310,7 @@ pub async fn family_photo(
     if !own.iter().any(|e| inside(e, l.day)) {
         return Err(ApiError::NotFound);
     }
-    let row = photo::Entity::find_by_id(id).one(&s.db).await?;
-    let row = row.ok_or(ApiError::NotFound)?;
-    Ok(([(header::CONTENT_TYPE, "image/jpeg")], row.bytes))
+    crate::photo::send(&s, id).await
 }
 
 // --- kirish ochish (xodim) ---

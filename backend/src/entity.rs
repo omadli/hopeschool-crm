@@ -367,6 +367,18 @@ pub mod lesson {
 }
 
 /// Bitta o'quvchining bitta darsdagi davomati, bahosi va ota-onasiga izoh.
+/// Bot qayergacha yuborgani va ochgan topic'lari.
+pub mod bot_state {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "bot_state")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub key: String,
+        pub value: i64,
+    }
+    no_relations!();
+}
 pub mod photo {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -378,8 +390,11 @@ pub mod photo {
         pub who: String,
         pub at: DateTimeUtc,
         /// JPEG, serverda qayta yozilgan
+        /// Telegram'ga yuklangach bo'shaydi
         #[sea_orm(column_type = "Blob")]
         pub bytes: Vec<u8>,
+        /// Telegram bergan raqam. Bo'sh matn: Telegram bu rasmni olmagan
+        pub file_id: Option<String>,
     }
     no_relations!();
 }

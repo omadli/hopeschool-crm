@@ -7,6 +7,9 @@ x-api: &api
     DATABASE_URL: postgres://crm:${DB_PASSWORD:?DB_PASSWORD berilmagan}@db/crm
     TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:?TELEGRAM_WEBHOOK_SECRET berilmagan}
     BEHIND_PROXY: "1"
+    # Ixtiyoriy: hodisalar guruhi va vazifa rasmlari. Kiritish: scripts/guruh.sh
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_GROUP_ID: ${TELEGRAM_GROUP_ID:-}
   restart: unless-stopped
   stop_grace_period: 30s
   # Limitlar: serverda boshqa loyihalar ham bor, bittasidagi xato qolganini to'xtatmasin.
@@ -63,7 +66,7 @@ services:
       PGPASSWORD: ${DB_PASSWORD}
       BACKUP_KEY: ${BACKUP_KEY:?BACKUP_KEY (age ochiq kaliti) berilmagan}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      ADMIN_CHAT_ID: ${ADMIN_CHAT_ID:-}
+      ADMIN_CHAT_ID: ${ADMIN_CHAT_ID:-${TELEGRAM_GROUP_ID:-}}
       TZ: Asia/Tashkent
     volumes: ["${BACKUP_DIR:-./backups}:/backups"]
     depends_on: { db: { condition: service_healthy } }

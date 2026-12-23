@@ -1,5 +1,5 @@
-//! Uyga vazifa rasmlari. Bazada turadi: ikkala nusxa ko'radi, dars bilan birga yoziladi.
-// ponytail: rasm kunlik zaxira nusxaga kirmaydi (deploy/backup). Bir necha GB bo'lsa, alohida omborga ko'chiriladi.
+//! Uyga vazifa rasmlari. Telegram guruhida saqlanadi, bazada faqat file_id turadi.
+//! Yuklanguncha (bir necha soniya, bot sozlanmagan bo'lsa sozlanguncha) bazada kutadi: internet uzilsa ham rasm yo'qolmaydi.
 use std::io::Cursor;
 
 use axum::{
@@ -109,9 +109,24 @@ pub async fn photo(
     me.need(Area::Davomat, 1)?;
     let txn = s.db.begin().await?;
     groups::find(&txn, &me, lesson_of(&txn, id).await?.group_id).await?;
-    let row = photo::Entity::find_by_id(id).one(&txn).await?;
+    txn.commit().await?;
+    send(&s, id).await
+}
+/// Ruxsat tekshirilgandan keyin rasmning o'zi. Telegram manzili va token brauzerga chiqmaydi.
+pub(crate) async fn send(s: &AppState, id: i64) -> Result<impl IntoResponse + use<>, ApiError> {
+    let row = photo::Entity::find_by_id(id).one(&s.db).await?;
     let row = row.ok_or(ApiError::NotFound)?;
-    Ok(([(header::CONTENT_TYPE, "image/jpeg")], row.bytes))
+    let bytes = if row.bytes.is_empty() {
+        let bot = s.bot.as_ref().ok_or(ApiError::Telegram)?;
+        let got = bot.download(row.file_id.as_deref().unwrap_or_default());
+        got.await.map_err(|e| {
+            tracing::warn!(photo = id, "rasm olinmadi: {e:?}");
+            ApiError::Telegram
+        })?
+    } else {
+        row.bytes
+    };
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], bytes))
 }
 #[utoipa::path(delete, path = "/api/photos/{id}", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody)))]
 pub async fn remove_photo(

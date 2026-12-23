@@ -13,6 +13,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0002),
             Box::new(M0003),
             Box::new(M0004),
+            Box::new(M0005),
         ]
     }
 }
@@ -490,6 +491,36 @@ impl MigrationTrait for M0004 {
             // Dars qoldirgani bo'yicha bog'lanish ham o'quvchi izohi, faqat qaysi o'qishiga tegishli ekani yoziladi.
             "ALTER TABLE student_note ADD COLUMN enroll_id bigint",
             "CREATE INDEX ix_note_enroll ON student_note (enroll_id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0005;
+
+impl MigrationName for M0005 {
+    fn name(&self) -> &str {
+        "m0005_telegram_guruhi"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0005 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("bot_state")
+                .col(string("key").primary_key())
+                .col(big_integer("value"))
+                .to_owned(),
+        )
+        .await?;
+        for sql in [
+            "INSERT INTO bot_state (key, value) VALUES ('navbatchi', 0)",
+            "ALTER TABLE photo ADD COLUMN file_id text",
+            "CREATE INDEX ix_photo_wait ON photo (id) WHERE file_id IS NULL",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }
