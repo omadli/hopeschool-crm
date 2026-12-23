@@ -65,12 +65,14 @@ jobs:
     permissions: { contents: read, packages: write }
     env:
       NEW: ghcr.io/${{ github.repository }}:${{ github.sha }}
-      OLD: ghcr.io/${{ github.repository }}:${{ github.event.pull_request.base.sha || github.event.before }}
+      REPO: ghcr.io/${{ github.repository }}
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
       HTTP_PORT: "8092"
       DB_PASSWORD: sinov
       TELEGRAM_WEBHOOK_SECRET: sinov
     steps:
       - uses: actions/checkout@v7.0.1
+        with: { fetch-depth: 0 }
       - run: shellcheck -S warning -e SC2154 deploy/*.sh deploy/backup/*.sh scripts/*.sh
       - uses: docker/setup-buildx-action@v4.4.1
       - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -89,7 +91,12 @@ jobs:
         run: |
           BACKUP_KEY=$(docker run --rm --entrypoint age-keygen "$NEW-backup" 2>/dev/null | grep -om1 'age1[a-z0-9]*')
           export BACKUP_KEY; echo "BACKUP_KEY=$BACKUP_KEY" >> "$GITHUB_ENV"
-          if docker pull -q "$OLD" && docker pull -q "$OLD-backup"; then from=$OLD; else from=$NEW; echo "::notice::Oldingi versiya topilmadi, yangisi ustidan sinaladi"; fi
+          # Saytda turgan versiya: asosiy koddagi image'i bor oxirgi commit (yiqilgan CI'dan image qolmaydi).
+          from=
+          for c in $(git log --first-parent --format=%H -20 "$BASE"); do
+            if docker pull -q "$REPO:$c" 2>/dev/null && docker pull -q "$REPO:$c-backup"; then from=$REPO:$c; break; fi
+          done
+          [ -n "$from" ] || { echo "::error::Oldingi versiya topilmadi"; exit 1; }
           deploy/deploy.sh "$from"
           printf 'Mashq Rahbar\n900000009\nmashq-parol-1\nmashq-parol-1\n' | scripts/admin.sh
           node e2e/uzilish.mjs http://127.0.0.1:8092 deploy/deploy.sh "$NEW"
