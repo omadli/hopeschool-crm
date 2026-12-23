@@ -1,5 +1,6 @@
 pub mod audit;
 pub mod auth;
+pub mod bot;
 pub mod entity;
 pub mod family;
 pub mod groups;
@@ -16,9 +17,9 @@ use std::sync::Arc;
 
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Request, State},
     http::StatusCode,
-    middleware::{from_fn, from_fn_with_state},
+    middleware::{Next, from_fn, from_fn_with_state},
     response::{IntoResponse, Response},
 };
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr};
@@ -35,6 +36,7 @@ pub struct AppState {
     pub webhook_secret: Arc<str>,
     /// Faqat nginx orqasida: X-Real-IP sarlavhasiga ishoniladi.
     pub behind_proxy: bool,
+    pub bot: Option<Arc<bot::Bot>>,
 }
 
 pub async fn connect(url: &str) -> Result<DatabaseConnection, DbErr> {
@@ -137,7 +139,18 @@ pub fn router(state: AppState) -> Router {
     let hook = axum::routing::post(telegram::webhook);
     web.route_layer(from_fn(auth::same_site))
         .route("/api/telegram/webhook", hook)
+        .layer(from_fn(watch))
         .with_state(state)
+}
+
+/// Serverdagi har bir xato guruhga xabar bo'lib boradi.
+async fn watch(req: Request, next: Next) -> Response {
+    let what = format!("{} {}", req.method(), req.uri().path());
+    let answer = next.run(req).await;
+    if answer.status() == StatusCode::INTERNAL_SERVER_ERROR {
+        bot::trouble(what);
+    }
+    answer
 }
 
 pub fn openapi() -> OpenApi {
@@ -189,6 +202,8 @@ pub enum ApiError {
     Refused(String),
     Forbidden,
     NotFound,
+    /// Rasm Telegram'da turadi, hozir olib bo'lmadi
+    Telegram,
     Db(DbErr),
 }
 
@@ -214,6 +229,10 @@ impl IntoResponse for ApiError {
             }
             Self::Forbidden => (StatusCode::FORBIDDEN, "Bunga ruxsatingiz yo'q"),
             Self::NotFound => (StatusCode::NOT_FOUND, "Topilmadi"),
+            Self::Telegram => (
+                StatusCode::BAD_GATEWAY,
+                "Rasm Telegram'dan olinmadi, birozdan keyin oching",
+            ),
             Self::Db(e) => {
                 tracing::error!("baza xatosi: {e}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "Serverda xato")

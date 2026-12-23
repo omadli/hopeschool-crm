@@ -11,8 +11,7 @@ done=; end() {
 }
 trap end EXIT
 
-# Vazifa rasmlari kirmaydi: nusxa kichik qolsin, Telegram 50 MB dan kattasini olmaydi.
-pg_dump -Fc -d crm --exclude-table-data=photo -f "$tmp/db"
+pg_dump -Fc -d crm -f "$tmp/db"
 createdb "$check"
 pg_restore --exit-on-error --no-owner -d "$check" "$tmp/db"
 rows="select (select count(*) from seaql_migrations) || ' ' || (select count(*) from account) || ' ' || (select count(*) from audit)"

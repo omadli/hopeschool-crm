@@ -600,7 +600,10 @@ pub async fn change_password(
     let txn = s.db.begin().await?;
     set_password(&txn, account.id, hashed, false).await?;
     end_sessions(&txn, account.id, Some(me.session_id)).await?;
-    // Tarix xodimlar amallari uchun: ota-onaning kirishi "Kirishlar"da ko'rinadi.
+    if me.me.is_none() && me.must_change {
+        let what = format!("Kabinetga birinchi marta kirdi: {}", me.name());
+        audit::write(&txn, None, audit::Kind::Add, what, vec![]).await?;
+    }
     if let Some(me) = &me.me {
         let what = format!("Parol almashtirildi: {}", me.name);
         audit::write(&txn, Some(me), audit::Kind::Edit, what, vec![]).await?;
