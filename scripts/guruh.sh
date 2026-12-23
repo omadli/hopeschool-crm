@@ -10,7 +10,7 @@ read -rsp "Bot tokeni (ekranda ko'rinmaydi${token:+, Enter: hozirgisi qoladi}): 
 token=${new:-$token}
 [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] || { echo "Token noto'g'ri ko'rinishda"; exit 1; }
 # Token buyruqlar ro'yxatida ko'rinmaydi: curl uni stdin'dan oladi.
-ask() { printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$token" "$1" | curl -sS --max-time 20 -K -; }
+ask() { printf 'url = "%s/bot%s/%s"\n' "${TELEGRAM_API:-https://api.telegram.org}" "$token" "$1" | curl -sS --max-time 20 -K -; }
 ask getMe | grep -q '"ok":true' || { echo "Telegram bu tokenni tanimadi"; exit 1; }
 
 echo "Bot ko'rgan guruhlar:"
