@@ -1,11 +1,12 @@
 // Ketma-ket dars qoldirayotganlar: kim, nechta dars, kim bog'landi. O'quvchi darsga kelsa, ro'yxatdan o'zi chiqadi.
 import { Button, Group as Row, Select, Stack, Text, Textarea } from '@mantine/core';
-import { IconCheck, IconDownload, IconPhone } from '@tabler/icons-react';
+import { IconCheck, IconDownload, IconMessage2, IconPhone } from '@tabler/icons-react';
 import { useState } from 'react';
 import { addContact, type Risk, saveLimit, useRisks } from '../api.gen';
 import { dayText, phoneText, useMine, useMyGroups, useSave, when } from '../lib';
 import { GroupTag, Streak } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, Line, Load, Search, Sheet, useQuery } from '../ui';
+import { LetterSheet } from './Letters';
 
 const QUICK = ['Darsga keladi', 'Kasal ekan', "Ko'tarmadi", "O'qishni to'xtatmoqchi"];
 function Contacted({ x, onClose }: { x: Risk; onClose: () => void }) {
@@ -21,14 +22,14 @@ function Contacted({ x, onClose }: { x: Risk; onClose: () => void }) {
 }
 
 export default function Risks() {
-  const list = useRisks(); const { of } = useMyGroups(); const { me, can, settings } = useMine(); const { get, put } = useQuery(); const save = useSave(); const [act, setAct] = useState<Risk>();
+  const list = useRisks(); const { of } = useMyGroups(); const { me, can, settings } = useMine(); const { get, put } = useQuery(); const save = useSave(); const [act, setAct] = useState<Risk>(); const [letter, setLetter] = useState(false);
   const rows = list.data?.rows ?? []; const holat = get('holat') ?? ''; const guruh = get('guruh'); const text = (get('q') ?? '').toLowerCase().trim();
   const near = rows.filter((x) => (!guruh || x.group_id === Number(guruh)) && x.name.toLowerCase().includes(text)); const shown = near.filter((x) => !holat || (holat === 'boglangan') === !!x.contact);
   const wait = near.filter((x) => !x.contact).length; const groups = [...new Set(rows.map((x) => x.group_id))].map(of).filter((g) => !!g);
   const excel = async () => { const { toExcel } = await import('../excel'); await toExcel('Dars qoldirganlar', ["O'quvchi", 'Guruh', 'Ketma-ket', 'Sababli', 'Oxirgi kelgan', 'Ota-onasi', 'Ota-ona telefoni', "O'quvchi telefoni", "Bog'lanish"], shown.map((x) => [x.name, of(x.group_id)?.name, x.streak, x.excused, x.seen && dayText(x.seen), x.parent_name, x.parent_phone && phoneText(x.parent_phone), x.phone && phoneText(x.phone), x.contact?.text])); };
   return (
     <>
-      <Head title="Dars qoldirganlar" hint={list.data && `Ketma-ket ${list.data.limit} va undan ko'p darsga kelmaganlar`}>{can('excel') && shown.length > 0 && <Button variant="default" leftSection={<IconDownload size={18} />} onClick={excel}>Excel</Button>}</Head>
+      <Head title="Dars qoldirganlar" hint={list.data && `Ketma-ket ${list.data.limit} va undan ko'p darsga kelmaganlar`}>{can('xabarlar') && shown.length > 0 && <Button variant="default" leftSection={<IconMessage2 size={18} />} onClick={() => setLetter(true)}>Xabar yuborish</Button>}{can('excel') && shown.length > 0 && <Button variant="default" leftSection={<IconDownload size={18} />} onClick={excel}>Excel</Button>}</Head>
       <Stack gap="sm" mb="md">
         <Row gap="sm" align="flex-end">
           <Search placeholder="O'quvchi ismi" />
@@ -50,6 +51,7 @@ export default function Risks() {
             </Row>
           </div>); })}</div>
       ))}</Load></Card>
+      {letter && <LetterSheet to={{ scope: 'oquvchilar', ids: [...new Set(shown.map((x) => x.student_id))], name: `${new Set(shown.map((x) => x.student_id)).size} ta o'quvchi` }} onClose={() => setLetter(false)} />}
       {act && <Contacted x={act} onClose={() => setAct(undefined)} />}
     </>
   );

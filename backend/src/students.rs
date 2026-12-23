@@ -38,7 +38,7 @@ fn everyone() -> SelectStatement {
     all.column(enroll::Column::StudentId).into_query()
 }
 /// O'quvchi ko'rinadigan guruh orqali ko'rinadi. Guruhsizini o'qituvchidan boshqa hamma ko'radi.
-fn scope(me: &Me) -> Condition {
+pub(crate) fn scope(me: &Me) -> Condition {
     let mine = enrolled(groups::visible(me), Condition::all());
     if !me.is_teacher() && me.branch_id.is_none() {
         return Condition::all();

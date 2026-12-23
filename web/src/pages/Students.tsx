@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Badge, Button, Collapse, CopyButton, FileButton, Grid, Group as Row, Menu, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
-import { IconArchive, IconArrowBackUp, IconBrandTelegram, IconChecklist, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconFileSpreadsheet, IconKey, IconNote, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
+import { IconArchive, IconArrowBackUp, IconBrandTelegram, IconChecklist, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconMessage2, IconFileSpreadsheet, IconKey, IconNote, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
 import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -8,6 +8,7 @@ import type { Row as FileRow } from '../excel';
 import { dayText, num, phoneText, share, today, useMine, useMyGroups, useSave, when } from '../lib';
 import { GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
 import { Ask, Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Phone, Search, Sheet, usePhone, useQuery } from '../ui';
+import { LetterSheet } from './Letters';
 
 const openIn = (s: StudentRow) => s.enrolls.filter((e) => !e.to);
 const InBot = () => <IconBrandTelegram size={14} color="var(--mantine-color-brand-5)" role="img" aria-label="Botga ulangan" style={{ verticalAlign: -2, marginLeft: 4 }} />;
@@ -212,7 +213,7 @@ function CabinetSheet({ s, onClose }: { s: StudentRow; onClose: () => void }) {
 
 export function StudentPage() {
   const id = Number(useParams().id); const one = useStudentOne(id); const { me, can } = useMine(); const { of } = useMyGroups(); const save = useSave(); const go = useNavigate();
-  const [open, setOpen] = useState<'edit' | 'join' | 'away' | 'cabinet'>(); const [note, setNote] = useState(''); const close = () => setOpen(undefined); const phones = can('telefon');
+  const [open, setOpen] = useState<'edit' | 'join' | 'away' | 'cabinet' | 'letter'>(); const [note, setNote] = useState(''); const close = () => setOpen(undefined); const phones = can('telefon');
   const contact = (who: string, tel: string | null | undefined, bot: boolean) => <Row justify="space-between" wrap="nowrap"><div style={{ minWidth: 0 }}><Text size="xs" c="dimmed">{who}</Text>{tel ? <Text component="a" href={`tel:+998${tel}`} fw={600} style={{ whiteSpace: 'nowrap' }}>{phoneText(tel)}</Text> : <Text size="sm">Kiritilmagan</Text>}{tel && <Text size="xs" c={bot ? undefined : 'dimmed'}>{bot ? <>Botga ulangan<InBot /></> : 'Botga ulanmagan'}</Text>}</div>{tel && <ActionIcon component="a" href={`tel:+998${tel}`} variant="default" size={38} aria-label={`${who}: qo'ng'iroq`}><IconPhone size={18} /></ActionIcon>}</Row>;
   return (
     <Load of={one}>{(s) => {
@@ -253,6 +254,7 @@ export function StudentPage() {
             <Grid.Col span={{ base: 12, md: 5, lg: 4 }}><Stack>
               <Card icon={IconPhone} title="Aloqa"><Stack gap="md">
                 {phones ? <>{contact("O'quvchi", s.phone, s.bot)}{contact(s.parent_name || 'Ota-onasi', s.parent_phone, s.parent_bot)}</> : <><Text size="sm">{s.parent_name ? `Ota-onasi: ${s.parent_name}` : 'Ota-onasi kiritilmagan'}</Text><Text size="sm" c="dimmed">Raqamlarni ko'rishga ruxsat yo'q</Text></>}
+                {can('xabarlar') && !s.archived && (s.bot || s.parent_bot) && <Button variant="default" leftSection={<IconMessage2 size={17} />} onClick={() => setOpen('letter')}>Xabar yuborish</Button>}
                 {edits && phones && !me.teacher && <Button variant="default" leftSection={<IconKey size={17} />} onClick={() => setOpen('cabinet')}>Kabinetga kirish</Button>}
               </Stack></Card>
               <Card icon={IconNote} title="Izohlar"><Stack gap="sm">
@@ -263,6 +265,7 @@ export function StudentPage() {
             </Stack></Grid.Col>
           </Grid>
           {open === 'edit' && <StudentEdit s={s} onClose={close} />}
+          {open === 'letter' && <LetterSheet to={{ scope: 'oquvchilar', ids: [s.id], name: s.name }} onClose={close} />}
           {open === 'join' && <Join s={s} onClose={close} />}
           {open === 'cabinet' && <CabinetSheet s={s} onClose={close} />}
           {open === 'away' && <Ask name={s.name} text="Guruhlaridan bugundan chiqadi, tarixi saqlanadi. Xohlagan payt arxivdan qaytarasiz." run={() => archiveStudent(s.id, { archived: true })} onClose={close} onDone={() => go('/oquvchilar')} />}

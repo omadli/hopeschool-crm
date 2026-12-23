@@ -16,6 +16,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0005),
             Box::new(M0006),
             Box::new(M0007),
+            Box::new(M0008),
         ]
     }
 }
@@ -614,6 +615,65 @@ impl MigrationTrait for M0007 {
         .await?;
         let sql = "CREATE UNIQUE INDEX ux_reminder ON reminder (day, group_id, telegram_id, start)";
         m.get_connection().execute_unprepared(sql).await?;
+        Ok(())
+    }
+}
+
+struct M0008;
+
+impl MigrationName for M0008 {
+    fn name(&self) -> &str {
+        "m0008_xabar_yuborish"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0008 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let tables = [
+            Table::create()
+                .table("letter")
+                .col(id())
+                .col(big_integer("staff_id"))
+                .col(big_integer_null("branch_id"))
+                .col(string("who"))
+                .col(text("title"))
+                .col(text("text"))
+                .col(integer("missed"))
+                .col(timestamp_with_time_zone("at"))
+                .foreign_key(&mut link("staff_id", "staff"))
+                .foreign_key(&mut link("branch_id", "branch"))
+                .to_owned(),
+            Table::create()
+                .table("letter_to")
+                .col(id())
+                .col(big_integer("letter_id"))
+                .col(big_integer("telegram_id"))
+                .col(text("names"))
+                .col(boolean("parent"))
+                .col(timestamp_with_time_zone_null("sent_at"))
+                .col(text("error"))
+                .col(text("reply"))
+                .col(timestamp_with_time_zone_null("replied_at"))
+                .foreign_key(&mut link("letter_id", "letter"))
+                .foreign_key(
+                    ForeignKey::create()
+                        .from_col("telegram_id")
+                        .to("chat", "telegram_id"),
+                )
+                .to_owned(),
+        ];
+        for table in tables {
+            m.create_table(table).await?;
+        }
+        for sql in [
+            "CREATE UNIQUE INDEX ux_letter_to ON letter_to (letter_id, telegram_id)",
+            "CREATE INDEX ix_letter_to_chat ON letter_to (telegram_id, id)",
+            "CREATE INDEX ix_letter_to_wait ON letter_to (id) WHERE sent_at IS NULL AND error = ''",
+            "CREATE INDEX ix_letter_staff ON letter (staff_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
         Ok(())
     }
 }

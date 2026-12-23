@@ -536,6 +536,66 @@ export type Lesson = Slot & ({
   room: string;
 });
 
+export type Scope = typeof Scope[keyof typeof Scope];
+
+
+export const Scope = {
+  hamma: 'hamma',
+  guruhlar: 'guruhlar',
+  oquvchilar: 'oquvchilar',
+} as const;
+
+export type Side = typeof Side[keyof typeof Side];
+
+
+export const Side = {
+  ota: 'ota',
+  oquvchi: 'oquvchi',
+  ikkalasi: 'ikkalasi',
+} as const;
+
+export interface Target {
+  /** Guruh yoki o'quvchi raqamlari. "Hamma" uchun bo'sh */
+  ids: number[];
+  scope: Scope;
+  side: Side;
+}
+
+export type LetterForm = Target & {
+  text: string;
+};
+
+export interface LetterReply {
+  /** @nullable */
+  at?: string | null;
+  names: string;
+  parent: boolean;
+  text: string;
+}
+
+export interface LetterRow {
+  at: string;
+  /** @minimum 0 */
+  failed: number;
+  id: number;
+  /** Botga ulanmagan o'quvchilar soni */
+  missed: number;
+  replies: LetterReply[];
+  /** @minimum 0 */
+  sent: number;
+  text: string;
+  title: string;
+  /** @minimum 0 */
+  total: number;
+  who: string;
+}
+
+export interface LetterPage {
+  /** @minimum 0 */
+  pages: number;
+  rows: LetterRow[];
+}
+
 export interface LimitForm {
   /**
      * 1 dan 10 gacha
@@ -674,6 +734,16 @@ export interface Profile {
   phone: string;
   role: string;
   teacher: boolean;
+}
+
+export interface Reach {
+  /** Botga ulanmagani uchun xabar yetmaydigan o'quvchilar */
+  missed: string[];
+  /**
+     * Nechta odamga boradi
+     * @minimum 0
+     */
+  people: number;
 }
 
 export interface Risk {
@@ -885,6 +955,15 @@ export type SuggestParams = {
   to: string;
   /** @nullable */
   group?: number | null;
+};
+
+export type LettersParams = {
+  /**
+   * 1 dan boshlanadi
+   * @minimum 0
+   * @nullable
+   */
+  page?: number | null;
 };
 
 export type LoginsParams = {
@@ -3678,6 +3757,244 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getArchiveHolidayMutationOptions(options), queryClient);
+    }
+
+export const getLettersUrl = (params?: LettersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/letters?${stringifiedParams}` : `/api/letters`
+}
+
+export const letters = async (params?: LettersParams, options?: Parameters<typeof http>[1]): Promise<LetterPage> => {
+
+  return http<LetterPage>(getLettersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getLettersQueryKey = (params?: LettersParams,) => {
+    const queryKey = [
+    `/api/letters`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof letters>>, ErrorType<unknown>>;
+    }
+
+
+export const getLettersQueryOptions = <TData = Awaited<ReturnType<typeof letters>>, TError = ErrorType<unknown>>(params?: LettersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof letters>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getLettersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof letters>>> = ({ signal }) => letters(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof letters>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof letters>>, TError> }
+}
+
+export type LettersQueryResult = NonNullable<Awaited<ReturnType<typeof letters>>>
+export type LettersQueryError = ErrorType<unknown>
+
+
+export function useLetters<TData = Awaited<ReturnType<typeof letters>>, TError = ErrorType<unknown>>(
+ params: undefined |  LettersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof letters>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof letters>>,
+          TError,
+          Awaited<ReturnType<typeof letters>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof letters>>, TError> }
+export function useLetters<TData = Awaited<ReturnType<typeof letters>>, TError = ErrorType<unknown>>(
+ params?: LettersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof letters>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof letters>>,
+          TError,
+          Awaited<ReturnType<typeof letters>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof letters>>, TError> }
+export function useLetters<TData = Awaited<ReturnType<typeof letters>>, TError = ErrorType<unknown>>(
+ params?: LettersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof letters>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof letters>>, TError> }
+export function useLetters<TData = Awaited<ReturnType<typeof letters>>, TError = ErrorType<unknown>>(
+ params?: LettersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof letters>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof letters>>, TError> } {
+
+  const queryOptions = getLettersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof letters>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSendLetterUrl = () => {
+
+
+
+
+  return `/api/letters`
+}
+
+export const sendLetter = async (letterForm: LetterForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getSendLetterUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(letterForm)
+  }
+);}
+
+
+
+
+
+export const getSendLetterMutationKey = () => ['sendLetter'] as const;
+
+export const getSendLetterMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendLetter>>, TError,SendLetterMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendLetter>>, TError,SendLetterMutationVariables, TContext> => {
+
+const mutationKey = getSendLetterMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendLetter>>, SendLetterMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendLetter(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendLetterMutationResult = NonNullable<Awaited<ReturnType<typeof sendLetter>>>
+    export type SendLetterMutationBody = LetterForm
+    export type SendLetterMutationError = ErrorType<ErrorBody>
+    export type SendLetterMutationVariables = {data: LetterForm}
+
+    export const useSendLetter = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendLetter>>, TError,SendLetterMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendLetter>>,
+        TError,
+        SendLetterMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendLetterMutationOptions(options), queryClient);
+    }
+
+export const getLetterReachUrl = () => {
+
+
+
+
+  return `/api/letters/reach`
+}
+
+export const letterReach = async (target: Target, options?: Parameters<typeof http>[1]): Promise<Reach> => {
+
+  return http<Reach>(getLetterReachUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(target)
+  }
+);}
+
+
+
+
+
+export const getLetterReachMutationKey = () => ['letterReach'] as const;
+
+export const getLetterReachMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof letterReach>>, TError,LetterReachMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof letterReach>>, TError,LetterReachMutationVariables, TContext> => {
+
+const mutationKey = getLetterReachMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof letterReach>>, LetterReachMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  letterReach(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LetterReachMutationResult = NonNullable<Awaited<ReturnType<typeof letterReach>>>
+    export type LetterReachMutationBody = Target
+    export type LetterReachMutationError = ErrorType<ErrorBody>
+    export type LetterReachMutationVariables = {data: Target}
+
+    export const useLetterReach = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof letterReach>>, TError,LetterReachMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof letterReach>>,
+        TError,
+        LetterReachMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLetterReachMutationOptions(options), queryClient);
     }
 
 export const getListsUrl = () => {

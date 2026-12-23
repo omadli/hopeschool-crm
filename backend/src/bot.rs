@@ -39,7 +39,9 @@ impl Topic {
         let person = starts(&["O'quvchi", "Xodim", "Rahbar"]);
         if starts(&["Kabinet", "Botga"]) || (a.kind == "add" && person) {
             PEOPLE
-        } else if starts(&["O'quvchi", "Guruh", "Dars", "Jurnal", "Bayram", "Kurs"]) {
+        } else if starts(&[
+            "O'quvchi", "Guruh", "Dars", "Jurnal", "Bayram", "Kurs", "Xabar",
+        ]) {
             STUDY
         } else {
             OFFICE

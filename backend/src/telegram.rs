@@ -17,8 +17,9 @@ use crate::{
     auth::parse_phone,
     bot::Bot,
     entity::{bot_state, chat},
-    family,
+    family, letter,
     look::{Widget, html},
+    notice,
     panel::{self, Person},
 };
 
@@ -101,7 +102,7 @@ pub async fn webhook(
     if fresh == 0 {
         return Ok(().into_response());
     }
-    let (mut answer, mut widgets) = (None, vec![]);
+    let (mut answer, mut widgets, mut ping) = (None, vec![], None);
     let mut to = 0;
     if let Some(m) = update.my_chat_member {
         if m.chat.r#type == "private" {
@@ -117,10 +118,21 @@ pub async fn webhook(
         }
     } else if let Some(m) = update.message {
         let chat = m.chat.id;
-        answer = message(&txn, s.bot.as_deref(), m, &mut widgets).await?;
+        answer = message(&txn, s.bot.as_deref(), m, &mut widgets, &mut ping).await?;
         to = chat;
     }
     txn.commit().await?;
+    if let (Some(bot), Some((chats, text))) = (s.bot.clone(), ping) {
+        // Javob bazada turibdi: xodimga xabar ketmay qolsa ham saytda ko'rinadi.
+        tokio::spawn(async move {
+            for to in chats {
+                let sent = notice::send(&bot, to, &text, &[], None, Utc::now()).await;
+                if let Err(why) = sent {
+                    tracing::warn!("javob haqida xabar ketmadi: {why:?}");
+                }
+            }
+        });
+    }
     if let Some(bot) = s.bot.clone().filter(|_| !widgets.is_empty()) {
         // Telegram bir so'rovga bitta javob oladi, farzand esa bir nechta bo'lishi mumkin.
         tokio::spawn(async move { draw(&bot, to, widgets).await });
@@ -164,6 +176,7 @@ async fn message<C: ConnectionTrait>(
     bot: Option<&Bot>,
     m: Message,
     widgets: &mut Vec<Widget>,
+    ping: &mut Option<(Vec<i64>, String)>,
 ) -> Result<Option<Value>, ApiError> {
     let id = m.chat.id;
     let text = m.text.unwrap_or_default();
@@ -206,6 +219,13 @@ async fn message<C: ConnectionTrait>(
         } else {
             who.answer(db, &text).await?
         };
+        if answer.is_none()
+            && !text.starts_with('/')
+            && let Some(got) = letter::reply(db, id, &text).await?
+        {
+            *ping = Some(got);
+            return Ok(say(id, "✅ Javobingiz yetkazildi", &who.menu()));
+        }
         let answer = answer.unwrap_or_else(|| who.hello());
         return Ok(say(id, &answer, &who.menu()));
     };

@@ -1,11 +1,12 @@
 import { ActionIcon, Button, Group as Row, Menu, NumberInput, Progress, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
-import { IconArchive, IconCalendarShare, IconChecklist, IconDots, IconEdit, IconPlus, IconUserPlus, IconUsers } from '@tabler/icons-react';
+import { IconArchive, IconCalendarShare, IconChecklist, IconDots, IconEdit, IconMessage2, IconPlus, IconUserPlus, IconUsers } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { archiveGroup, createGroup, type GroupRow, type PlanRow, updateGroup, useBranches, useCourses, useSchedule, useTeachers } from '../api.gen';
 import { addDays, dayText, daysText, num, today, useMine, useMyGroups, useSave } from '../lib';
 import { blank, Day, PlanFields, planError, planOf } from '../study';
 import { Ask, Card, Empty, Form, Head, Load, Search, Sheet, useQuery } from '../ui';
+import { LetterSheet } from './Letters';
 import { MoveModal } from './Schedule';
 import { StudentAdd, StudentTable } from './Students';
 
@@ -81,7 +82,7 @@ export default function Groups() {
 
 export function GroupPage() {
   const id = Number(useParams().id); const { q, of } = useMyGroups(); const { can } = useMine(); const go = useNavigate(); const branches = useBranches().data ?? [];
-  const [open, setOpen] = useState<'edit' | 'move' | 'away' | 'add'>(); const close = () => setOpen(undefined); const now = today();
+  const [open, setOpen] = useState<'edit' | 'move' | 'away' | 'add' | 'letter'>(); const close = () => setOpen(undefined); const now = today();
   const moves = (useSchedule({ from: now, to: addDays(now, 60), group: id }).data?.lessons ?? []).filter((l) => l.moved);
   return (
     <Load of={q}>{() => {
@@ -91,10 +92,11 @@ export function GroupPage() {
       return (
         <>
           <Head title={<GroupTagBig g={g} />} hint={g.archived ? 'Arxivda' : undefined}>
-            {live && (edits || can('kochir')) && <Menu position="bottom-end" width={220}>
+            {live && (edits || can('kochir') || can('xabarlar')) && <Menu position="bottom-end" width={220}>
               <Menu.Target><ActionIcon variant="default" size={38} aria-label="Amallar"><IconDots size={18} /></ActionIcon></Menu.Target>
               <Menu.Dropdown>
                 {edits && <Menu.Item leftSection={<IconEdit size={17} />} onClick={() => setOpen('edit')}>Tahrirlash</Menu.Item>}
+                {can('xabarlar') && <Menu.Item leftSection={<IconMessage2 size={17} />} onClick={() => setOpen('letter')}>Xabar yuborish</Menu.Item>}
                 {can('kochir') && <Menu.Item leftSection={<IconCalendarShare size={17} />} onClick={() => setOpen('move')}>Darsni ko'chirish</Menu.Item>}
                 {edits && can('arxiv') && <Menu.Item leftSection={<IconArchive size={17} />} onClick={() => setOpen('away')}>Arxivga solish</Menu.Item>}
               </Menu.Dropdown>
@@ -113,6 +115,7 @@ export function GroupPage() {
           </Stack>
           {open === 'edit' && <GroupForm g={g} onClose={close} />}
           {open === 'move' && <MoveModal g={g} onClose={close} />}
+          {open === 'letter' && <LetterSheet to={{ scope: 'guruhlar', ids: [g.id], name: g.name }} onClose={close} />}
           {open === 'add' && <StudentAdd groupId={g.id} onClose={close} />}
           {open === 'away' && <Ask name={g.name} text={`${g.members ? `${g.members} o'quvchining bu guruhdagi o'qishi bugun tugaydi. ` : ''}Tarixi saqlanadi, xohlagan payt o'quvchilari bilan qaytarasiz.`} run={() => archiveGroup(g.id, { archived: true })} onClose={close} onDone={() => go('/guruhlar')} />}
         </>

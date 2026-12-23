@@ -18,3 +18,22 @@ test('ota-ona botga ulanadi va CRM\'da ko\'rinadi', async ({ page }) => {
   await page.goto(`/guruhlar/${s.group.id}`);
   await expect(page.getByRole('row', { name: kid.name }).getByRole('img', { name: 'Botga ulangan' })).toBeVisible();
 });
+
+test('guruhga xabar yuboriladi, javob saytda ko\'rinadi', async ({ page }) => {
+  const s = await school(page); const [kid] = s.pupils; const chat = Date.now() + 7;
+  await write(chat, { contact: { phone_number: `998${kid.parent_phone}`, user_id: chat } });
+  await page.goto(`/guruhlar/${s.group.id}`);
+  await page.getByRole('button', { name: 'Amallar' }).click();
+  await page.getByRole('menuitem', { name: 'Xabar yuborish' }).click();
+  await page.getByLabel('Xabar', { exact: false }).last().fill(`${s.group.name}: ertaga {ism} erta kelsin`);
+  await page.getByRole('button', { name: '1 kishiga yuborish' }).click();
+  await expect(page.getByText('Xabar yuborilyapti')).toBeVisible();
+  await page.goto('/xabarlar');
+  const card = page.locator('.card').filter({ hasText: `${s.group.name}: ertaga` });
+  await expect(card).toBeVisible();
+  if (!process.env.TELEGRAM_BOT_TOKEN) return; // bot ulanmagan bo'lsa, navbatda turadi
+  await expect(card.getByText('1 kishiga yetdi')).toBeVisible({ timeout: 20_000 });
+  expect(await write(chat, { text: 'Xo\'p, keladi' })).toContain('yetkazildi');
+  await page.reload();
+  await expect(card.getByText('Xo\'p, keladi')).toBeVisible();
+});

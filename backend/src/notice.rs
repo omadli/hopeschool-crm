@@ -19,7 +19,7 @@ use crate::{
         account, chat, enroll, lesson, mark, mark::Came, message, photo, reminder, staff, student,
         study_group,
     },
-    groups, journal,
+    groups, journal, letter,
     look::{BOLD, html, quote},
     telegram,
     timetable::{day_text, tashkent, today},
@@ -236,7 +236,7 @@ async fn compose(
     })
 }
 
-async fn send(
+pub(crate) async fn send(
     bot: &Bot,
     to: i64,
     text: &str,
@@ -377,7 +377,7 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
 }
 
 /// Botni to'xtatgan odamga boshqa yozilmaydi.
-async fn refused(db: &DatabaseConnection, to: i64, why: &str) -> Result<(), DbErr> {
+pub(crate) async fn refused(db: &DatabaseConnection, to: i64, why: &str) -> Result<(), DbErr> {
     tracing::warn!("xabar ketmadi: {why}");
     let gone = ["Forbidden", "chat not found", "deactivated"];
     if gone.iter().any(|x| why.contains(x)) {
@@ -483,6 +483,29 @@ async fn once(
     }
 }
 
+/// Ishlayotgan xodimning botga ulangan chatlari.
+pub(crate) async fn staff_chats<C: ConnectionTrait>(db: &C, id: i64) -> Result<Vec<i64>, DbErr> {
+    let account = Query::select()
+        .column(staff::Column::AccountId)
+        .from(staff::Entity)
+        .and_where(staff::Column::Id.eq(id))
+        .and_where(staff::Column::ArchivedAt.is_null())
+        .to_owned();
+    let phone = Query::select()
+        .column(account::Column::Phone)
+        .from(account::Entity)
+        .and_where(account::Column::Id.in_subquery(account))
+        .to_owned();
+    chat::Entity::find()
+        .select_only()
+        .column(chat::Column::TelegramId)
+        .filter(chat::Column::Phone.in_subquery(phone))
+        .filter(chat::Column::OffAt.is_null())
+        .into_tuple()
+        .all(db)
+        .await
+}
+
 /// Dars tugaganiga 10 daqiqa bo'ldi, davomat esa belgilanmagan: guruh o'qituvchisiga bir marta eslatadi.
 pub async fn unmarked(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
     let (day, till) = tashkent(now - chrono::Duration::minutes(10));
@@ -512,27 +535,12 @@ pub async fn unmarked(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) ->
         .await?;
     ended.retain(|(c, _)| full.contains(&c.id));
     for (class, slot) in ended {
-        let account = Query::select()
-            .column(staff::Column::AccountId)
-            .from(staff::Entity)
-            .and_where(staff::Column::Id.eq(class.teacher_id))
-            .and_where(staff::Column::ArchivedAt.is_null())
-            .to_owned();
-        let phone = Query::select()
-            .column(account::Column::Phone)
-            .from(account::Entity)
-            .and_where(account::Column::Id.in_subquery(account))
-            .to_owned();
-        let chats = chat::Entity::find()
-            .filter(chat::Column::Phone.in_subquery(phone))
-            .filter(chat::Column::OffAt.is_null())
-            .all(db)
-            .await?;
-        for c in chats {
+        let chats = staff_chats(db, class.teacher_id).await?;
+        for to in chats {
             // O'qituvchining farzandi shu guruhda bo'lsa, dars oldidan eslatma bilan aralashmaydi.
             let start = format!("davomat {}", slot.start);
             let done = reminder::Entity::find()
-                .filter(reminder::Column::TelegramId.eq(c.telegram_id))
+                .filter(reminder::Column::TelegramId.eq(to))
                 .filter(reminder::Column::GroupId.eq(class.id))
                 .filter(reminder::Column::Day.eq(day))
                 .filter(reminder::Column::Start.eq(&start));
@@ -540,7 +548,7 @@ pub async fn unmarked(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) ->
                 continue;
             }
             let row = reminder::ActiveModel {
-                telegram_id: Set(c.telegram_id),
+                telegram_id: Set(to),
                 group_id: Set(class.id),
                 day: Set(day),
                 start: Set(start),
@@ -552,7 +560,7 @@ pub async fn unmarked(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) ->
             );
             let page = format!("/davomat?guruh={}", class.id);
             let open = bot.open("Davomatni belgilash", &page);
-            once(db, bot, c.telegram_id, row, &text, open, now).await?;
+            once(db, bot, to, row, &text, open, now).await?;
         }
     }
     Ok(())
@@ -593,6 +601,9 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
             continue;
         }
         let mut result = tick(&db, &bot, Utc::now()).await;
+        if result.is_ok() {
+            result = letter::tick(&db, &bot, Utc::now()).await;
+        }
         if result.is_ok() && n.is_multiple_of(20) {
             result = remind(&db, &bot, Utc::now()).await;
             if result.is_ok() {

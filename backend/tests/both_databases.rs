@@ -146,6 +146,7 @@ async fn works_the_same_on_both_databases() {
     family(&db, &apps, &mut owner, &study).await;
     group_chat(&db, &mut owner, &study).await;
     parents_bot(&db, &mut owner, &study).await;
+    letters(&db, &mut owner, &study).await;
     telegram_cabinet(&db, &mut owner).await;
     webhook(&db, &apps).await;
 }
@@ -2183,6 +2184,138 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
 }
 
 /// Kabinet Telegram ichida: raqamini botga ulagan odam parolsiz kiradi.
+/// Xodim xabar yozadi, bot yetkazadi, ota-onaning javobi unga qaytadi.
+async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
+    use crm::{bot::Bot, letter};
+    let (fake, url) = Fake::start().await;
+    let bot = Arc::new(Bot::new(&url, "TOKEN", None).unwrap());
+    let app = router(AppState {
+        db: db.clone(),
+        webhook_secret: "sir".into(),
+        behind_proxy: true,
+        bot: Some(bot.clone()),
+    });
+    let mut ali = Browser::new(&app, "10.0.0.7");
+    assert_eq!(ali.login("910000000", PASSWORD).await, OK);
+    let oila = s.id_of(owner, "Oila").await;
+    let form = |scope: &str, ids: Value, side: &str| json!({"scope": scope, "ids": ids, "side": side, "text": "{ism} <ertaga> kelsin"});
+    let (uri, reach) = ("/api/letters", "/api/letters/reach");
+
+    // Oldindan: kimga boradi va kimga yetmaydi. Ota-ona ikkita Telegram'da.
+    let (status, got) = ali
+        .send("POST", reach, form("guruhlar", json!([oila]), "ota"))
+        .await;
+    assert_eq!((status, &got["people"]), (OK, &json!(2)), "{got}");
+    assert!(got["missed"].to_string().contains("Begona"), "{got}");
+    let (_, got) = ali
+        .send("POST", reach, form("guruhlar", json!([oila]), "ikkalasi"))
+        .await;
+    assert_eq!(got["people"], 3, "{got}");
+
+    // O'qituvchi begona guruhga yozolmaydi, ulanmagan odamga va bo'sh xabar ham ketmaydi.
+    let (_, all) = owner.get("/api/groups").await;
+    let other = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["teacher"] != "Ali");
+    let other = json!([other.unwrap()["id"]]);
+    assert_eq!(
+        ali.send("POST", uri, form("guruhlar", other, "ota"))
+            .await
+            .0,
+        MISSING
+    );
+    assert_eq!(
+        ali.send("POST", uri, form("guruhlar", json!([]), "ota"))
+            .await
+            .0,
+        BAD
+    );
+    let (_, page) = owner.get("/api/students?q=Begona").await;
+    let begona = json!([page["rows"][0]["id"]]);
+    assert_eq!(
+        ali.send("POST", uri, form("oquvchilar", begona, "ota"))
+            .await
+            .0,
+        CONFLICT
+    );
+    let mut empty = form("guruhlar", json!([oila]), "ota");
+    empty["text"] = json!(" \u{1} ");
+    assert_eq!(ali.send("POST", uri, empty).await.0, BAD);
+
+    // Ikki marta bosilsa ham bir marta boradi.
+    let one = || form("guruhlar", json!([oila]), "ota");
+    let (status, got) = ali.send("POST", uri, one()).await;
+    assert_eq!(status, OK, "{got}");
+    assert_eq!(ali.send("POST", uri, one()).await.0, CONFLICT);
+    let gone = json!({"ok": false, "description": "Forbidden: bot was blocked by the user"});
+    *fake.next.lock().unwrap() = Some(gone);
+    let tick = || letter::tick(db, &bot, chrono::Utc::now());
+    tick().await.unwrap();
+    let got = fake.take("sendMessage");
+    assert!(got.len() == 2 && got[1].contains("Nodira"), "{got:?}");
+    assert!(
+        got[1].contains("&lt;ertaga&gt; kelsin") && got[1].contains("Ali"),
+        "{got:?}"
+    );
+    tick().await.unwrap();
+    assert!(fake.take("sendMessage").is_empty());
+    let (_, page) = ali.get(uri).await;
+    let row = &page["rows"][0];
+    assert_eq!(
+        (&row["total"], &row["sent"], &row["failed"]),
+        (&json!(2), &json!(1), &json!(1)),
+        "{row}"
+    );
+
+    // Javob saytda ko'rinadi va yozgan xodimning o'ziga boradi. Tugmalar javob emas, begona odam ham.
+    let write = async |n: i64, chat: i64, text: &str| {
+        let m =
+            json!({"chat": {"id": chat, "type": "private"}, "from": {"id": chat}, "text": text});
+        let (status, got) = Browser::new(&app, "10.0.0.9")
+            .send_from(
+                "sir",
+                "POST",
+                "/api/telegram/webhook",
+                json!({"update_id": 6500 + n, "message": m}),
+            )
+            .await;
+        assert_eq!(status, OK);
+        got["text"].to_string()
+    };
+    assert!(!write(1, 502, "Dars jadvali").await.contains("yetkazildi"));
+    assert!(!write(2, 503, "Salom").await.contains("yetkazildi"));
+    assert!(write(3, 502, "Kasal <edi>").await.contains("yetkazildi"));
+    let mut got = vec![];
+    for _ in 0..100 {
+        got = fake.take("sendMessage");
+        if !got.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(
+        got.len() == 1 && got[0].contains("506") && got[0].contains("Kasal &lt;edi&gt;"),
+        "{got:?}"
+    );
+    write(4, 502, "Ertaga boradi").await;
+    let (_, page) = ali.get(uri).await;
+    let answer = &page["rows"][0]["replies"][0];
+    assert_eq!(answer["text"], "Kasal <edi>\nErtaga boradi", "{page}");
+
+    // Rahbar hammanikini ko'radi, o'qituvchi faqat o'zinikini.
+    let (status, got) = owner
+        .send("POST", uri, form("hamma", json!([]), "ikkalasi"))
+        .await;
+    assert_eq!(status, OK, "{got}");
+    let count = async |b: &mut Browser| b.get(uri).await.1["rows"].as_array().unwrap().len();
+    assert_eq!((count(owner).await, count(&mut ali).await), (2, 1));
+    // Bloklagan ota-ona keyingi tekshiruvlar uchun qaytadi.
+    let sql = "UPDATE chat SET off_at = NULL";
+    db.execute_unprepared(sql).await.unwrap();
+}
+
 async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
     use crm::{bot::Bot, entity::login};
     use hmac::{Hmac, KeyInit, Mac};
