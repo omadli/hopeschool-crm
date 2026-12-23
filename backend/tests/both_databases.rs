@@ -452,6 +452,11 @@ async fn limits(db: &DatabaseConnection, apps: &[Router; 2]) {
     }
     assert!(tested <= 5, "{tested} ta parol tekshirildi");
     let mut thief = Browser::new(&apps[0], "10.6.6.6");
+    // Birdan kelganda 5 tadan kami tekshirilishi ham mumkin, rad etilganlari sanalmaydi: qolganini to'ldiramiz.
+    for _ in tested..5 {
+        let got = thief.login("900000005", "taxmin-parol").await;
+        assert_eq!(got, StatusCode::UNAUTHORIZED);
+    }
     let got = thief.login("900000005", PASSWORD).await;
     assert_eq!(
         got,
