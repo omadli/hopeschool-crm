@@ -2268,6 +2268,24 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     assert!(news().await.is_empty());
     db.execute_unprepared(clear).await.unwrap();
 
+    // O'qituvchi va vaqt birga almashsa, eskisining bandligi xalaqit bermaydi.
+    let busy = s.group("Band", &s.ali, "05:00", "06:00", &s.rooms[0]);
+    let free = s.group("Almashgan", &s.ali, "06:00", "07:00", &s.rooms[1]);
+    let (status, busy) = owner.send("POST", "/api/groups", busy).await;
+    assert_eq!(status, OK, "{busy}");
+    let (status, id) = owner.send("POST", "/api/groups", free).await;
+    assert_eq!(status, OK, "{id}");
+    let both = s.group("Almashgan", &s.vali, "05:00", "06:00", &s.rooms[1]);
+    let (status, got) = owner.send("PUT", &format!("/api/groups/{id}"), both).await;
+    assert_eq!(status, OK, "{got}");
+    for id in [busy, id] {
+        let uri = format!("/api/groups/{id}/archive");
+        assert_eq!(
+            owner.send("POST", &uri, json!({"archived": true})).await.0,
+            OK
+        );
+    }
+
     // Oldindan: kimga boradi va kimga yetmaydi. Ota-ona ikkita Telegram'da.
     let (status, got) = ali
         .send("POST", reach, form("guruhlar", json!([oila]), "ota"))

@@ -658,6 +658,10 @@ pub async fn update_group(
     // Forma ochiq turganda jadval o'zgarmagan bo'lsa, versiya ham ochilmaydi.
     let last = t.class(id).and_then(|x| x.plans.last());
     if !last.is_some_and(|p| p.same(&c.plan)) {
+        // Yangi jadvalni yangi o'qituvchi o'tadi: bandlik ham, xabar ham unga qarab.
+        if let Some(x) = t.classes.iter_mut().find(|x| x.id == id) {
+            x.teacher_id = form.teacher_id;
+        }
         changes.push(change_plan(&txn, &me, &mut t, id, c.plan).await?);
     }
     if old.teacher_id != form.teacher_id {
