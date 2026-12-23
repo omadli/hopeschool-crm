@@ -1,10 +1,11 @@
 import { ActionIcon, Box, Button, Group as Row, Menu, NumberInput, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
-import { IconArchive, IconArrowDown, IconArrowUp, IconBuilding, IconEdit, IconArrowsSort, IconList, IconLock, IconMapPin, IconPlus } from '@tabler/icons-react';
+import { IconArchive, IconArrowDown, IconArrowUp, IconBook, IconBuilding, IconConfetti, IconEdit, IconArrowsSort, IconList, IconLock, IconMapPin, IconPlus, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
-import { archiveBranch, archiveItem, type BranchRow, type Center, createBranch, createItem, type ItemRow, List, orderItems, saveCenter, updateBranch, updateItem, useBranches, useCenter, useLists } from '../api.gen';
-import { useSave } from '../lib';
+import { archiveBranch, archiveCourse, archiveHoliday, archiveItem, type BranchRow, type Center, type CourseRow, createBranch, createCourse, createHoliday, createItem, type ItemRow, List, orderItems, type RoomRow, saveCenter, updateBranch, updateCourse, updateItem, useBranches, useCenter, useCourses, useHolidays, useLists } from '../api.gen';
+import { dayText, nearDay, num, today, useSave } from '../lib';
+import { Day } from '../study';
 import { PALETTES } from '../theme';
-import { Card, Empty, Fail, Form, Head, IconBtn, Line, Load, Phone, Sheet, useQuery } from '../ui';
+import { Card, Empty, Fail, Form, Head, IconBtn, Line, Load, Phone, Sheet, usePhone, useQuery } from '../ui';
 
 function CenterForm({ center }: { center: Center }) {
   const save = useSave(); const [c, setC] = useState(center);
@@ -31,14 +32,22 @@ function CenterForm({ center }: { center: Center }) {
 }
 
 function BranchForm({ b, onClose }: { b?: BranchRow; onClose: () => void }) {
-  const save = useSave(); const [v, setV] = useState({ name: b?.name ?? '', address: b?.address ?? '', map_url: b?.map_url ?? '' });
-  const text = (k: keyof typeof v) => ({ value: v[k], onChange: (e: { currentTarget: { value: string } }) => setV({ ...v, [k]: e.currentTarget.value }) });
-  const submit = () => (v.name.trim() ? save.run(() => (b ? updateBranch(b.id, v) : createBranch(v)), 'Saqlandi', onClose) : save.setError('Filial nomini yozing'));
+  const save = useSave(); const [v, setV] = useState({ name: b?.name ?? '', address: b?.address ?? '', map_url: b?.map_url ?? '', rooms: b?.rooms ?? [] as RoomRow[] });
+  const text = (k: 'name' | 'address' | 'map_url') => ({ value: v[k], onChange: (e: { currentTarget: { value: string } }) => setV({ ...v, [k]: e.currentTarget.value }) });
+  const form = { ...v, rooms: v.rooms.filter((r) => r.id || r.name.trim()) };
+  const submit = () => (v.name.trim() ? save.run(() => (b ? updateBranch(b.id, form) : createBranch(form)), 'Saqlandi', onClose) : save.setError('Filial nomini yozing'));
   return (
     <Form save={save} submit={submit}>
       <TextInput label="Nomi" placeholder="Romitan markaz" data-autofocus withAsterisk {...text('name')} />
       <TextInput label="Manzili" placeholder="Ko'cha va mo'ljal" {...text('address')} />
       <TextInput label="Xaritadagi joyi" placeholder="https://maps.google.com/…" {...text('map_url')} />
+      <div>
+        <Text size="sm" fw={500} mb={6}>Xonalar</Text>
+        <Stack gap={8}>
+          {v.rooms.map((r, i) => <Row key={i} gap={6} wrap="nowrap"><TextInput flex={1} aria-label={`${i + 1}-xona nomi`} placeholder={`${i + 1}-xona`} value={r.name} onChange={(e) => { const name = e.currentTarget.value; setV({ ...v, rooms: v.rooms.map((x, j) => (j === i ? { ...x, name } : x)) }); }} /><IconBtn label={`${r.name || `${i + 1}-xona`}: olib tashlash`} icon={IconX} onClick={() => setV({ ...v, rooms: v.rooms.filter((_, j) => j !== i) })} /></Row>)}
+          <Button size="xs" variant="default" style={{ alignSelf: 'flex-start' }} leftSection={<IconPlus size={15} />} onClick={() => setV({ ...v, rooms: [...v.rooms, { id: null, name: '' }] })}>Xona qo'shish</Button>
+        </Stack>
+      </div>
     </Form>
   );
 }
@@ -49,7 +58,7 @@ function Branches() {
       <Fail text={save.error} />
       <Load of={list}>{(all) => {
         const live = all.filter((b) => !b.archived);
-        return live.length ? <div className="rows">{live.map((b) => <Line key={b.id} left={<IconMapPin size={22} stroke={1.6} />} title={b.name} sub={b.address || 'Manzili yozilmagan'} right={<Row gap={6} wrap="nowrap"><IconBtn label={`${b.name}: tahrirlash`} icon={IconEdit} onClick={() => setEdit(b)} /><IconBtn label={`${b.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveBranch(b.id, { archived: true }), `${b.name} arxivga solindi`)} /></Row>} />)}</div> : <Empty>Hali filial yo'q</Empty>;
+        return live.length ? <div className="rows">{live.map((b) => <Line key={b.id} left={<IconMapPin size={22} stroke={1.6} />} title={b.name} sub={<>{b.address || 'Manzili yozilmagan'}<br />{b.rooms.length ? b.rooms.map((r) => r.name).join(', ') : "Xona qo'shilmagan"}</>} right={<Row gap={6} wrap="nowrap"><IconBtn label={`${b.name}: tahrirlash`} icon={IconEdit} onClick={() => setEdit(b)} /><IconBtn label={`${b.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveBranch(b.id, { archived: true }), `${b.name} arxivga solindi`)} /></Row>} />)}</div> : <Empty>Hali filial yo'q</Empty>;
       }}</Load>
       {edit && <Sheet opened onClose={() => setEdit(undefined)} title={edit === 'new' ? "Filial qo'shish" : edit.name}><BranchForm b={edit === 'new' ? undefined : edit} onClose={() => setEdit(undefined)} /></Sheet>}
     </Card>
@@ -116,15 +125,63 @@ function Lists() {
   );
 }
 
+function CourseForm({ c, onClose }: { c?: CourseRow; onClose: () => void }) {
+  const save = useSave(); const [v, setV] = useState({ name: c?.name ?? '', note: c?.note ?? '' }); const [price, setPrice] = useState<number | string>(c?.price ?? '');
+  const form = { ...v, price: price === '' ? null : Number(price) };
+  return (
+    <Form save={save} submit={() => (v.name.trim() ? save.run(() => (c ? updateCourse(c.id, form) : createCourse(form)), 'Saqlandi', onClose) : save.setError('Kurs nomini yozing'))}>
+      <TextInput label="Nomi" placeholder="Ingliz tili" data-autofocus withAsterisk value={v.name} onChange={(e) => setV({ ...v, name: e.currentTarget.value })} />
+      <NumberInput label="Oylik narxi" description="Yangi guruh ochilganda shu narx o'zi chiqadi" placeholder="300 000" min={0} step={10_000} allowDecimal={false} thousandSeparator=" " suffix=" so'm" value={price} onChange={setPrice} />
+      <Textarea label="Izoh" placeholder="Kimlar uchun, necha oy" autosize minRows={2} maxLength={500} value={v.note} onChange={(e) => setV({ ...v, note: e.currentTarget.value })} />
+    </Form>
+  );
+}
+function Courses() {
+  const list = useCourses(); const save = useSave(); const [edit, setEdit] = useState<CourseRow | 'new'>();
+  return (
+    <Card title="Kurslar" hint="Markazda o'qitiladigan fanlar" right={<Button size="xs" leftSection={<IconPlus size={16} />} onClick={() => setEdit('new')}>Qo'shish</Button>}>
+      <Fail text={save.error} />
+      <Load of={list}>{(all) => { const live = all.filter((c) => !c.archived); return live.length ? <div className="rows">{live.map((c) => <Line key={c.id} title={c.name} sub={<>{c.price != null ? `${num(c.price)} so'm oyiga` : 'Narxi yozilmagan'}{c.note && <><br />{c.note}</>}</>} right={<Row gap={6} wrap="nowrap"><IconBtn label={`${c.name}: tahrirlash`} icon={IconEdit} onClick={() => setEdit(c)} /><IconBtn label={`${c.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveCourse(c.id, { archived: true }), `${c.name} arxivga solindi`)} /></Row>} />)}</div> : <Empty>Hali kurs yo'q</Empty>; }}</Load>
+      {edit && <Sheet opened onClose={() => setEdit(undefined)} title={edit === 'new' ? "Kurs qo'shish" : edit.name}><CourseForm c={edit === 'new' ? undefined : edit} onClose={() => setEdit(undefined)} /></Sheet>}
+    </Card>
+  );
+}
+
+function HolidayForm({ onClose }: { onClose: () => void }) {
+  const save = useSave(); const [name, setName] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
+  const submit = () => (!name.trim() ? save.setError('Bayram nomini yozing') : !from ? save.setError('Kunni tanlang') : save.run(() => createHoliday({ name, from, to: to || from }), 'Saqlandi', onClose));
+  return (
+    <Form save={save} submit={submit}>
+      <TextInput label="Nomi" placeholder="Navro'z" data-autofocus withAsterisk value={name} onChange={(e) => setName(e.currentTarget.value)} />
+      <Row grow align="flex-start"><Day label="Qaysi kundan" min={today()} value={from} onChange={setFrom} /><Day label="Qaysi kungacha" min={from || today()} value={to || from} onChange={setTo} /></Row>
+    </Form>
+  );
+}
+function Holidays() {
+  const list = useHolidays(); const save = useSave(); const [adding, setAdding] = useState(false);
+  return (
+    <Card title="Bayram kunlari" hint="Shu kunlari dars bo'lmaydi" right={<Button size="xs" leftSection={<IconPlus size={16} />} onClick={() => setAdding(true)}>Qo'shish</Button>}>
+      <Fail text={save.error} />
+      <Load of={list}>{(all) => { const next = all.filter((h) => !h.archived && h.to >= today()); return next.length ? <div className="rows">{next.map((h) => <Line key={h.id} left={<div className="date"><b>{Number(h.from.slice(8))}</b>{dayText(h.from).split('-')[1].slice(0, 3)}</div>} title={h.name} sub={h.to > h.from ? `${dayText(h.from)} – ${dayText(h.to)}` : nearDay(h.from)} right={<IconBtn label={`${h.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveHoliday(h.id, { archived: true }), `${h.name} arxivga solindi`)} />} />)}</div> : <Empty>Bayram kiritilmagan</Empty>; }}</Load>
+      {adding && <Sheet opened onClose={() => setAdding(false)} title="Bayram qo'shish"><HolidayForm onClose={() => setAdding(false)} /></Sheet>}
+    </Card>
+  );
+}
+
+const TABS = [['markaz', 'Markaz', IconBuilding], ['filial', 'Filiallar', IconMapPin], ['kurs', 'Kurslar', IconBook], ['bayram', 'Bayramlar', IconConfetti], ['royxat', "Ro'yxatlar", IconList]] as const;
 export default function Settings() {
-  const center = useCenter(); const q = useQuery(); const tab = ['filial', 'royxat'].find((x) => x === q.get('bolim')) ?? 'markaz';
+  const center = useCenter(); const q = useQuery(); const phone = usePhone(); const tab = TABS.find(([k]) => k === q.get('bolim'))?.[0] ?? 'markaz';
+  const go = (v: string | null) => q.put({ bolim: v === 'markaz' ? null : v, qaysi: null });
   return (
     <>
       <Head title="Markaz sozlamalari" hint="Hammasini o'zingiz o'zgartirasiz, dasturchi kerak emas" />
-      <Tabs value={tab} onChange={(v) => q.put({ bolim: v === 'markaz' ? null : v, qaysi: null })} keepMounted={false}>
-        <Tabs.List mb="md"><Tabs.Tab value="markaz" leftSection={<IconBuilding size={17} />}>Markaz</Tabs.Tab><Tabs.Tab value="filial" leftSection={<IconMapPin size={17} />}>Filiallar</Tabs.Tab><Tabs.Tab value="royxat" leftSection={<IconList size={17} />}>Ro'yxatlar</Tabs.Tab></Tabs.List>
+      <Tabs value={tab} onChange={go} keepMounted={false}>
+        {phone ? <Select mb="md" size="md" aria-label="Bo'lim" allowDeselect={false} data={TABS.map(([value, label]) => ({ value, label }))} value={tab} onChange={go} />
+          : <Tabs.List mb="md">{TABS.map(([k, label, I]) => <Tabs.Tab key={k} value={k} leftSection={<I size={17} />}>{label}</Tabs.Tab>)}</Tabs.List>}
         <Tabs.Panel value="markaz"><Load of={center}>{(c) => <CenterForm center={c} />}</Load></Tabs.Panel>
         <Tabs.Panel value="filial"><Branches /></Tabs.Panel>
+        <Tabs.Panel value="kurs"><Courses /></Tabs.Panel>
+        <Tabs.Panel value="bayram"><Holidays /></Tabs.Panel>
         <Tabs.Panel value="royxat"><Lists /></Tabs.Panel>
       </Tabs>
     </>

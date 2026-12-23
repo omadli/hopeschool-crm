@@ -1,7 +1,7 @@
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { type Profile, signOut, useMe } from './api.gen';
+import { type Profile, signOut, useGroups, useMe } from './api.gen';
 
 export type Area = keyof Profile['can'];
 /** three: yo'q, ko'radi, o'zgartiradi. teacher: o'qituvchi rolida ham bor. extra: bo'lim emas, alohida huquq. Server ham shu qoidani tekshiradi. */
@@ -34,7 +34,14 @@ export function useMine() {
   const me = useMe().data!;
   const can = (a: Area, level = 1) => me.owner || (me.can[a] ?? 0) >= level;
   const all = !me.branch_id;
-  return { me, can, settings: all && can('sozlamalar', 2), history: all && can('tarix') };
+  const study = can('guruhlar') || can('oquvchilar') || can('davomat') || can('kochir');
+  return { me, can, study, settings: all && can('sozlamalar', 2), history: all && can('tarix') };
+}
+
+/** Ko'rinadigan guruhlar: ro'yxat va id bo'yicha topish. */
+export function useMyGroups() {
+  const q = useGroups(); const all = q.data ?? [];
+  return { q, all, live: all.filter((g) => !g.archived), of: (id: number) => all.find((g) => g.id === id) };
 }
 
 /** Sahifa qayta yuklanadi: oldingi odamning ma'lumoti xotirada qolmaydi. */
@@ -76,6 +83,23 @@ export function when(at: string, now = Date.now()) {
   const day = t.day === today.day ? 'bugun' : t.day === read(now - 864e5).day ? 'kecha' : t.year === today.year ? t.text : `${t.text} ${t.year}`;
   return `${day}, ${t.time}`;
 }
+
+// --- kunlar: hammasi "2026-12-23" ko'rinishidagi matn, vaqt mintaqasi aralashmaydi ---
+export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+/** 1 dushanba … 7 yakshanba */
+export const weekday = (d: string) => ((new Date(`${d}T00:00Z`).getUTCDay() + 6) % 7) + 1;
+export const mondayOf = (d: string) => addDays(d, 1 - weekday(d));
+export const DAYS = ['Du', 'Se', 'Cho', 'Pa', 'Ju', 'Sha', 'Yak'];
+export const today = (now = Date.now()) => clock.format(now).slice(0, 10);
+/** "5-yanvar", boshqa yil bo'lsa yili ham. */
+export const dayText = (d: string, year = today().slice(0, 4)) => `${Number(d.slice(8))}-${MONTHS[Number(d.slice(5, 7)) - 1]}${d.slice(0, 4) === year ? '' : ` ${d.slice(0, 4)}`}`;
+/** "Bugun", "Ertaga" yoki "5-yanvar, ju" */
+export const nearDay = (d: string, now = today()) => (d === now ? 'Bugun' : d === addDays(now, 1) ? 'Ertaga' : `${dayText(d, now.slice(0, 4))}, ${DAYS[weekday(d) - 1].toLowerCase()}`);
+export const daysText = (days: number[]) => { const s = days.join(''); return s === '135' ? 'Toq kunlar' : s === '246' ? 'Juft kunlar' : s === '1234567' ? 'Har kuni' : days.map((d) => DAYS[d - 1]).join(', '); };
+export const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+/** "09:30" ga daqiqa qo'shadi. */
+export const later = (time: string, minutes: number) => { const [h, m] = time.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + minutes); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+export const lasts = (start: string, end: string) => { const [a, b] = [start, end].map((x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3))); return b - a; };
 
 /** "Chrome, Windows kompyuter". Tartib muhim: Edge va Opera ham o'zini Chrome deydi. */
 export function deviceName(agent: string) {

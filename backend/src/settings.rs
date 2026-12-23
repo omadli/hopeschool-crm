@@ -1,4 +1,6 @@
 //! Markaz ma'lumoti, filiallar va sozlanadigan ro'yxatlar.
+use std::collections::{BTreeMap, BTreeSet};
+
 use axum::{
     Json,
     extract::{Path, State},
@@ -16,7 +18,8 @@ use crate::{
     audit::{self, Kind, diff},
     auth::{Area, Me},
     clean,
-    entity::{branch, list_item, setting, staff},
+    entity::{branch, list_item, room, setting, staff, study_group},
+    groups,
 };
 
 // --- markaz ---
@@ -144,17 +147,36 @@ pub struct BranchRow {
     pub name: String,
     pub address: String,
     pub map_url: String,
+    pub rooms: Vec<RoomRow>,
     pub archived: bool,
+}
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+pub struct RoomRow {
+    /// Yangi xonada bo'sh
+    pub id: Option<i64>,
+    pub name: String,
 }
 /// Nomlar har joyda kerak, shuning uchun hamma xodim ko'radi.
 #[utoipa::path(get, path = "/api/branches", responses((status = 200, description = "Bajarildi", body = [BranchRow])))]
 pub async fn branches(State(s): State<AppState>, _: Me) -> Result<Json<Vec<BranchRow>>, ApiError> {
+    let mut rooms: BTreeMap<i64, Vec<RoomRow>> = BTreeMap::new();
+    let all = room::Entity::find()
+        .filter(room::Column::ArchivedAt.is_null())
+        .order_by_asc(room::Column::Id);
+    for r in all.all(&s.db).await? {
+        let (id, name) = (Some(r.id), r.name);
+        rooms
+            .entry(r.branch_id)
+            .or_default()
+            .push(RoomRow { id, name });
+    }
     let rows = branch::Entity::find()
         .order_by_asc(branch::Column::Id)
         .all(&s.db)
         .await?
         .into_iter()
         .map(|b| BranchRow {
+            rooms: rooms.remove(&b.id).unwrap_or_default(),
             id: b.id,
             name: b.name,
             address: b.address,
@@ -169,6 +191,77 @@ pub struct BranchForm {
     pub name: String,
     pub address: String,
     pub map_url: String,
+    /// Ro'yxatda qolmagan xona arxivga tushadi
+    pub rooms: Vec<RoomRow>,
+}
+/// Xonalarni formaga tenglashtiradi. Dars rejalashtirilgan xona olib tashlanmaydi.
+async fn save_rooms(
+    txn: &DatabaseTransaction,
+    branch_id: i64,
+    form: &[RoomRow],
+) -> Result<Vec<String>, ApiError> {
+    if form.len() > 50 {
+        return Err(ApiError::Invalid("Xonalar juda ko'p"));
+    }
+    let mut names = BTreeSet::new();
+    let mut want = vec![];
+    for r in form {
+        let name = clean(&r.name, 40, "Xona nomini yozing")?;
+        if !names.insert(name.to_lowercase()) {
+            return Err(ApiError::Conflict("Ikkita xonaning nomi bir xil"));
+        }
+        want.push((r.id, name));
+    }
+    let old = room::Entity::find()
+        .filter(room::Column::BranchId.eq(branch_id))
+        .filter(room::Column::ArchivedAt.is_null())
+        .all(txn)
+        .await?;
+    if want
+        .iter()
+        .any(|(id, _)| id.is_some_and(|id| !old.iter().any(|o| o.id == id)))
+    {
+        return Err(ApiError::Conflict("Xona topilmadi, sahifani yangilang"));
+    }
+    let gone = old
+        .iter()
+        .filter(|o| !want.iter().any(|w| w.0 == Some(o.id)));
+    let mut changes = vec![];
+    let table = groups::load(txn).await?;
+    for r in gone {
+        if let Some(name) = table.uses_room(r.id) {
+            return Err(ApiError::Refused(format!(
+                "«{}»da «{name}» guruhining darsi bor, avval uni boshqa xonaga o'tkazing",
+                r.name
+            )));
+        }
+        changes.push(format!("Xona olib tashlandi: {}", r.name));
+        let mut row: room::ActiveModel = r.clone().into();
+        row.archived_at = Set(Some(Utc::now()));
+        room::Entity::update(row).exec(txn).await?;
+    }
+    for (id, name) in want {
+        match old.iter().find(|o| Some(o.id) == id) {
+            Some(o) if o.name == name => {}
+            Some(o) => {
+                changes.push(format!("Xona: {} → {name}", o.name));
+                let mut row: room::ActiveModel = o.clone().into();
+                row.name = Set(name);
+                room::Entity::update(row).exec(txn).await?;
+            }
+            None => {
+                changes.push(format!("Xona qo'shildi: {name}"));
+                room::Entity::insert(room::ActiveModel {
+                    branch_id: Set(branch_id),
+                    name: Set(name),
+                    ..Default::default()
+                })
+                .exec(txn)
+                .await?;
+            }
+        }
+    }
+    Ok(changes)
 }
 async fn free_branch(txn: &DatabaseTransaction, name: &str, id: i64) -> Result<(), ApiError> {
     let taken = branch::Entity::find()
@@ -196,7 +289,7 @@ pub async fn create_branch(
     me.everywhere(Area::Sozlamalar, 2)?;
     let name = clean(&form.name, 60, "Filial nomini yozing")?;
     let map_url = link(&form.map_url)?;
-    let txn = s.db.begin().await?;
+    let txn = groups::lock(&s.db).await?;
     free_branch(&txn, &name, 0).await?;
     let id = branch::Entity::insert(branch::ActiveModel {
         name: Set(name.clone()),
@@ -207,14 +300,8 @@ pub async fn create_branch(
     .exec(&txn)
     .await?
     .last_insert_id;
-    audit::write(
-        &txn,
-        Some(&me),
-        Kind::Add,
-        format!("Filial: {name}"),
-        vec![],
-    )
-    .await?;
+    let rooms = save_rooms(&txn, id, &form.rooms).await?;
+    audit::write(&txn, Some(&me), Kind::Add, format!("Filial: {name}"), rooms).await?;
     txn.commit().await?;
     Ok(Json(id))
 }
@@ -230,14 +317,15 @@ pub async fn update_branch(
     let name = clean(&form.name, 60, "Filial nomini yozing")?;
     let map_url = link(&form.map_url)?;
     let address: String = form.address.trim().chars().take(200).collect();
-    let txn = s.db.begin().await?;
+    let txn = groups::lock(&s.db).await?;
     let old = find_branch(&txn, id).await?;
     free_branch(&txn, &name, id).await?;
-    let changes = diff([
+    let mut changes = diff([
         ("Nomi", &old.name, &name),
         ("Manzili", &old.address, &address),
         ("Xarita", &old.map_url, &map_url),
     ]);
+    changes.extend(save_rooms(&txn, id, &form.rooms).await?);
     if changes.is_empty() {
         return Ok(());
     }
@@ -265,7 +353,7 @@ pub async fn archive_branch(
     Json(a): Json<Archive>,
 ) -> Result<(), ApiError> {
     me.everywhere(Area::Sozlamalar, 2)?;
-    let txn = s.db.begin().await?;
+    let txn = groups::lock(&s.db).await?;
     let row = find_branch(&txn, id).await?;
     if row.archived_at.is_some() == a.archived {
         return Ok(());
@@ -277,6 +365,14 @@ pub async fn archive_branch(
         if busy.count(&txn).await? > 0 {
             return Err(ApiError::Conflict(
                 "Bu filialda xodim bor, avval uni boshqa filialga o'tkazing",
+            ));
+        }
+        let busy = study_group::Entity::find()
+            .filter(study_group::Column::BranchId.eq(id))
+            .filter(study_group::Column::ArchivedAt.is_null());
+        if busy.count(&txn).await? > 0 {
+            return Err(ApiError::Conflict(
+                "Bu filialda guruh bor, avval uni arxivga soling",
             ));
         }
     } else {

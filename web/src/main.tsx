@@ -1,8 +1,11 @@
 import '@fontsource-variable/inter';
 import '@mantine/core/styles.css';
+import '@mantine/dates/styles.css';
 import '@mantine/notifications/styles.css';
 import './app.css';
 import { createTheme, MantineProvider, mergeThemeOverrides } from '@mantine/core';
+import 'dayjs/locale/uz-latn';
+import { DatesProvider } from '@mantine/dates';
 import { Notifications } from '@mantine/notifications';
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -44,7 +47,7 @@ function Root() {
   return (
     <MantineProvider theme={mine} defaultColorScheme="light">
       <Notifications position="bottom-right" autoClose={2500} limit={2} />
-      <BrowserRouter><App /></BrowserRouter>
+      <DatesProvider settings={{ locale: 'uz-latn', firstDayOfWeek: 1, weekendDays: [0] }}><BrowserRouter><App /></BrowserRouter></DatesProvider>
     </MantineProvider>
   );
 }

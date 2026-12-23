@@ -1,10 +1,13 @@
 pub mod audit;
 pub mod auth;
 pub mod entity;
+pub mod groups;
 pub mod migration;
 pub mod settings;
 pub mod staff;
+pub mod students;
 pub mod telegram;
+pub mod timetable;
 
 use std::sync::Arc;
 
@@ -74,6 +77,30 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(settings::order_items))
         .routes(routes!(settings::update_item))
         .routes(routes!(settings::archive_item))
+        .routes(routes!(groups::teachers))
+        .routes(routes!(groups::groups, groups::create_group))
+        .routes(routes!(groups::update_group))
+        .routes(routes!(groups::update_plan))
+        .routes(routes!(groups::archive_group))
+        .routes(routes!(groups::schedule))
+        .routes(routes!(groups::move_lessons))
+        .routes(routes!(groups::undo_move))
+        .routes(routes!(groups::free_days))
+        .routes(routes!(groups::suggest))
+        .routes(routes!(groups::holidays, groups::create_holiday))
+        .routes(routes!(groups::archive_holiday))
+        .routes(routes!(groups::courses, groups::create_course))
+        .routes(routes!(groups::update_course))
+        .routes(routes!(groups::archive_course))
+        .routes(routes!(students::students, students::create_student))
+        .routes(routes!(students::student_one, students::update_student))
+        .routes(routes!(students::archive_student))
+        .routes(routes!(students::lookup))
+        .routes(routes!(students::import_students))
+        .routes(routes!(students::add_note))
+        .routes(routes!(students::enroll_student))
+        .routes(routes!(students::accept_trial))
+        .routes(routes!(students::leave_group))
 }
 
 pub fn router(state: AppState) -> Router {
@@ -130,6 +157,8 @@ pub enum ApiError {
     Unauthorized,
     BadLogin,
     TooMany,
+    /// Ismi yoki kuni aytilgan rad javobi
+    Refused(String),
     Forbidden,
     NotFound,
     Db(DbErr),
@@ -152,6 +181,9 @@ impl IntoResponse for ApiError {
                 StatusCode::TOO_MANY_REQUESTS,
                 "Urinishlar ko'payib ketdi, 15 daqiqadan keyin qayta kiring",
             ),
+            Self::Refused(m) => {
+                return (StatusCode::CONFLICT, Json(ErrorBody { message: m })).into_response();
+            }
             Self::Forbidden => (StatusCode::FORBIDDEN, "Bunga ruxsatingiz yo'q"),
             Self::NotFound => (StatusCode::NOT_FOUND, "Topilmadi"),
             Self::Db(e) => {

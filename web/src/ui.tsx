@@ -1,8 +1,11 @@
 import { ActionIcon, Alert, Avatar, Box, Button, Group as Row, Modal, type ModalProps, Pagination, Paper, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { type Icon, IconAlertCircle, IconMoodEmpty } from '@tabler/icons-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
-import { digits, mask, type useSave } from './lib';
+import { Link, useSearchParams } from 'react-router';
+import { digits, mask, useSave } from './lib';
+
+export const usePhone = () => useMediaQuery('(max-width: 48em)', undefined, { getInitialValueInEffect: false });
 
 export function Head({ title, hint, children }: { title: ReactNode; hint?: ReactNode; children?: ReactNode }) {
   return (
@@ -30,16 +33,17 @@ export function Card({ title, hint, right, children }: { title?: ReactNode; hint
   );
 }
 
-export const Line = ({ left, title, sub, right }: { left?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode }) => (
-  <div className="line">
+export const Line = ({ to, left, title, sub, right }: { to?: string; left?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode }) => {
+  const body = <>
     {left}
     <div style={{ flex: 1, minWidth: 0 }}>
       <Text size="sm" fw={600} component="div" style={{ overflowWrap: 'anywhere' }}>{title}</Text>
       {sub && <Text size="xs" c="dimmed" component="div" style={{ overflowWrap: 'anywhere' }}>{sub}</Text>}
     </div>
     {right && <div style={{ textAlign: 'right', flex: 'none' }}>{right}</div>}
-  </div>
-);
+  </>;
+  return to ? <Link to={to} className="line">{body}</Link> : <div className="line">{body}</div>;
+};
 
 export const Face = ({ name, size = 40 }: { name: string; size?: number }) => <Avatar name={name} color="initials" size={size} radius="xl" alt="" />;
 export const IconBtn = ({ label, icon: I, ...p }: { label: string; icon: Icon; onClick: () => void; disabled?: boolean; loading?: boolean }) => (
@@ -66,14 +70,23 @@ export function Sheet({ title, children, ...p }: ModalProps & { title: ReactNode
   useEffect(() => () => { setTimeout(() => { if (from?.isConnected) from.focus({ preventScroll: true }); }); }, [from]);
   return <Modal size="md" radius="lg" centered className="sheet" title={<Text fw={700} size="lg" style={{ overflowWrap: 'anywhere' }}>{title}</Text>} {...p}>{children}</Modal>;
 }
+/** Arxivlashdan oldin nima bo'lishini aytadi. */
+export function Ask({ name, text, run, onClose, onDone }: { name: string; text: string; run: () => Promise<unknown>; onClose: () => void; onDone?: () => void }) {
+  const save = useSave();
+  return (
+    <Sheet opened onClose={onClose} title={`${name}: arxivga solinsinmi?`}>
+      <Stack><Text size="sm">{text}</Text><Fail text={save.error} /><Row grow><Button variant="default" onClick={onClose}>Yo'q</Button><Button loading={save.busy} onClick={() => save.run(run, `${name} arxivga solindi`, () => { onClose(); onDone?.(); })}>Arxivga solish</Button></Row></Stack>
+    </Sheet>
+  );
+}
 /** Oynadagi forma: xato matni va doim ko'rinib turadigan saqlash tugmasi. */
-export function Form({ save, submit, label = 'Saqlash', children }: { save: ReturnType<typeof useSave>; submit: () => void; label?: string; children: ReactNode }) {
+export function Form({ save, submit, label = 'Saqlash', hide, children }: { save: ReturnType<typeof useSave>; submit: () => void; label?: string; hide?: boolean; children: ReactNode }) {
   return (
     <form noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); if (!save.busy) submit(); }}>
       <Stack>
         {children}
         <Fail text={save.error} />
-        <div className="stick"><Button type="submit" size="md" fullWidth loading={save.busy}>{label}</Button></div>
+        <div className="stick" hidden={hide}><Button type="submit" size="md" fullWidth loading={save.busy}>{label}</Button></div>
       </Stack>
     </form>
   );
