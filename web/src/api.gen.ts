@@ -566,7 +566,7 @@ export interface LoginRow {
      */
   session_id?: number | null;
   /**
-     * Raqam hech bir xodimniki bo'lmasa, bo'sh
+     * Raqam hech kimniki bo'lmasa, bo'sh
      * @nullable
      */
   who?: string | null;

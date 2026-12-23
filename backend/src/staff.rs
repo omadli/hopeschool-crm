@@ -361,6 +361,8 @@ pub async fn archive_staff(
             .await
             .map_err(|_| ApiError::Conflict("Avval roli va filialini arxivdan qaytaring"))?;
     }
+    // Ota-ona bo'lib ochiq turgan kirish qaytarilganda xodimnikiga aylanmasin, xodimniki ham aksincha.
+    auth::end_sessions(&txn, person.account_id, None).await?;
     let what = format!("Xodim: {}", person.name);
     let mut row: staff::ActiveModel = person.into();
     row.archived_at = Set(a.archived.then(Utc::now));
@@ -612,7 +614,7 @@ pub struct LoginFilter {
 pub struct LoginRow {
     pub id: i64,
     pub at: DateTime<Utc>,
-    /// Raqam hech bir xodimniki bo'lmasa, bo'sh
+    /// Raqam hech kimniki bo'lmasa, bo'sh
     pub who: Option<String>,
     /// Telefon ruxsati yo'q odamga berilmaydi
     pub phone: Option<String>,
@@ -695,6 +697,8 @@ pub async fn logins(
         .into_iter()
         .map(|p| (p.account_id, p.name))
         .collect();
+    // Xodim bo'lmasa, ota-ona yoki o'quvchi: farzandining ismidan taniladi.
+    let family = crate::family::names(&s.db, rows.iter().map(|l| l.phone.as_str())).await?;
     let live: BTreeMap<_, _> = open
         .filter(session::Column::LoginId.is_in(rows.iter().map(|l| l.id)))
         .all(&s.db)
@@ -706,7 +710,9 @@ pub async fn logins(
     let rows = rows
         .into_iter()
         .map(|l| LoginRow {
-            who: account_of(&l).and_then(|id| names.get(&id).cloned()),
+            who: account_of(&l)
+                .and_then(|id| names.get(&id).cloned())
+                .or_else(|| family.get(&l.phone).cloned()),
             session_id: live.get(&l.id).copied(),
             phone: phones.then_some(l.phone),
             id: l.id,

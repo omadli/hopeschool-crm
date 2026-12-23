@@ -1572,7 +1572,8 @@ async fn family(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser
         .iter()
         .find(|r| r["name"] == "Administrator");
     let body = json!({"name": "Barno", "phone": "955550009", "role_id": role.unwrap()["id"], "branch_id": s.here, "password": "vaqtincha-1"});
-    assert_eq!(owner.send("POST", "/api/staff", body).await.0, OK);
+    let barno = owner.send("POST", "/api/staff", body).await;
+    assert_eq!(barno.0, OK);
     assert_eq!(parent.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
     let busy = owner.send("POST", &cabinet(&kids[1]), to_parent).await;
     assert_eq!(busy.0, CONFLICT); // xodim parolini bu yerdan almashtirib bo'lmaydi
@@ -1582,4 +1583,29 @@ async fn family(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser
         (&me["role"], &me["kids"][0]["name"]),
         (&json!("Administrator"), &json!("Sarvar"))
     );
+    // Arxivga olinsa, faqat ota-ona. Qaytarilsa, eski ota-ona kirishi yopiladi.
+    let uri = format!("/api/staff/{}/archive", barno.1);
+    let gone = owner.send("POST", &uri, json!({"archived": true})).await;
+    assert_eq!(gone.0, OK, "{}", gone.1);
+    assert_eq!(parent.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(parent.login("955550009", "vaqtincha-1").await, OK);
+    let (_, me) = parent.get("/api/me").await;
+    assert_eq!((&me["id"], &me["role"]), (&Value::Null, &json!("Ota-ona")));
+    let back = owner.send("POST", &uri, json!({"archived": false})).await;
+    assert_eq!(back.0, OK, "{}", back.1);
+    assert_eq!(parent.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
+    // Serverdan rahbar qilinganda ham.
+    let (_, c) = owner.send("POST", &cabinet(&kids[2]), to_kid).await;
+    let temp = c["password"].as_str().unwrap();
+    assert_eq!(own.login("955550003", temp).await, OK);
+    staff::rescue_owner(db, "Begona", "955550003", PASSWORD.into())
+        .await
+        .unwrap();
+    assert_eq!(own.get("/api/me").await.0, StatusCode::UNAUTHORIZED);
+    // Ota-onaning kirishi "Kirishlar"da ism bilan ko'rinadi.
+    let (status, list) = owner.get("/api/logins?q=955550009").await;
+    assert_eq!(status, OK, "{list}");
+    assert_eq!(list["rows"][0]["who"], "Barno"); // xodim nomi ustun
+    let (_, list) = owner.get("/api/logins?q=955550008").await;
+    assert_eq!(list["rows"][0]["who"], "Ota-ona (Begona)");
 }

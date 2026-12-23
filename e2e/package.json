@@ -2,6 +2,11 @@
   "name": "hopeschool-crm-e2e",
   "private": true,
   "type": "module",
-  "scripts": { "test": "playwright test" },
-  "devDependencies": { "@playwright/test": "1.66.1" }
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "write-excel-file": "4.1.23"
+  }
 }

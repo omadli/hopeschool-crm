@@ -20,7 +20,7 @@ test('ota-ona va o\'quvchi kabineti', async ({ page, browser }) => {
     return text.match(/Parol:\s*(\S+)/)![1];
   };
 
-  const parent = await person(browser); const p = parent.page;
+  const parent = await person(browser, 360, true); const p = parent.page;
   await firstSignIn(p, kid.parent_phone, await give('Ota-onasiga'));
   await expect(p.getByRole('heading', { name: 'Farzandim' })).toBeVisible();
   await expect(p.getByText('Bugun: kechikib keldi')).toBeVisible();

@@ -59,6 +59,33 @@ pub async fn kids<C: ConnectionTrait>(db: &C, phone: &str) -> Result<Vec<Kid>, D
     Ok(kids)
 }
 
+/// Raqam egasi kim: "Ota-ona (Nodira)" yoki "O'quvchi (Nodira)".
+pub async fn names<C: ConnectionTrait>(
+    db: &C,
+    phones: impl Iterator<Item = &str> + Clone,
+) -> Result<BTreeMap<String, String>, DbErr> {
+    let known = Condition::any()
+        .add(student::Column::Phone.is_in(phones.clone()))
+        .add(student::Column::ParentPhone.is_in(phones));
+    let rows = student::Entity::find()
+        .filter(known)
+        .filter(student::Column::ArchivedAt.is_null())
+        .all(db)
+        .await?;
+    let mut out = BTreeMap::new();
+    for s in &rows {
+        if let Some(p) = &s.phone {
+            out.insert(p.clone(), format!("O'quvchi ({})", s.name));
+        }
+    }
+    for s in &rows {
+        if let Some(p) = &s.parent_phone {
+            out.insert(p.clone(), format!("Ota-ona ({})", s.name));
+        }
+    }
+    Ok(out)
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct FamilyGroup {
     pub id: i64,

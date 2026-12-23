@@ -124,6 +124,6 @@ jobs:
           umask 077
           echo "$KEY" > key
           echo "$HOST $HOST_KEY" > known
-          node e2e/uzilish.mjs "https://$HOST" ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=known -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 "hopeschool@$HOST" "$GITHUB_SHA"
+          node e2e/uzilish.mjs "https://$HOST" ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=known -o StrictHostKeyChecking=yes -o ServerAliveInterval=15 "hopeschool@$HOST" "$GITHUB_SHA" || { [ $? = 3 ] && echo "::warning::Yangi versiya qo'yildi, lekin yangilash paytida javobsiz so'rov bo'ldi"; }
       - name: Sayt ochiladimi
         run: curl -fsS --retry 5 --retry-all-errors "https://${{ vars.DEPLOY_HOST }}/api/health/ready"

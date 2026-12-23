@@ -5,16 +5,20 @@ export const OWNER = { phone: process.env.OWNER_PHONE ?? '900000009', password: 
 export const PASSWORD = 'sinov-paroli-1';
 const TEMP = 'vaqtincha-1';
 
-/** Brauzer konsolidagi har bir xato testni yiqitadi. Kutilgan rad javoblar (401, 404, 409…) bundan mustasno. */
-export function watch(page: Page) {
+/** Konsoldagi xato va har bir rad javob testni yiqitadi. rad: test rad javobni ataylab chaqiradi. */
+export function watch(page: Page, rad = false) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) errors.push(m.text()); });
-  page.on('response', (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
+  page.on('response', (r) => {
+    const guest = r.status() === 401 && r.url().endsWith('/api/me'); // kirmagan odam kirish oynasini ko'radi
+    if (r.status() >= 500 || (r.status() >= 400 && !rad && !guest)) errors.push(`${r.status()} ${r.url()}`);
+  });
   return errors;
 }
-export const test = base.extend({
-  page: async ({ page }, use) => { const errors = watch(page); await use(page); expect(errors).toEqual([]); },
+export const test = base.extend<{ rad: boolean }>({
+  rad: [false, { option: true }],
+  page: async ({ page, rad }, use) => { const errors = watch(page, rad); await use(page); expect(errors).toEqual([]); },
 });
 
 export const today = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10);
@@ -49,9 +53,9 @@ export async function firstSignIn(page: Page, phone: string, temp = TEMP) {
   await page.getByRole('link', { name: 'Profilim' }).or(page.getByRole('button', { name: 'Yana' })).first().waitFor();
 }
 /** Boshqa odam: alohida brauzer oynasi, telefon o'lchamida. */
-export async function person(browser: Browser, width = 360) {
+export async function person(browser: Browser, width = 360, rad = false) {
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width, height: 760 }, hasTouch: width < 500 });
-  const page = await context.newPage(); const errors = watch(page);
+  const page = await context.newPage(); const errors = watch(page, rad);
   return { page, done: async () => { await context.close(); expect(errors).toEqual([]); } };
 }
 /** Sahifa yonga surilmasin. */
