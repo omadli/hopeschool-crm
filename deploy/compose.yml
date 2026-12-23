@@ -49,6 +49,8 @@ services:
       PGUSER: crm
       PGPASSWORD: ${DB_PASSWORD}
       BACKUP_KEY: ${BACKUP_KEY:?BACKUP_KEY (age ochiq kaliti) berilmagan}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      ADMIN_CHAT_ID: ${ADMIN_CHAT_ID:-}
       TZ: Asia/Tashkent
     volumes: ["${BACKUP_DIR:-./backups}:/backups"]
     depends_on: { db: { condition: service_healthy } }

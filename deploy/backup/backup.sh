@@ -5,7 +5,11 @@ set -eu
 umask 077
 stamp=$(date +%Y-%m-%d_%H%M)
 tmp=$(mktemp -d); check="tekshiruv_$$"
-trap 'dropdb --if-exists --force "$check"; rm -rf "$tmp"' EXIT
+done=; end() {
+  dropdb --if-exists --force "$check" || true; rm -rf "$tmp"
+  [ -n "$done" ] || telegram.sh "Hope School CRM: baza nusxasi OLINMADI. Serverda: scripts/loglar.sh backup" || true
+}
+trap end EXIT
 
 pg_dump -Fc -d crm -f "$tmp/db"
 createdb "$check"
@@ -19,3 +23,6 @@ age -r "$BACKUP_KEY" -o "/backups/.$stamp" "$tmp/db"
 mv "/backups/.$stamp" "/backups/crm_$stamp.age"
 find /backups -name 'crm_*.age' -mtime +30 -delete
 echo "Nusxa tayyor: crm_$stamp.age, $(stat -c %s "/backups/crm_$stamp.age") bayt, tiklab tekshirildi ($got)"
+done=1
+# Serverdan tashqarida ham bitta nusxa tursin. Fayl shifrlangan.
+[ -z "${TELEGRAM_BOT_TOKEN:-}" ] || telegram.sh "Baza nusxasi, $stamp" "/backups/crm_$stamp.age"
