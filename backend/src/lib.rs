@@ -5,6 +5,7 @@ pub mod entity;
 pub mod family;
 pub mod groups;
 pub mod journal;
+pub mod letter;
 pub mod look;
 pub mod migration;
 pub mod notice;
@@ -127,6 +128,8 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(journal::risks))
         .routes(routes!(journal::save_limit))
         .routes(routes!(journal::add_contact))
+        .routes(routes!(letter::letters, letter::send_letter))
+        .routes(routes!(letter::letter_reach))
 }
 
 pub fn router(state: AppState) -> Router {

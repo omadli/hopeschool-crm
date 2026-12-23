@@ -433,6 +433,61 @@ pub mod message {
     }
     no_relations!();
 }
+/// Xodim yozgan xabar. Kimga ketgani `letter_to`da.
+pub mod letter {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "letter")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub staff_id: i64,
+        /// Yozgan xodimning filiali
+        pub branch_id: Option<i64>,
+        pub who: String,
+        /// Kimga: guruhlar nomi yoki o'quvchi ismi
+        pub title: String,
+        pub text: String,
+        /// Botga ulanmagani uchun yetmagan o'quvchilar soni
+        pub missed: i32,
+        pub at: DateTimeUtc,
+    }
+    no_relations!();
+}
+pub mod letter_to {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "letter_to")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub letter_id: i64,
+        pub telegram_id: i64,
+        /// Farzandlari yoki o'zining ismi
+        pub names: String,
+        pub parent: bool,
+        pub sent_at: Option<DateTimeUtc>,
+        /// Telegram olmagan bo'lsa, sababi
+        pub error: String,
+        pub reply: String,
+        pub replied_at: Option<DateTimeUtc>,
+    }
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {
+        #[sea_orm(
+            belongs_to = "super::letter::Entity",
+            from = "Column::LetterId",
+            to = "super::letter::Column::Id"
+        )]
+        Letter,
+    }
+    impl Related<super::letter::Entity> for Entity {
+        fn to() -> RelationDef {
+            Relation::Letter.def()
+        }
+    }
+    impl ActiveModelBehavior for ActiveModel {}
+}
 pub mod photo {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]

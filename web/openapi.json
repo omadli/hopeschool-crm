@@ -1515,6 +1515,134 @@
         }
       }
     },
+    "/api/letters": {
+      "get": {
+        "operationId": "letters",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1 dan boshlanadi",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterPage"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "send_letter",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/letters/reach": {
+      "post": {
+        "operationId": "letter_reach",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Target"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reach"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/lists": {
       "get": {
         "operationId": "lists",
@@ -4368,6 +4496,127 @@
           }
         ]
       },
+      "LetterForm": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Target"
+          },
+          {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "LetterPage": {
+        "type": "object",
+        "required": [
+          "rows",
+          "pages"
+        ],
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LetterRow"
+            }
+          }
+        }
+      },
+      "LetterReply": {
+        "type": "object",
+        "required": [
+          "names",
+          "parent",
+          "text"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "names": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "LetterRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "who",
+          "title",
+          "text",
+          "total",
+          "sent",
+          "failed",
+          "missed",
+          "replies"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Botga ulanmagan o'quvchilar soni"
+          },
+          "replies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LetterReply"
+            }
+          },
+          "sent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
       "LimitForm": {
         "type": "object",
         "required": [
@@ -5025,6 +5274,27 @@
           }
         }
       },
+      "Reach": {
+        "type": "object",
+        "required": [
+          "people",
+          "missed"
+        ],
+        "properties": {
+          "missed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Botga ulanmagani uchun xabar yetmaydigan o'quvchilar"
+          },
+          "people": {
+            "type": "integer",
+            "description": "Nechta odamga boradi",
+            "minimum": 0
+          }
+        }
+      },
       "Risk": {
         "type": "object",
         "required": [
@@ -5285,6 +5555,22 @@
             "description": "Toshkent vaqti bo'yicha"
           }
         }
+      },
+      "Scope": {
+        "type": "string",
+        "enum": [
+          "hamma",
+          "guruhlar",
+          "oquvchilar"
+        ]
+      },
+      "Side": {
+        "type": "string",
+        "enum": [
+          "ota",
+          "oquvchi",
+          "ikkalasi"
+        ]
       },
       "Slot": {
         "type": "object",
@@ -5580,6 +5866,30 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "Target": {
+        "type": "object",
+        "required": [
+          "scope",
+          "ids",
+          "side"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Guruh yoki o'quvchi raqamlari. \"Hamma\" uchun bo'sh"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
           }
         }
       },
