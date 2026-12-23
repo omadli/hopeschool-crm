@@ -35,6 +35,8 @@ for i in 1 2 3 4 5; do
   [ "$i" = 5 ] && false; sleep 1
 done
 trap - ERR
+# nginx'ning eski jarayoni ochiq ulanishlarni tugatguncha eski nusxalarga so'rov yuboradi: avval u chiqib ketsin.
+dc exec -T nginx sh -c 'for i in $(seq 60); do pgrep -f "[s]hutting down" >/dev/null || exit 0; sleep 0.5; done' || true
 [ -z "$old" ] || dc rm -sf "$old"
 dc up -d --no-deps backup
 echo "Tayyor: $new, $IMAGE"
