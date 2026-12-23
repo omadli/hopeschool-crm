@@ -2147,6 +2147,21 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let got = remind(day(2), "21:01").await;
     assert_eq!(to(&got), [501, 502, 503], "{got:?}");
     assert!(got[0].2.contains("21:30"), "{got:?}");
+    // Davomat belgilanmasa, dars tugagach o'qituvchiga bir marta eslatiladi.
+    let unmarked = async |day: NaiveDate, time: &str| {
+        notice::unmarked(db, &bot, at(day, time)).await.unwrap();
+        let mut got = sent();
+        got.retain(|m| m.2.contains("Oila"));
+        got
+    };
+    assert_eq!(unmarked(day(1), "21:05").await, []);
+    let got = unmarked(day(1), "21:10").await;
+    assert_eq!(to(&got), [506], "{got:?}");
+    assert!(got[0].2.contains("belgilanmagan"), "{got:?}");
+    assert_eq!(unmarked(day(1), "21:11").await, []);
+    // Bot uzoq o'chib tursa, eskisini eslatmaydi. Belgilangan darsga ham bormaydi.
+    assert_eq!(unmarked(day(2), "23:31").await, []);
+    assert_eq!(unmarked(today, "21:15").await, []);
     // Bayramda dars yo'q.
     let body = json!({"name": "Sinov bayrami", "from": day(3), "to": day(3)});
     let (status, holiday) = owner.send("POST", "/api/holidays", body).await;

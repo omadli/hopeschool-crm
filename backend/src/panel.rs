@@ -339,7 +339,7 @@ async fn lessons<C: ConnectionTrait>(
             format!(", {}", names.get(&c.teacher_id).map_or("", String::as_str))
         };
         let room = rooms.get(&s.room_id).map_or("", String::as_str);
-        let sign = if t.held.contains_key(&(c.id, day)) {
+        let sign = if t.held.get(&(c.id, day)).is_some_and(|h| h.marked) {
             "✅"
         } else {
             "⏳"
