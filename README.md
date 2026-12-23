@@ -34,6 +34,9 @@ Bitta image: API va sayt fayllari birga. `deploy/.env.example` dan `deploy/.env`
 ./deploy/deploy.sh ghcr.io/omadli/hopeschool-crm:<commit>
 ```
 
+- `main` ga qo'shilgan commit CI'dan o'tsa, serverga o'zi chiqadi (`ci.yml` dagi `deploy`). Serverda alohida `crm` foydalanuvchisi bor, CI kaliti unda faqat `deploy/ci.sh` ni ishga tushira oladi.
+- GitHub'da kerak: secret `DEPLOY_SSH_KEY`, variable `DEPLOY_HOST` va `DEPLOY_HOST_KEY`. Baza paroli va boshqa sirlar faqat serverdagi `deploy/.env` da.
+- Umumiy nginx sozlamasi: `deploy/host.conf`.
 - Yangi 2 nusxa ko'tariladi, sog'lom bo'lsa nginx ularga o'tadi, eskisi so'rovini tugatib o'chadi. Yangisi ishlamasa, eskisi qoladi.
 - Ortga qaytish: oldingi commit bilan yana shu buyruq. Shuning uchun migratsiya faqat qo'shadi, eski kod ishlayverishi kerak.
 - Birinchi rahbar (`deploy/` ichida): `echo 'parol' | IMAGE=... docker compose run --rm -T migrate owner "Ism" 901234567`.
