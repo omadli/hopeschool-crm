@@ -1949,6 +1949,59 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         text.contains("Oila") && keys.contains("Bugungi darslar"),
         "{text}"
     );
+    // Kunning hisobi: nechta dars belgilangan va kim kelmagan.
+    let day = crm::timetable::today();
+    let kid = "(SELECT id FROM enroll WHERE to_day IS NULL AND student_id = (SELECT id FROM student WHERE name = 'Nodira'))";
+    let set = |came: &str, why: &str| {
+        format!(
+            "UPDATE mark SET came = '{came}', reason = '{why}' WHERE day = '{day}' AND enroll_id IN {kid}"
+        )
+    };
+    db.execute_unprepared(&set("kelmadi", "kasal"))
+        .await
+        .unwrap();
+    let (text, _) = press(506, "Bugungi darslar").await;
+    assert!(
+        text.contains("Kelmaganlar: 1") && text.contains("Nodira, Oila (kasal)"),
+        "{text}"
+    );
+    db.execute_unprepared(&set("keldi", "")).await.unwrap();
+    let (text, _) = press(506, "Bugungi darslar").await;
+    assert!(
+        !text.contains("Kelmaganlar")
+            && text.contains("tasi keldi")
+            && text.contains("tasida davomat belgilangan"),
+        "{text}"
+    );
+    // Dars tugagan, davomat esa yo'q: ajralib turadi.
+    let marks = crm::entity::mark::Entity::find()
+        .filter(crm::entity::mark::Column::Day.eq(day))
+        .all(db)
+        .await
+        .unwrap();
+    for sql in [
+        format!("UPDATE mark SET came = NULL WHERE day = '{day}'"),
+        "UPDATE group_plan SET start = '00:00', \"end\" = '00:00' WHERE start = '20:00'".into(),
+        format!(
+            "UPDATE lesson SET start = '00:00', \"end\" = '00:00' WHERE start = '20:00' AND day = '{day}'"
+        ),
+    ] {
+        db.execute_unprepared(&sql).await.unwrap();
+    }
+    let (text, _) = press(506, "Bugungi darslar").await;
+    assert!(
+        text.contains("davomat belgilanmagan") && text.contains("davomati yo'q"),
+        "{text}"
+    );
+    for table in ["group_plan", "lesson"] {
+        let sql =
+            format!("UPDATE {table} SET start = '20:00', \"end\" = '21:00' WHERE start = '00:00'");
+        db.execute_unprepared(&sql).await.unwrap();
+    }
+    for m in marks {
+        use sea_orm::{ActiveModelTrait, IntoActiveModel};
+        m.into_active_model().reset_all().update(db).await.unwrap();
+    }
     // Belgisiz kelsa ham taniydi. Roli jadvalni ko'rmasa, botda ham ko'rmaydi.
     assert!(press(506, "Bugungi darslar").await.0.contains("Oila"));
     let role = "(SELECT role_id FROM staff WHERE name = 'Ali')";
