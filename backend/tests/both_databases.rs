@@ -3884,6 +3884,36 @@ async fn wages(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser)
         json!([{"name": "Maosh A", "lessons": 1, "money": 0}])
     );
 
+    // O'rniga boshqasi kirsa, dars puli o'shanga o'tadi. Keyingi tuzatish uni qaytarib yubormaydi.
+    let taught = format!("/api/groups/{held}/taught");
+    let by = |id: &Value| json!({"day": now, "teacher_id": id});
+    assert_eq!(clerk.send("PUT", &taught, by(two)).await.0, NO);
+    let far = {
+        let (_, all) = owner.get("/api/staff").await;
+        let mut all = all.as_array().unwrap().iter();
+        all.find(|p| p["name"] == "Kassa Ustoz").unwrap()["id"].clone()
+    };
+    assert_eq!(owner.send("PUT", &taught, by(&far)).await.0, BAD);
+    let empty = format!("/api/groups/{idle}/taught");
+    assert_eq!(owner.send("PUT", &empty, by(two)).await.0, CONFLICT);
+    assert_eq!(owner.send("PUT", &taught, by(two)).await.0, OK);
+    let body = json!({"day": now, "items": [{"enroll_id": enroll, "came": "keldi", "reason": ""}]});
+    let uri = format!("/api/groups/{held}/marks");
+    assert_eq!(owner.send("PUT", &uri, body).await.0, OK);
+    let (_, book) = owner
+        .get(&format!("/api/groups/{held}/journal?from={now}&to={now}"))
+        .await;
+    assert_eq!(
+        (&book["days"][0]["taught_by"], &book["days"][0]["teacher"]),
+        (two, &json!("Maosh Ikki")),
+        "{book}"
+    );
+    for (id, lessons) in [(one, 0), (two, 1)] {
+        let (_, w) = owner.get(&format!("/api/wages/{id}")).await;
+        assert_eq!(w["months"][0]["lessons"], lessons, "{w}");
+    }
+    assert_eq!(owner.send("PUT", &taught, by(one)).await.0, OK);
+
     // Foiz: pul tushgan paytdagi o'qituvchiniki, guruh keyin boshqaga o'tsa ham.
     let (_, lists) = owner.get("/api/lists").await;
     let cash = lists.as_array().unwrap().iter();

@@ -1,15 +1,15 @@
 // Davomat, uyga vazifa va baho. Belgi bosilgan zahoti ko'rinadi, orqada navbat bilan saqlanadi.
-import { ActionIcon, Badge, Box, Button, Group as Row, Popover, SegmentedControl, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Group as Row, Popover, SegmentedControl, Select, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconCheck, IconChecks, IconChevronLeft, IconChevronRight, IconClock, IconDownload, IconSnowflake, IconX } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { addPhoto, Came, getJournalQueryKey, type GroupRow, type Journal, type MarkRow, type Pupil, removePhoto, saveGrade, saveHomework, saveMarks, useJournal, useSchedule } from '../api.gen';
-import { addDays, addMonths, DAYS, dayText, monthText, ok, share, time, today, useMine, useMyGroups, weekday } from '../lib';
+import { addPhoto, Came, getJournalQueryKey, type GroupRow, type Journal, type JournalDay, type MarkRow, type Pupil, removePhoto, saveGrade, saveHomework, saveMarks, saveTaught, useJournal, useSchedule, useTeachers } from '../api.gen';
+import { addDays, addMonths, DAYS, dayText, monthText, ok, share, time, today, useMine, useMyGroups, useSave, weekday } from '../lib';
 import { PhotoButtons, Photos, shrink } from '../photo';
 import { GroupTag, type Mark, MarkIcon } from '../study';
-import { Card, Empty, Face, Head, Load, usePhone, useQuery } from '../ui';
+import { Card, Empty, Face, Form, Head, Load, Sheet, usePhone, useQuery } from '../ui';
 
 const NONE = { came: null, reason: '', grade: null, remark: '' };
 const frozen = (e: Pupil, d: string) => e.pauses.some((p) => p.from <= d && d <= p.to);
@@ -62,6 +62,20 @@ const Reason = ({ m, off, onSave, onDone }: { m: Mark; off: boolean; onSave: (m:
   <TextInput key={m.reason} aria-label="Sabab" placeholder="Sababi (yozilmasa sababsiz)" maxLength={200} readOnly={off} defaultValue={m.reason} onBlur={(e) => { const reason = e.currentTarget.value.trim(); if (reason !== m.reason) onSave({ came: Came.kelmadi, reason }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); onDone?.(); } }} />
 );
 
+/** Darsni kim o'tgan. O'rinbosar tanlansa, dars puli unga yoziladi. */
+function TaughtSheet({ g, d, onClose }: { g: GroupRow; d: JournalDay; onClose: () => void }) {
+  const save = useSave(); const [who, setWho] = useState(String(d.taught_by)); const list = (useTeachers().data ?? []).filter((t) => !t.branch_id || t.branch_id === g.branch_id);
+  return (
+    <Sheet opened onClose={onClose} title={`${g.name}, ${dayText(d.day)}`}>
+      <Form save={save} submit={() => save.run(() => saveTaught(g.id, { day: d.day, teacher_id: Number(who) }), 'Saqlandi', onClose)}>
+        <Select label="Darsni kim o'tdi?" description="Har darsga haq olsa, shu dars puli unga yoziladi" allowDeselect={false} searchable nothingFoundMessage="Topilmadi" data={list.map((t) => ({ value: String(t.id), label: t.name }))} value={who} onChange={(v) => setWho(v ?? who)} />
+      </Form>
+    </Sheet>
+  );
+}
+/** Faqat guruhlarni o'zgartira oladigan xodimga. */
+const useTaught = (g: GroupRow) => { const { can } = useMine(); const [d, setD] = useState<JournalDay>(); return { may: can('guruhlar', 2) && can('davomat', 2), open: setD, sheet: d && <TaughtSheet g={g} d={d} onClose={() => setD(undefined)} /> }; };
+
 const toEnd = (el: HTMLElement | null) => { if (el && !el.dataset.done) { el.scrollLeft = el.scrollWidth; el.dataset.done = '1'; } };
 /** Oxirgi darslar, barmoq bilan suriladi. */
 const Strip = ({ days, value, now, onPick }: { days: string[]; value: string; now: string; onPick: (d: string) => void }) => (
@@ -79,8 +93,8 @@ function useRest(book: Book) {
 }
 
 function DayMarks({ g }: { g: GroupRow }) {
-  const now = today(); const book = useBook(g.id, addDays(now, -60), now); const [day, setDay] = useState<string>(); const rest = useRest(book); const off = !useMine().can('davomat', 2);
-  return (
+  const now = today(); const book = useBook(g.id, addDays(now, -60), now); const [day, setDay] = useState<string>(); const rest = useRest(book); const off = !useMine().can('davomat', 2); const taught = useTaught(g);
+  return (<>
     <Load of={book.q}>{(j) => {
       const days = past(j); const cur = day && days.includes(day) ? day : days.at(-1); if (!cur) return <Empty>Hali dars bo'lmagan</Empty>;
       const list = j.pupils.filter((e) => inGroup(e, cur)); const wait = list.filter((e) => !markOf(j, e, cur).came);
@@ -90,6 +104,7 @@ function DayMarks({ g }: { g: GroupRow }) {
           {!list.length ? <Empty>Bu kuni guruhda o'quvchi yo'q</Empty> : !wait.length ? <Text ta="center" size="sm" fw={600} my="sm">{list.filter((e) => markOf(j, e, cur).came !== Came.kelmadi).length} / {list.length} keldi, davomat kiritilgan</Text>
             : off ? <Text ta="center" size="sm" fw={600} my="sm">{wait.length} o'quvchi belgilanmagan</Text>
               : <Button fullWidth size="md" my="sm" leftSection={<IconChecks size={20} />} onClick={() => rest(wait, cur)}>{wait.length === list.length ? 'Hammasi keldi' : `Qolgan ${wait.length} tasi keldi`}</Button>}
+          {(() => { const d = j.days.find((x) => x.day === cur)!; return d.taught_by && (taught.may || d.taught_by !== g.teacher_id) && <Row justify="space-between" mb="sm"><Text size="sm">Darsni o'tdi: <b>{d.teacher}</b></Text>{taught.may && <Button size="xs" variant="default" onClick={() => taught.open(d)}>Almashtirish</Button>}</Row>; })()}
           {list.map((e) => { const m = markOf(j, e, cur); const save = (x: Mark) => book.mark(cur, [{ enroll_id: e.enroll_id, ...x }]); return (
             <div key={`${e.enroll_id}${cur}`} className="mark-row">
               <Row wrap="nowrap" gap="sm"><Text size="sm" fw={600} flex={1} miw={0} lh={1.25} style={{ overflowWrap: 'anywhere' }}>{e.name}</Text><Choices who={e.name} m={m} off={off} small onPick={save} /></Row>
@@ -98,12 +113,13 @@ function DayMarks({ g }: { g: GroupRow }) {
         </>
       );
     }}</Load>
-  );
+    {taught.sheet}
+  </>);
 }
 
 function MonthMarks({ g }: { g: GroupRow }) {
   const now = today(); const [month, setMonth] = useState(now.slice(0, 7)); const book = useBook(g.id, `${month}-01`, addDays(`${addMonths(month, 1)}-01`, -1)); const rest = useRest(book);
-  const [open, setOpen] = useState<string>(); const { can } = useMine(); const off = !can('davomat', 2);
+  const [open, setOpen] = useState<string>(); const { can } = useMine(); const off = !can('davomat', 2); const taught = useTaught(g);
   const excel = async (j: Journal) => { const { toExcel } = await import('../excel'); const days = j.days.filter((d) => d.day <= j.today); await toExcel(`${g.name} davomat ${month}`, ["O'quvchi", ...days.map((d) => dayText(d.day)), 'Davomat, %'], j.pupils.map((e) => [e.name, ...days.map((d) => { const m = markOf(j, e, d.day); return m.came && describe(m); }), share(j.marks.filter((m) => m.enroll_id === e.enroll_id))])); };
   return (
     <>
@@ -125,7 +141,7 @@ function MonthMarks({ g }: { g: GroupRow }) {
             <table className="att">
               <thead><tr>
                 <th className="who">O'quvchi</th>
-                {j.days.map((d) => <th key={d.day} data-last={d.day === past(j).at(-1) || undefined} className={d.day === j.today ? 'now' : ''}><Text size="xs" c="dimmed">{DAYS[weekday(d.day) - 1]}</Text><b>{Number(d.day.slice(8))}</b>{d.moved_from && <Text size="xs" fw={600} c="violet" title={`${dayText(d.moved_from)}dan ko'chirilgan`}>ko'chgan</Text>}</th>)}
+                {j.days.map((d) => <th key={d.day} data-last={d.day === past(j).at(-1) || undefined} className={d.day === j.today ? 'now' : ''}><Text size="xs" c="dimmed">{DAYS[weekday(d.day) - 1]}</Text>{taught.may && d.taught_by ? <button type="button" className="link" title={`Darsni ${d.teacher} o'tdi`} aria-label={`${dayText(d.day)}: darsni kim o'tdi`} onClick={() => taught.open(d)}><b>{Number(d.day.slice(8))}</b></button> : <b>{Number(d.day.slice(8))}</b>}{d.taught_by && d.taught_by !== g.teacher_id && <Text size="xs" fw={600} c="orange" title={`Darsni ${d.teacher} o'tdi`}>o'rniga</Text>}{d.moved_from && <Text size="xs" fw={600} c="violet" title={`${dayText(d.moved_from)}dan ko'chirilgan`}>ko'chgan</Text>}</th>)}
                 <th className="pct">Davomat</th>
               </tr></thead>
               <tbody>{j.pupils.map((e) => { const pct = share(j.marks.filter((m) => m.enroll_id === e.enroll_id)); return (
@@ -150,6 +166,7 @@ function MonthMarks({ g }: { g: GroupRow }) {
           <Row gap="lg" mt="md">{([['Keldi', Came.keldi, ''], ['Kechikdi', Came.kechikdi, ''], ['Sababsiz', Came.kelmadi, ''], ['Sababli', Came.kelmadi, '-']] as const).map(([t, came, reason]) => <Row key={t} gap={8}><MarkIcon m={{ came, reason }} /><Text size="sm">{t}</Text></Row>)}</Row>
         </>
       ))}</Load>
+      {taught.sheet}
     </>
   );
 }

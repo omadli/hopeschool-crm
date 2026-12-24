@@ -2006,6 +2006,68 @@
         }
       }
     },
+    "/api/groups/{id}/taught": {
+      "put": {
+        "summary": "Darsni boshqa o'qituvchi o'tgan bo'lsa. Faqat davomatdan keyin: belgisiz darsning o'qituvchisini\n`open` guruhnikidan qayta yozadi.",
+        "operationId": "save_taught",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaughtForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health/ready": {
       "get": {
         "summary": "Nginx shu nusxaga so'rov yuborsa bo'ladimi?",
@@ -6764,6 +6826,7 @@
           "end",
           "room",
           "homework",
+          "teacher",
           "photos"
         ],
         "properties": {
@@ -6797,6 +6860,17 @@
             "type": "string"
           },
           "start": {
+            "type": "string"
+          },
+          "taught_by": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Davomati kiritilgan bo'lsa: darsni kim o'tgan, maoshi shunga yoziladi"
+          },
+          "teacher": {
             "type": "string"
           }
         }
@@ -8739,6 +8813,23 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "TaughtForm": {
+        "type": "object",
+        "required": [
+          "day",
+          "teacher_id"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "teacher_id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

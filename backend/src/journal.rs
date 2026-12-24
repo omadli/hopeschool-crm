@@ -22,7 +22,8 @@ use crate::{
     auth::{Area, Me},
     clean,
     entity::{
-        enroll, lesson, mark, mark::Came, pause, photo, setting, student, student_note, study_group,
+        enroll, lesson, mark, mark::Came, pause, photo, setting, staff, student, student_note,
+        study_group,
     },
     groups::{self, Range},
     notice, relief, students,
@@ -62,6 +63,9 @@ pub struct JournalDay {
     /// Ko'chirilgan bo'lsa, asl kuni
     pub moved_from: Option<NaiveDate>,
     pub homework: String,
+    /// Davomati kiritilgan bo'lsa: darsni kim o'tgan, maoshi shunga yoziladi
+    pub taught_by: Option<i64>,
+    pub teacher: String,
     /// Vazifa rasmlari: /api/photos/{id}
     pub photos: Vec<i64>,
 }
@@ -124,6 +128,13 @@ pub async fn journal(
         .all(&txn)
         .await?;
     let by_day: BTreeMap<NaiveDate, &lesson::Model> = lessons.iter().map(|l| (l.day, l)).collect();
+    let staff: BTreeMap<i64, String> = staff::Entity::find()
+        .filter(staff::Column::Id.is_in(lessons.iter().map(|l| l.teacher_id)))
+        .all(&txn)
+        .await?
+        .into_iter()
+        .map(|p| (p.id, p.name))
+        .collect();
     let shots: Vec<(i64, i64)> = photo::Entity::find()
         .select_only()
         .columns([photo::Column::Id, photo::Column::LessonId])
@@ -139,12 +150,16 @@ pub async fn journal(
             None => t.held.get(&(id, day))?.slot.clone(),
         };
         let moved = t.move_to(id, day).map(|m| m.from_day);
+        let marked = t.held.get(&(id, day)).is_some_and(|h| h.marked);
+        let by = by_day.get(&day).filter(|_| marked).map(|l| l.teacher_id);
         Some(JournalDay {
             day,
             room: rooms.get(&slot.room_id).cloned().unwrap_or_default(),
             start: slot.start,
             end: slot.end,
             moved_from: moved.filter(|d| *d != day),
+            taught_by: by,
+            teacher: by.and_then(|b| staff.get(&b).cloned()).unwrap_or_default(),
             homework: by_day
                 .get(&day)
                 .map(|l| l.homework.clone())
@@ -473,6 +488,51 @@ pub async fn save_homework(
     } else {
         diff([("Uyga vazifa", &old, text)])
     };
+    at.done(&me, changes).await
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct TaughtForm {
+    pub day: NaiveDate,
+    pub teacher_id: i64,
+}
+/// Darsni boshqa o'qituvchi o'tgan bo'lsa. Faqat davomatdan keyin: belgisiz darsning o'qituvchisini
+/// `open` guruhnikidan qayta yozadi.
+#[utoipa::path(put, path = "/api/groups/{id}/taught", params(("id" = i64, Path)), request_body = TaughtForm, responses((status = 200, description = "Bajarildi"), (status = 403, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn save_taught(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<TaughtForm>,
+) -> Result<(), ApiError> {
+    me.need(Area::Guruhlar, 2)?;
+    let at = open(&s.db, &me, id, form.day).await?;
+    let marks = mark::Entity::find()
+        .filter(mark::Column::LessonId.eq(at.lesson.id))
+        .filter(mark::Column::Came.is_not_null());
+    if marks.count(&at.txn).await? == 0 {
+        return Err(ApiError::Conflict("Avval davomatni kiriting"));
+    }
+    let home = Condition::any()
+        .add(staff::Column::BranchId.is_null())
+        .add(staff::Column::BranchId.eq(at.group.branch_id));
+    let new = staff::Entity::find_by_id(form.teacher_id)
+        .filter(staff::Column::ArchivedAt.is_null())
+        .filter(home)
+        .one(&at.txn)
+        .await?
+        .ok_or(ApiError::Invalid("O'qituvchini tanlang"))?;
+    let old = staff::Entity::find_by_id(at.lesson.teacher_id)
+        .one(&at.txn)
+        .await?;
+    if new.id == at.lesson.teacher_id {
+        return Ok(());
+    }
+    let mut row: lesson::ActiveModel = at.lesson.clone().into();
+    row.teacher_id = Set(new.id);
+    row.update(&at.txn).await?;
+    let old = old.map(|p| p.name).unwrap_or_default();
+    let changes = diff([("Darsni o'tgan", &old, &new.name)]);
     at.done(&me, changes).await
 }
 

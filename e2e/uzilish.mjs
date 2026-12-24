@@ -9,7 +9,7 @@ const one = async () => {
     const r = await fetch(`${url}/api/health/ready`, { signal: AbortSignal.timeout(5000) }); await r.text();
     if (!r.ok) throw Error(r.status);
     ok++; took.push([Date.now() - t, t]);
-  } catch (e) { bad.push(String(e.cause?.code ?? e.message)); }
+  } catch (e) { bad.push([String(e.cause?.code ?? e.message), t]); }
 };
 const child = spawn(cmd, args, { stdio: 'inherit' });
 const code = new Promise((r) => { child.on('exit', (c) => r(c ?? 1)); child.on('error', (e) => { console.error(e.message); r(1); }); });
@@ -17,7 +17,8 @@ code.then(() => { going = false; });
 const all = [];
 while (going) { all.push(one()); await new Promise((r) => setTimeout(r, 100)); }
 await Promise.all(all); took.sort((a, b) => b[0] - a[0]);
-console.log(`Yangilash paytida: ${ok} javob, ${bad.length} xato, eng sekini ${took[0]?.[0] ?? 0} ms`, [...new Set(bad)].join(', '));
+console.log(`Yangilash paytida: ${ok} javob, ${bad.length} xato, eng sekini ${took[0]?.[0] ?? 0} ms`, [...new Set(bad.map((x) => x[0]))].join(', '));
+if (bad.length) console.log('Xatolar vaqti:', [...new Set(bad.map(([, t]) => new Date(t).toISOString().slice(11, 19)))].join(', '));
 // Vaqti buyruq jurnali bilan solishtiriladi: qaysi qadam sekinlashtirgani bilinadi.
 // Boshidagisi yangi ulanish ochishga ketadi, yangilashniki bilan aralashmasin.
 const begin = Math.min(...took.map((x) => x[1])); const later = took.filter((x) => x[1] > begin + 3000);
