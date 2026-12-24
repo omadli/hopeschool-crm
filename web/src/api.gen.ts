@@ -725,6 +725,12 @@ export interface JournalDay {
   photos: number[];
   room: string;
   start: string;
+  /**
+     * Davomati kiritilgan bo'lsa: darsni kim o'tgan, maoshi shunga yoziladi
+     * @nullable
+     */
+  taught_by?: number | null;
+  teacher: string;
 }
 
 export interface Pupil {
@@ -1251,6 +1257,11 @@ export interface StudentPage {
 export interface Suggestion {
   now: Slot;
   to?: Slot | null;
+}
+
+export interface TaughtForm {
+  day: string;
+  teacher_id: number;
 }
 
 export interface TeacherRow {
@@ -4789,6 +4800,83 @@ export function useSuggest<TData = Awaited<ReturnType<typeof suggest>>, TError =
 
 
 
+
+export const getSaveTaughtUrl = (id: number,) => {
+
+
+
+
+  return `/api/groups/${id}/taught`
+}
+
+/**
+ * @summary Darsni boshqa o'qituvchi o'tgan bo'lsa. Faqat davomatdan keyin: belgisiz darsning o'qituvchisini
+`open` guruhnikidan qayta yozadi.
+ */
+export const saveTaught = async (id: number,
+    taughtForm: TaughtForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getSaveTaughtUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(taughtForm)
+  }
+);}
+
+
+
+
+
+export const getSaveTaughtMutationKey = () => ['saveTaught'] as const;
+
+export const getSaveTaughtMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveTaught>>, TError,SaveTaughtMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveTaught>>, TError,SaveTaughtMutationVariables, TContext> => {
+
+const mutationKey = getSaveTaughtMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveTaught>>, SaveTaughtMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveTaught(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveTaughtMutationResult = NonNullable<Awaited<ReturnType<typeof saveTaught>>>
+    export type SaveTaughtMutationBody = TaughtForm
+    export type SaveTaughtMutationError = ErrorType<ErrorBody>
+    export type SaveTaughtMutationVariables = {id: number;data: TaughtForm}
+
+    /**
+ * @summary Darsni boshqa o'qituvchi o'tgan bo'lsa. Faqat davomatdan keyin: belgisiz darsning o'qituvchisini
+`open` guruhnikidan qayta yozadi.
+ */
+export const useSaveTaught = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveTaught>>, TError,SaveTaughtMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveTaught>>,
+        TError,
+        SaveTaughtMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveTaughtMutationOptions(options), queryClient);
+    }
 
 export const getReadyUrl = () => {
 
