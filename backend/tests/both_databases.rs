@@ -1246,6 +1246,21 @@ async fn payments(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Brows
         price(300_000, rest)
     );
 
+    // Guruh hali boshlanmagan: bo'lmagan dars uchun pul yo'q.
+    let mut later = s.group("Pul keyin", &s.vali, "05:40", "06:10", &s.rooms[1]);
+    later["plan"]["from"] = json!(month + chrono::Months::new(2));
+    let (status, later) = owner.send("POST", "/api/groups", later).await;
+    assert_eq!(status, OK, "{later}");
+    let body = json!({"name": "Pul Keyin", "phone": "972000003", "parent_name": "", "parent_phone": "", "group_id": later, "trial": false});
+    let early = owner
+        .send("POST", "/api/students", body)
+        .await
+        .1
+        .as_i64()
+        .unwrap();
+    let got = money(owner, early).await["charges"].clone();
+    assert_eq!(got, json!([]), "bo'lmagan darsga pul");
+
     // Narx: oddiy o'zgarish keyingi oydan, belgilansa shu oydan.
     let uri = format!("/api/groups/{group}");
     form["price"] = json!(600_000);
@@ -1465,7 +1480,7 @@ async fn payments(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Brows
 
     // Yangi oy: ikki nusxa birga yozsa ham bitta, bori o'zgarmaydi, chala oy qayta to'liq bo'lmaydi.
     let sql = format!(
-        "DELETE FROM charge WHERE group_id = {group} AND student_id = {one}; UPDATE enroll SET from_day = '{before}' WHERE id = {e1}; DELETE FROM setting WHERE key = 'money.month'"
+        "DELETE FROM charge WHERE group_id = {group} AND student_id = {one}; UPDATE enroll SET from_day = '{before}' WHERE id = {e1}; UPDATE group_plan SET from_day = '{before}' WHERE group_id = {group}; DELETE FROM setting WHERE key = 'money.month'"
     );
     db.execute_unprepared(&sql).await.unwrap();
     let kept = money(owner, two).await["charges"].clone();
@@ -1492,6 +1507,13 @@ async fn payments(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Brows
         money(owner, one).await["charges"][0]["amount"],
         price(600_000, own)
     );
+
+    // Yangi narx ketgan o'quvchini qarzdor qilmaydi.
+    let link = format!("/api/groups/{group}");
+    form["price"] = json!(900_000);
+    assert_eq!(owner.send("PUT", &link, form.clone()).await.0, OK);
+    let got = money(owner, one).await["charges"][0]["price"].clone();
+    assert_eq!(got, 600_000);
 
     // To'lov kuni va ruxsatlar.
     for (due_day, want) in [(0, BAD), (29, BAD), (15, OK), (10, OK)] {
@@ -1536,6 +1558,9 @@ async fn payments(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Brows
         NO
     );
     assert_eq!(owner.send("PUT", &link, role).await.0, OK);
+    let uri = format!("/api/groups/{later}/archive");
+    let body = json!({"archived": true});
+    assert_eq!(owner.send("POST", &uri, body).await.0, OK);
     // Guruh arxivga ketsa ham qarzi ro'yxatda qoladi.
     let uri = format!("/api/groups/{group}/archive");
     let body = json!({"archived": true});
@@ -2119,6 +2144,33 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     .map(|m| thread(m))
     .collect();
     assert_eq!(topics.len(), 3, "{said:?}");
+    // Yangilanishda qo'shilgan topic ochiladi, eski yozuvlar to'kilmaydi, keyingi to'lov o'sha yerga boradi.
+    let sql = "DELETE FROM bot_state WHERE key IN ('topic:-100:pul', 'audit:pul')";
+    db.execute_unprepared(sql).await.unwrap();
+    fake.take("");
+    tick().await.unwrap();
+    assert_eq!(fake.take("createForumTopic").len(), 1);
+    assert_eq!(fake.take("sendMessage").len(), 0);
+    let (_, list) = owner.get("/api/debtors?q=pul%20ikki").await;
+    let debt = &list["rows"][0];
+    let (_, lists) = owner.get("/api/lists").await;
+    let cash = lists
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["key"] == "cash")
+        .unwrap();
+    let body = json!({"student_id": debt["student_id"], "group_id": debt["group_id"], "amount": 5_000, "method_id": cash["id"], "day": crm::timetable::today(), "note": "", "key": "kalit-guruh"});
+    assert_eq!(owner.send("POST", "/api/receipts", body).await.0, OK);
+    tick().await.unwrap();
+    let paid = fake.take("sendMessage");
+    assert!(
+        paid.len() == 1 && paid[0].contains("To'lov: Pul Ikki"),
+        "{paid:?}"
+    );
+    let row = crm::entity::bot_state::Entity::find_by_id("topic:-100:pul");
+    let row = row.one(db).await.unwrap().unwrap();
+    assert_eq!(thread(&paid[0]), row.value.to_string());
     // Raqam guruhga chiqmaydi.
     assert!(!said.iter().any(|m| m.contains("966660001")), "{said:?}");
     tick().await.unwrap();

@@ -119,6 +119,11 @@ pub async fn settle(txn: &DatabaseTransaction, of: Condition, how: Settle) -> Re
         .filter(holiday::Column::ToDay.gte(month))
         .all(txn)
         .await?;
+    // Guruhning birinchi darsigacha bo'lgan kunlar uchun hech kim to'lamaydi.
+    let opened: BTreeMap<i64, NaiveDate> = plans
+        .iter()
+        .filter_map(|(g, p)| Some((*g, p.first()?.from)))
+        .collect();
     let days: BTreeMap<i64, Vec<NaiveDate>> = ids
         .into_iter()
         .map(|g| {
@@ -134,9 +139,15 @@ pub async fn settle(txn: &DatabaseTransaction, of: Condition, how: Settle) -> Re
         .collect();
     let pay_day = due_day(txn).await?;
     let mut new = vec![];
-    for ((group, person), spans) in pairs {
+    for ((group, person), mut spans) in pairs {
+        let open = spans.iter().any(|s| s.1 == NaiveDate::MAX);
+        for s in &mut spans {
+            s.0 = opened.get(&group).map_or(s.0, |d| s.0.max(*d));
+        }
         let old = known.remove(&(group, person));
-        if old.is_some() && how == Settle::New {
+        // Yangi narx ketgan o'quvchiga qarz qo'shmaydi.
+        let keep = how == Settle::New || (how == Settle::Reprice && !open);
+        if old.is_some() && keep {
             continue;
         }
         let all = &days[&group];

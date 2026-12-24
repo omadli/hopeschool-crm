@@ -204,7 +204,7 @@ impl Bot {
             put(db, &self.key(t), thread).await?;
         }
         let before = Utc::now() - settled;
-        for t in [PEOPLE, STUDY, OFFICE] {
+        for t in [PEOPLE, STUDY, MONEY, OFFICE] {
             self.actions(db, t, before).await?;
         }
         self.logins(db, before).await?;
