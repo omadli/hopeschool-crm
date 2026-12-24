@@ -1715,6 +1715,11 @@ async fn relief(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         );
         let sql = format!("DELETE FROM mark WHERE enroll_id = {e1}");
         db.execute_unprepared(&sql).await.unwrap();
+        // Oldin "kelmadi" deb belgilangan: muzlatilsa belgi olinadi.
+        assert_eq!(
+            owner.send("PUT", &marks, mark(json!("kelmadi"))).await.0,
+            OK
+        );
     }
     // Butun oy: pul ham, davomat ham yo'q.
     assert_eq!(owner.send("POST", &freeze, span(month, last)).await.0, OK);
@@ -1735,6 +1740,12 @@ async fn relief(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         all.find(|p| p["enroll_id"] == e1).unwrap()["pauses"].clone()
     };
     assert_eq!(ice(&j)[0]["to"], json!(last), "{j}");
+    let left = j["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| !m["came"].is_null());
+    assert_eq!(left.count(), 0, "{j}");
     let (_, full) = owner.get(&format!("/api/students/{one}")).await;
     let pause = full["enrolls"][0]["pause"]["id"].clone();
     // Yangi oy muzlatilganga hisob ochmaydi, qaytganda ochiladi va muddati o'tib ketgan bo'lmaydi.

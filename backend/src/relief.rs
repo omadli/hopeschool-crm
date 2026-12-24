@@ -428,6 +428,16 @@ pub async fn create_pause(
             day_text(m.day)
         )));
     }
+    // Muzlatishdan oldin qo'yilgan "kelmadi" olinadi: bu kunlarda davomat yo'q, keyin tuzatib ham bo'lmaydi.
+    let gone = mark::Entity::update_many()
+        .col_expr(mark::Column::Came, Expr::value(None::<Came>))
+        .col_expr(mark::Column::Reason, Expr::value(""))
+        .filter(mark::Column::EnrollId.eq(id))
+        .filter(mark::Column::Day.between(f.from, f.to))
+        .filter(mark::Column::Came.eq(Came::Kelmadi))
+        .exec(&txn)
+        .await?
+        .rows_affected;
     pause::Entity::insert(pause::ActiveModel {
         enroll_id: Set(id),
         kind_id: Set(f.kind_id),
@@ -440,14 +450,17 @@ pub async fn create_pause(
     .exec(&txn)
     .await?;
     settle(&txn, pair(person.id, g.id), Settle::Again).await?;
-    let change = format!(
+    let mut changes = vec![format!(
         "«{}», {} – {}, sababi: {kind}",
         g.name,
         day_text(f.from),
         day_text(f.to)
-    );
+    )];
+    if gone > 0 {
+        changes.push(format!("{gone} ta «kelmadi» belgisi olindi"));
+    }
     let what = format!("O'quvchi muzlatildi: {}", person.name);
-    audit::write(&txn, Some(&me), Kind::Edit, what, vec![change]).await?;
+    audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
     Ok(txn.commit().await?)
 }
 
