@@ -72,7 +72,7 @@ export function Finance() {
   const list = useExpenses({ ...filter, page }, { query: { placeholderData: keepPreviousData } });
   const excel = () => save.run(async () => {
     const rows: ExpenseRow[] = []; for (let i = 1, pages = 1; i <= pages; i++) { const d = await expenses({ ...filter, page: i }); rows.push(...d.rows); pages = d.pages; }
-    await (await import('../excel')).toExcel('Xarajatlar', ['Sana', 'Turi', 'Kimga', 'Filial', 'Qaysi puldan', "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((x) => [x.day, costs.of(x.kind_id)?.name, x.person, places.of(x.branch_id), x.cash ? 'Kassadan' : 'Karta yoki hisobdan', x.reversal ? -x.amount : x.amount, x.note, x.who]));
+    await (await import('../excel')).toExcel('Xarajatlar', ['Sana', 'Turi', 'Kimga', 'Filial', 'Qaysi puldan', "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((x) => [dayText(x.day), costs.of(x.kind_id)?.name, x.person, places.of(x.branch_id), x.cash ? 'Kassadan' : 'Karta yoki hisobdan', x.reversal ? -x.amount : x.amount, x.note, x.who]));
   });
   return (
     <>

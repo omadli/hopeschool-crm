@@ -169,7 +169,7 @@ export function Payments() {
   const list = useReceipts({ ...filter, page }, { query: { placeholderData: keepPreviousData } });
   const excel = () => save.run(async () => {
     const rows: ReceiptRow[] = []; for (let i = 1, pages = 1; i <= pages; i++) { const d = await receipts({ ...filter, page: i }); rows.push(...d.rows); pages = d.pages; }
-    await (await import('../excel')).toExcel("To'lovlar", ['Sana', "O'quvchi", 'Guruh', "To'lov turi", "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((r) => [r.day, r.name, of(r.group_id)?.name, methods.of(r.method_id), r.back ? -r.amount : r.amount, r.note, r.who]));
+    await (await import('../excel')).toExcel("To'lovlar", ['Sana', "O'quvchi", 'Guruh', "To'lov turi", "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((r) => [dayText(r.day), r.name, of(r.group_id)?.name, methods.of(r.method_id), r.back ? -r.amount : r.amount, r.note, r.who]));
   });
   return (
     <>

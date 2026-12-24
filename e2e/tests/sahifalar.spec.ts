@@ -10,6 +10,7 @@ for (const [width, scheme] of [[1440, 'light'], [768, 'dark'], [360, 'light'], [
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('[aria-busy]')).toHaveCount(0);
+      await expect(page.locator('main')).not.toContainText(/\b20\d\d-\d\d-\d\d\b/);
       await fits(page);
     }
   });
