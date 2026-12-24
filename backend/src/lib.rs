@@ -14,6 +14,7 @@ pub mod panel;
 pub mod photo;
 pub mod relief;
 pub mod settings;
+pub mod spend;
 pub mod staff;
 pub mod students;
 pub mod telegram;
@@ -150,6 +151,9 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(till::tills))
         .routes(routes!(till::close_till))
         .routes(routes!(till::till_closes))
+        .routes(routes!(spend::expenses, spend::create_expense))
+        .routes(routes!(spend::cancel_expense))
+        .routes(routes!(spend::finance))
 }
 
 pub fn router(state: AppState) -> Router {

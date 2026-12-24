@@ -140,7 +140,7 @@ export function StudentMoney({ who }: { who: Who }) {
   );
 }
 
-const Kpi = ({ label, value, hint, to, red }: { label: string; value: ReactNode; hint?: string; to?: string; red?: boolean }) => {
+export const Kpi = ({ label, value, hint, to, red }: { label: string; value: ReactNode; hint?: string; to?: string; red?: boolean }) => {
   const body = <><Text size="sm" c="dimmed">{label}</Text><Text fz={24} fw={700} lh={1.25} c={red ? 'red' : undefined} style={{ whiteSpace: 'nowrap' }}>{value}</Text>{hint && <Text size="xs" c="dimmed">{hint}</Text>}</>;
   return to ? <Link to={to} className="card kpi">{body}</Link> : <div className="card kpi">{body}</div>;
 };

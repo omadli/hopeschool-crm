@@ -15,7 +15,7 @@ use crate::{
     ApiError, AppState, ErrorBody,
     audit::{self, Kind, PAGE},
     auth::{Area, Me},
-    entity::{branch, list_item, receipt, till_close},
+    entity::{branch, expense, list_item, receipt, till_close},
     groups,
     panel::money,
     timetable::today,
@@ -31,10 +31,12 @@ pub struct Till {
     pub opening: i64,
     pub income: i64,
     pub outgo: i64,
+    /// Kassadan berilgan xarajat
+    pub spent: i64,
     /// Hozir bo'lishi kerak. Kartaga to'langani naqd qaytarilsa, manfiy chiqishi mumkin
     pub must: i64,
 }
-async fn count<C: ConnectionTrait>(db: &C, branch_id: i64) -> Result<(Till, i64), DbErr> {
+async fn count<C: ConnectionTrait>(db: &C, branch_id: i64) -> Result<(Till, [i64; 2]), DbErr> {
     use sea_orm::ExprTrait;
     let last = till_close::Entity::find()
         .filter(till_close::Column::BranchId.eq(branch_id))
@@ -65,6 +67,34 @@ async fn count<C: ConnectionTrait>(db: &C, branch_id: i64) -> Result<(Till, i64)
         own.and_then(|x| x.1).unwrap_or(0)
     };
     let upto = sums.iter().filter_map(|x| x.2).max().unwrap_or(from);
+    // Oxirgi qatordan emas, eng kattasidan: yangilash paytida eski nusxa yopgan bo'lsa, uning belgisi nol turadi.
+    let seen: Option<Option<i64>> = till_close::Entity::find()
+        .select_only()
+        .expr(ExprTrait::max(Expr::col(till_close::Column::ExpenseUpto)))
+        .filter(till_close::Column::BranchId.eq(branch_id))
+        .into_tuple()
+        .one(db)
+        .await?;
+    let from = seen.flatten().unwrap_or(0);
+    let costs: Vec<(i64, i64, Option<i64>)> = expense::Entity::find()
+        .select_only()
+        .columns([
+            expense::Column::Id,
+            expense::Column::Amount,
+            expense::Column::ReversesId,
+        ])
+        .filter(expense::Column::BranchId.eq(branch_id))
+        .filter(expense::Column::Cash.eq(true))
+        .filter(expense::Column::Id.gt(from))
+        .into_tuple()
+        .all(db)
+        .await?;
+    // Bekor qilingani kassaga qaytadi.
+    let spent = costs
+        .iter()
+        .map(|x| if x.2.is_some() { -x.1 } else { x.1 })
+        .sum::<i64>();
+    let expense_upto = costs.iter().map(|x| x.0).max().unwrap_or(from);
     let opening = last.as_ref().map_or(0, |c| c.counted - c.handed);
     let (income, outgo) = (sum(false), sum(true));
     let till = Till {
@@ -74,9 +104,10 @@ async fn count<C: ConnectionTrait>(db: &C, branch_id: i64) -> Result<(Till, i64)
         opening,
         income,
         outgo,
-        must: opening + income - outgo,
+        spent,
+        must: opening + income - outgo - spent,
     };
-    Ok((till, upto))
+    Ok((till, [upto, expense_upto]))
 }
 
 #[utoipa::path(get, path = "/api/tills", responses((status = 200, description = "Bajarildi", body = [Till]), (status = 403, description = "Xato", body = ErrorBody)))]
@@ -133,7 +164,7 @@ pub async fn close_till(
     let txn = groups::lock(&s.db).await?;
     let place = branch::Entity::find_by_id(branch_id).one(&txn).await?;
     let place = place.ok_or(ApiError::NotFound)?;
-    let (till, upto) = count(&txn, branch_id).await?;
+    let (till, [receipt_upto, expense_upto]) = count(&txn, branch_id).await?;
     if (till.last_id, till.must) != (f.last_id, f.must) {
         return Err(ApiError::Conflict(
             "Shu orada kassa o'zgardi, yangi summani ko'ring",
@@ -164,11 +195,13 @@ pub async fn close_till(
         opening: Set(till.opening),
         income: Set(till.income),
         outgo: Set(till.outgo),
+        spent: Set(till.spent),
         counted: Set(f.counted),
         handed: Set(f.handed),
         diff: Set(diff),
         note: Set(note),
-        receipt_upto: Set(upto),
+        receipt_upto: Set(receipt_upto),
+        expense_upto: Set(expense_upto),
         staff_id: Set(me.staff_id),
         who: Set(me.name.clone()),
         at: Set(Utc::now()),
@@ -196,6 +229,7 @@ pub struct CloseRow {
     pub opening: i64,
     pub income: i64,
     pub outgo: i64,
+    pub spent: i64,
     pub counted: i64,
     pub handed: i64,
     /// Sanalgani bo'lishi keragidan qancha farq qilgan
@@ -239,6 +273,7 @@ pub async fn till_closes(
         opening: c.opening,
         income: c.income,
         outgo: c.outgo,
+        spent: c.spent,
         counted: c.counted,
         handed: c.handed,
         diff: c.diff,

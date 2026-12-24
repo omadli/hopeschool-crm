@@ -159,6 +159,7 @@ export interface CloseRow {
   note: string;
   opening: number;
   outgo: number;
+  spent: number;
   who: string;
 }
 
@@ -347,6 +348,49 @@ export interface ErrorBody {
   message: string;
 }
 
+export interface ExpenseForm {
+  amount: number;
+  /**
+     * Bo'sh: umumiy, hech qaysi filialniki emas
+     * @nullable
+     */
+  branch_id?: number | null;
+  /** Shu filial kassasidan naqd berilgan */
+  cash: boolean;
+  day: string;
+  /** Tugma ikki marta bosilsa ham bitta yozuv */
+  key: string;
+  kind_id: number;
+  note: string;
+}
+
+export interface ExpenseRow {
+  amount: number;
+  at: string;
+  /** @nullable */
+  branch_id?: number | null;
+  /** Bekor qilingan */
+  cancelled: boolean;
+  cash: boolean;
+  day: string;
+  id: number;
+  kind_id: number;
+  note: string;
+  /** Boshqa yozuvni bekor qiladi, summasi ayiriladi */
+  reversal: boolean;
+  who: string;
+}
+
+export interface ExpensePage {
+  /** @minimum 0 */
+  pages: number;
+  rows: ExpenseRow[];
+  /** Filtrdagi hammasi, bekor qilingani ayirilgan */
+  sum: number;
+  /** @minimum 0 */
+  total: number;
+}
+
 export interface FamilyGroup {
   color: string;
   /**
@@ -405,6 +449,27 @@ export interface Family {
   /** Oxirgi vazifalar, yangisi oldinda */
   tasks: Task[];
   today: string;
+}
+
+export interface KindMoney {
+  kind_id: number;
+  sum: number;
+}
+
+export interface MonthMoney {
+  /** O'quvchilardan tushgani, qaytarilgani ayirilgan */
+  income: number;
+  month: string;
+  spent: number;
+}
+
+export interface Finance {
+  /** Tanlangan oyda nimaga ketgan, kattasi birinchi */
+  kinds: KindMoney[];
+  /** Tanlangan oy va undan oldingi beshtasi, yangisi birinchi */
+  months: MonthMoney[];
+  /** Filial tanlanganda: o'sha oydagi umumiy xarajat, hisobga kirmagan */
+  shared: number;
 }
 
 export interface Found {
@@ -1166,6 +1231,8 @@ export interface Till {
   /** O'shanda kassada qolgan pul */
   opening: number;
   outgo: number;
+  /** Kassadan berilgan xarajat */
+  spent: number;
 }
 
 export interface TodoForm {
@@ -1268,6 +1335,38 @@ export type DiscountsParams = {
    * @nullable
    */
   page?: number | null;
+};
+
+export type ExpensesParams = {
+  /**
+   * Oyning istalgan kuni
+   * @nullable
+   */
+  month?: string | null;
+  /** @nullable */
+  kind?: number | null;
+  /** @nullable */
+  branch?: number | null;
+  /**
+   * Izohdan
+   * @nullable
+   */
+  q?: string | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  page?: number | null;
+};
+
+export type FinanceParams = {
+  /**
+   * Oyning istalgan kuni. Bo'sh: joriy oy
+   * @nullable
+   */
+  month?: string | null;
+  /** @nullable */
+  branch?: number | null;
 };
 
 export type FreeDaysParams = {
@@ -2959,6 +3058,245 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getCreatePauseMutationOptions(options), queryClient);
     }
 
+export const getExpensesUrl = (params?: ExpensesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/expenses?${stringifiedParams}` : `/api/expenses`
+}
+
+export const expenses = async (params?: ExpensesParams, options?: Parameters<typeof http>[1]): Promise<ExpensePage> => {
+
+  return http<ExpensePage>(getExpensesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExpensesQueryKey = (params?: ExpensesParams,) => {
+    const queryKey = [
+    `/api/expenses`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof expenses>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getExpensesQueryOptions = <TData = Awaited<ReturnType<typeof expenses>>, TError = ErrorType<ErrorBody>>(params?: ExpensesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof expenses>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExpensesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof expenses>>> = ({ signal }) => expenses(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof expenses>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof expenses>>, TError> }
+}
+
+export type ExpensesQueryResult = NonNullable<Awaited<ReturnType<typeof expenses>>>
+export type ExpensesQueryError = ErrorType<ErrorBody>
+
+
+export function useExpenses<TData = Awaited<ReturnType<typeof expenses>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  ExpensesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof expenses>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof expenses>>,
+          TError,
+          Awaited<ReturnType<typeof expenses>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof expenses>>, TError> }
+export function useExpenses<TData = Awaited<ReturnType<typeof expenses>>, TError = ErrorType<ErrorBody>>(
+ params?: ExpensesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof expenses>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof expenses>>,
+          TError,
+          Awaited<ReturnType<typeof expenses>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof expenses>>, TError> }
+export function useExpenses<TData = Awaited<ReturnType<typeof expenses>>, TError = ErrorType<ErrorBody>>(
+ params?: ExpensesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof expenses>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof expenses>>, TError> }
+export function useExpenses<TData = Awaited<ReturnType<typeof expenses>>, TError = ErrorType<ErrorBody>>(
+ params?: ExpensesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof expenses>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof expenses>>, TError> } {
+
+  const queryOptions = getExpensesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof expenses>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateExpenseUrl = () => {
+
+
+
+
+  return `/api/expenses`
+}
+
+export const createExpense = async (expenseForm: ExpenseForm, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getCreateExpenseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(expenseForm)
+  }
+);}
+
+
+
+
+
+export const getCreateExpenseMutationKey = () => ['createExpense'] as const;
+
+export const getCreateExpenseMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createExpense>>, TError,CreateExpenseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof createExpense>>, TError,CreateExpenseMutationVariables, TContext> => {
+
+const mutationKey = getCreateExpenseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createExpense>>, CreateExpenseMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createExpense(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateExpenseMutationResult = NonNullable<Awaited<ReturnType<typeof createExpense>>>
+    export type CreateExpenseMutationBody = ExpenseForm
+    export type CreateExpenseMutationError = ErrorType<ErrorBody>
+    export type CreateExpenseMutationVariables = {data: ExpenseForm}
+
+    export const useCreateExpense = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createExpense>>, TError,CreateExpenseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createExpense>>,
+        TError,
+        CreateExpenseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateExpenseMutationOptions(options), queryClient);
+    }
+
+export const getCancelExpenseUrl = (id: number,) => {
+
+
+
+
+  return `/api/expenses/${id}/cancel`
+}
+
+export const cancelExpense = async (id: number,
+    cancelForm: CancelForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getCancelExpenseUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cancelForm)
+  }
+);}
+
+
+
+
+
+export const getCancelExpenseMutationKey = () => ['cancelExpense'] as const;
+
+export const getCancelExpenseMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelExpense>>, TError,CancelExpenseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelExpense>>, TError,CancelExpenseMutationVariables, TContext> => {
+
+const mutationKey = getCancelExpenseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelExpense>>, CancelExpenseMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  cancelExpense(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelExpenseMutationResult = NonNullable<Awaited<ReturnType<typeof cancelExpense>>>
+    export type CancelExpenseMutationBody = CancelForm
+    export type CancelExpenseMutationError = ErrorType<ErrorBody>
+    export type CancelExpenseMutationVariables = {id: number;data: CancelForm}
+
+    export const useCancelExpense = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelExpense>>, TError,CancelExpenseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelExpense>>,
+        TError,
+        CancelExpenseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelExpenseMutationOptions(options), queryClient);
+    }
+
 export const getFamilyPhotoUrl = (id: number,) => {
 
 
@@ -3146,6 +3484,108 @@ export function useFamily<TData = Awaited<ReturnType<typeof family>>, TError = E
   const queryOptions = getFamilyQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof family>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getFinanceUrl = (params?: FinanceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/finance?${stringifiedParams}` : `/api/finance`
+}
+
+export const finance = async (params?: FinanceParams, options?: Parameters<typeof http>[1]): Promise<Finance> => {
+
+  return http<Finance>(getFinanceUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getFinanceQueryKey = (params?: FinanceParams,) => {
+    const queryKey = [
+    `/api/finance`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof finance>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getFinanceQueryOptions = <TData = Awaited<ReturnType<typeof finance>>, TError = ErrorType<ErrorBody>>(params?: FinanceParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof finance>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFinanceQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof finance>>> = ({ signal }) => finance(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof finance>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof finance>>, TError> }
+}
+
+export type FinanceQueryResult = NonNullable<Awaited<ReturnType<typeof finance>>>
+export type FinanceQueryError = ErrorType<ErrorBody>
+
+
+export function useFinance<TData = Awaited<ReturnType<typeof finance>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  FinanceParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof finance>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof finance>>,
+          TError,
+          Awaited<ReturnType<typeof finance>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof finance>>, TError> }
+export function useFinance<TData = Awaited<ReturnType<typeof finance>>, TError = ErrorType<ErrorBody>>(
+ params?: FinanceParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof finance>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof finance>>,
+          TError,
+          Awaited<ReturnType<typeof finance>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof finance>>, TError> }
+export function useFinance<TData = Awaited<ReturnType<typeof finance>>, TError = ErrorType<ErrorBody>>(
+ params?: FinanceParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof finance>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof finance>>, TError> }
+export function useFinance<TData = Awaited<ReturnType<typeof finance>>, TError = ErrorType<ErrorBody>>(
+ params?: FinanceParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof finance>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof finance>>, TError> } {
+
+  const queryOptions = getFinanceQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof finance>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

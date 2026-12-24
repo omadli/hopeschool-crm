@@ -2464,6 +2464,19 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         "{shut:?}"
     );
     assert_eq!(thread(&shut[0]), row.value.to_string());
+    let kind = lists.as_array().unwrap().iter();
+    let kind = kind
+        .clone()
+        .find(|i| i["list"] == "costs" && i["key"].is_null());
+    let body = json!({"kind_id": kind.unwrap()["id"], "amount": 9_000, "branch_id": s.here, "cash": true, "day": crm::timetable::today(), "note": "", "key": "guruh-xarajat"});
+    assert_eq!(owner.send("POST", "/api/expenses", body).await.0, OK);
+    tick().await.unwrap();
+    let spent = fake.take("sendMessage");
+    assert!(
+        spent.len() == 1 && spent[0].contains("Xarajat:"),
+        "{spent:?}"
+    );
+    assert_eq!(thread(&spent[0]), row.value.to_string());
     // Raqam guruhga chiqmaydi.
     assert!(!said.iter().any(|m| m.contains("966660001")), "{said:?}");
     tick().await.unwrap();
@@ -3468,7 +3481,8 @@ async fn till(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
     let (_, roles) = owner.get("/api/roles").await;
     let list = roles.as_array().unwrap();
     let teaches = list.iter().find(|r| r["key"] == "teacher").unwrap()["id"].clone();
-    let can = json!({"oquvchilar": 2, "guruhlar": 1, "tolovlar": 2, "kassa": 2, "arxiv": 2});
+    let can =
+        json!({"oquvchilar": 2, "guruhlar": 1, "tolovlar": 2, "kassa": 2, "moliya": 2, "arxiv": 2});
     let body = json!({"name": "Kassir", "note": "", "can": can});
     let counts = owner.send("POST", "/api/roles", body).await.1;
     let mut staff = vec![];
@@ -3623,4 +3637,133 @@ async fn till(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
         .get(&format!("/api/till-closes?branch={}", s.here))
         .await;
     assert_eq!(far["total"], 0);
+
+    // --- xarajat ---
+    let costs = lists.as_array().unwrap().iter();
+    let kinds: Vec<_> = costs.filter(|i| i["list"] == "costs").collect();
+    let wage = kinds.iter().find(|i| i["key"] == "salary").unwrap()["id"].clone();
+    let rent = kinds.iter().find(|i| i["key"].is_null()).unwrap()["id"].clone();
+    let cost = |amount: i64, cash: bool, at: &Value, key: &str| json!({"kind_id": rent, "amount": amount, "branch_id": at, "cash": cash, "day": now, "note": "suv", "key": format!("xarajat-{key}")});
+    let post = "/api/expenses";
+    let (_, one) = clerk
+        .send("POST", post, cost(15_000, true, &place, "bir"))
+        .await;
+    let again = clerk
+        .send("POST", post, cost(15_000, true, &place, "bir"))
+        .await;
+    assert_eq!(again, (OK, one.clone()), "ikki marta bosilsa ham bitta");
+    assert_eq!(
+        clerk
+            .send("POST", post, cost(16_000, true, &place, "bir"))
+            .await
+            .0,
+        CONFLICT
+    );
+    // Karta kassaga tegmaydi.
+    assert_eq!(
+        clerk
+            .send("POST", post, cost(400_000, false, &place, "karta"))
+            .await
+            .0,
+        OK
+    );
+    // Boshqa filial va umumiydan filial xodimi yoza olmaydi.
+    assert_eq!(
+        clerk
+            .send("POST", post, cost(1_000, true, &s.here, "begona"))
+            .await
+            .0,
+        NO
+    );
+    assert_eq!(
+        clerk
+            .send("POST", post, cost(1_000, false, &none, "umumiy"))
+            .await
+            .0,
+        NO
+    );
+    assert_eq!(
+        owner
+            .send("POST", post, cost(1_000, true, &none, "kassasiz"))
+            .await
+            .0,
+        BAD
+    );
+    let mut salary = cost(1_000, false, &place, "maosh");
+    salary["kind_id"] = wage;
+    assert_eq!(owner.send("POST", post, salary).await.0, BAD);
+    let mut early = cost(1_000, false, &place, "ertaga");
+    early["day"] = json!(now + Days::new(1));
+    assert_eq!(owner.send("POST", post, early).await.0, BAD);
+    let (status, _) = owner
+        .send("POST", post, cost(77_000, false, &none, "umumiy"))
+        .await;
+    assert_eq!(status, OK);
+    for uri in ["/api/expenses", "/api/finance"] {
+        assert_eq!(ustoz.get(uri).await.0, NO);
+    }
+    let (_, tills) = clerk.get("/api/tills").await;
+    let t = tills[0].clone();
+    assert_eq!(
+        (&t["spent"], &t["must"]),
+        (&json!(15_000), &json!(5_000)),
+        "{t}"
+    );
+    // Sanayotganda xarajat yozilsa, eski summa bilan yopilmaydi.
+    let stale = shut(&t["last_id"], 20_000, 20_000, 0, "");
+    assert_eq!(clerk.send("POST", &uri, stale).await.0, CONFLICT);
+    let body = shut(&t["last_id"], 5_000, 5_000, 0, "");
+    assert_eq!(clerk.send("POST", &uri, body).await.0, OK);
+    let (_, closed) = clerk.get(&mine).await;
+    assert_eq!(closed["rows"][0]["spent"], 15_000);
+    // Yopilgandan keyin bekor qilinsa, pul keyingi hisobga qaytadi.
+    let undo = format!("/api/expenses/{one}/cancel");
+    assert_eq!(
+        clerk.send("POST", &undo, json!({"reason": " "})).await.0,
+        BAD
+    );
+    assert_eq!(
+        clerk.send("POST", &undo, json!({"reason": "xato"})).await.0,
+        OK
+    );
+    assert_eq!(
+        clerk.send("POST", &undo, json!({"reason": "xato"})).await.0,
+        CONFLICT
+    );
+    let (_, tills) = clerk.get("/api/tills").await;
+    let t = &tills[0];
+    assert_eq!(
+        (&t["spent"], &t["must"]),
+        (&json!(-15_000), &json!(20_000)),
+        "{t}"
+    );
+    assert_eq!(clerk.get(&mine).await.1["rows"][0], closed["rows"][0]);
+
+    let (_, list) = clerk.get("/api/expenses").await;
+    assert_eq!(
+        (&list["total"], &list["sum"]),
+        (&json!(3), &json!(400_000)),
+        "{list}"
+    );
+    let (_, own) = clerk.get("/api/finance").await;
+    // Naqd 1 000 000 bekor bo'lgan: karta 700 000 va orqa sanali 300 000 qoladi.
+    let half: i64 = [("orqa", now - Days::new(5), 300_000)]
+        .iter()
+        .filter(|x| x.1.month() == now.month())
+        .map(|x| x.2)
+        .sum();
+    let m = &own["months"][0];
+    assert_eq!(
+        (&m["income"], &m["spent"]),
+        (&json!(700_000 + half), &json!(400_000)),
+        "{own}"
+    );
+    assert_eq!(own["months"].as_array().unwrap().len(), 6);
+    assert_eq!(own["kinds"], json!([{"kind_id": rent, "sum": 400_000}]));
+    assert_eq!(own["shared"], 0, "umumiysi filial xodimiga ko'rinmaydi");
+    let (_, whole) = owner.get(&format!("/api/finance?branch={place}")).await;
+    assert_eq!(
+        (&whole["months"], &whole["shared"]),
+        (&own["months"], &json!(77_000))
+    );
 }

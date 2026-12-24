@@ -21,6 +21,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0010),
             Box::new(M0011),
             Box::new(M0012),
+            Box::new(M0013),
         ]
     }
 }
@@ -886,6 +887,51 @@ impl MigrationTrait for M0012 {
         for sql in [
             "CREATE INDEX ix_till_close_branch ON till_close (branch_id, id)",
             "CREATE INDEX ix_receipt_branch ON receipt (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0013;
+
+impl MigrationName for M0013 {
+    fn name(&self) -> &str {
+        "m0013_xarajatlar"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0013 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("expense")
+                .col(id())
+                .col(big_integer_null("branch_id"))
+                .col(big_integer("kind_id"))
+                .col(big_integer("amount").check(Expr::col("amount").gt(0)))
+                .col(boolean("cash"))
+                .col(date("day"))
+                .col(text("note"))
+                .col(big_integer_null("reverses_id").unique_key())
+                .col(string("key").unique_key())
+                .col(big_integer("staff_id"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .foreign_key(&mut link("branch_id", "branch"))
+                .foreign_key(&mut link("kind_id", "list_item"))
+                .foreign_key(&mut link("reverses_id", "expense"))
+                .foreign_key(&mut link("staff_id", "staff"))
+                .to_owned(),
+        )
+        .await?;
+        for sql in [
+            "ALTER TABLE till_close ADD COLUMN spent BIGINT NOT NULL DEFAULT 0",
+            "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
+            "CREATE INDEX ix_expense_day ON expense (day)",
+            "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

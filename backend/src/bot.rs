@@ -51,6 +51,8 @@ impl Topic {
             "Chegirma:",
             "Chegirma to'xtatildi",
             "Kassa",
+            "Xarajat:",
+            "Xarajat bekor",
         ]) {
             MONEY
         } else {
