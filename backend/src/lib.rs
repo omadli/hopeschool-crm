@@ -12,6 +12,7 @@ pub mod money;
 pub mod notice;
 pub mod panel;
 pub mod photo;
+pub mod relief;
 pub mod settings;
 pub mod staff;
 pub mod students;
@@ -141,6 +142,10 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(money::cancel_receipt))
         .routes(routes!(money::student_money))
         .routes(routes!(money::debtors))
+        .routes(routes!(relief::discounts, relief::create_discount))
+        .routes(routes!(relief::stop_discount))
+        .routes(routes!(relief::create_pause))
+        .routes(routes!(relief::end_pause))
 }
 
 pub fn router(state: AppState) -> Router {

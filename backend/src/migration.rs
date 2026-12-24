@@ -19,6 +19,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0008),
             Box::new(M0009),
             Box::new(M0010),
+            Box::new(M0011),
         ]
     }
 }
@@ -781,6 +782,66 @@ impl MigrationTrait for M0010 {
             "CREATE INDEX ix_charge_group ON charge (group_id, month)",
             "CREATE INDEX ix_receipt_student ON receipt (student_id, group_id)",
             "CREATE INDEX ix_receipt_day ON receipt (day)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0011;
+
+impl MigrationName for M0011 {
+    fn name(&self) -> &str {
+        "m0011_chegirma_va_muzlatish"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0011 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("discount")
+                .col(id())
+                .col(big_integer("student_id"))
+                .col(big_integer("group_id"))
+                .col(big_integer("kind_id"))
+                .col(boolean("percent"))
+                .col(big_integer("value").check(Expr::col("value").gt(0)))
+                .col(date("from_month"))
+                .col(date_null("to_month"))
+                .col(text("note"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .col(timestamp_with_time_zone_null("archived_at"))
+                .foreign_key(&mut link("student_id", "student"))
+                .foreign_key(&mut link("group_id", "study_group"))
+                .foreign_key(&mut link("kind_id", "list_item"))
+                .to_owned(),
+        )
+        .await?;
+        m.create_table(
+            Table::create()
+                .table("pause")
+                .col(id())
+                .col(big_integer("enroll_id"))
+                .col(big_integer("kind_id"))
+                .col(date("from_day"))
+                .col(date("to_day"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .foreign_key(&mut link("enroll_id", "enroll"))
+                .foreign_key(&mut link("kind_id", "list_item"))
+                .to_owned(),
+        )
+        .await?;
+        for sql in [
+            "ALTER TABLE charge ADD COLUMN discount BIGINT NOT NULL DEFAULT 0",
+            "CREATE INDEX ix_discount_student ON discount (student_id, group_id)",
+            "CREATE INDEX ix_discount_group ON discount (group_id)",
+            "CREATE INDEX ix_pause_enroll ON pause (enroll_id)",
+            "CREATE INDEX ix_pause_to ON pause (to_day)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

@@ -510,6 +510,226 @@
         }
       }
     },
+    "/api/discounts": {
+      "get": {
+        "operationId": "discounts",
+        "parameters": [
+          {
+            "name": "student",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "over",
+            "in": "query",
+            "description": "true: tugagani. false: amaldagi va kelgusi",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "O'quvchi ismi",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discounts"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_discount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/discounts/{id}/stop": {
+      "post": {
+        "summary": "O'tgan oylar hech qachon qayta hisoblanmaydi.",
+        "operationId": "stop_discount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/enrolls/{id}/accept": {
       "post": {
         "summary": "Sinovdan keyin qabul qilish: undan oldingi darslar bepul qoladi.",
@@ -623,6 +843,67 @@
             "description": "Bajarildi"
           },
           "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/enrolls/{id}/pause": {
+      "post": {
+        "operationId": "create_pause",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -2245,6 +2526,58 @@
         "responses": {
           "200": {
             "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pauses/{id}/end": {
+      "post": {
+        "summary": "Bugundan yana o'qiydi: o'tgan kunlari muzlatilganicha qoladi.",
+        "operationId": "end_pause",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "404": {
             "description": "Xato",
@@ -4126,12 +4459,18 @@
           "lessons",
           "of_lessons",
           "amount",
+          "discount",
           "due"
         ],
         "properties": {
           "amount": {
             "type": "integer",
             "format": "int64"
+          },
+          "discount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chegirma tufayli kamaygani"
           },
           "due": {
             "type": "string",
@@ -4406,6 +4745,149 @@
           }
         }
       },
+      "DiscountForm": {
+        "type": "object",
+        "required": [
+          "student_id",
+          "group_id",
+          "kind_id",
+          "percent",
+          "value",
+          "from",
+          "note"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "Joriy oydan boshlab"
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sozlamadagi chegirma turi"
+          },
+          "note": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "boolean",
+            "description": "Foizda. Yo'q bo'lsa, `value` so'mda"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Oxirgi oyi. Bo'sh: doimiy"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DiscountRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "name",
+          "group_id",
+          "kind_id",
+          "percent",
+          "value",
+          "from",
+          "note",
+          "who"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "boolean"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
+      "Discounts": {
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "pages",
+          "sum"
+        ],
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscountRow"
+            }
+          },
+          "sum": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shu oy chegirma tufayli kam olinadigan pul, filtrga bog'liq emas"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "DueForm": {
         "type": "object",
         "required": [
@@ -4471,6 +4953,17 @@
             ],
             "format": "int64",
             "description": "Daftardan ko'chirilgan eski qarz. To'lovlarni ko'radigan xodimga"
+          },
+          "pause": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Pause",
+                "description": "Hozirgi yoki kelgusi muzlatish"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "to": {
             "type": [
@@ -5880,6 +6373,59 @@
           }
         }
       },
+      "Pause": {
+        "type": "object",
+        "required": [
+          "id",
+          "from",
+          "to",
+          "kind_id"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Oxirgi kuni"
+          }
+        }
+      },
+      "PauseForm": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "kind_id"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "Joriy oy boshidan ilgari bo'lmaydi: o'tgan oy hisobi yopilgan"
+          },
+          "kind_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sozlamadagi sabab"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Oxirgi kuni"
+          }
+        }
+      },
       "PlanForm": {
         "type": "object",
         "required": [
@@ -6054,7 +6600,8 @@
           "student_id",
           "name",
           "from",
-          "trial"
+          "trial",
+          "pauses"
         ],
         "properties": {
           "enroll_id": {
@@ -6067,6 +6614,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "pauses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pause"
+            },
+            "description": "Muzlatilgan kunlari"
           },
           "student_id": {
             "type": "integer",
@@ -6654,6 +7208,18 @@
           "guruhsiz",
           "hozir"
         ]
+      },
+      "StopForm": {
+        "type": "object",
+        "required": [
+          "mistake"
+        ],
+        "properties": {
+          "mistake": {
+            "type": "boolean",
+            "description": "Xato berilgan: joriy oydan ham olinadi. Aks holda joriy oy oxirgisi bo'ladi"
+          }
+        }
       },
       "StudentForm": {
         "type": "object",

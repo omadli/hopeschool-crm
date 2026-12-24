@@ -10,6 +10,7 @@ import { GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
 import { Ask, Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Phone, Search, Sheet, usePhone, useQuery } from '../ui';
 import { LetterSheet } from './Letters';
 import { StudentMoney } from './Money';
+import { EnrollMore, Frozen, StudentDiscounts } from './Relief';
 
 const openIn = (s: StudentRow) => s.enrolls.filter((e) => !e.to);
 const InBot = () => <IconBrandTelegram size={14} color="var(--mantine-color-brand-5)" role="img" aria-label="Botga ulangan" style={{ verticalAlign: -2, marginLeft: 4 }} />;
@@ -240,14 +241,17 @@ export function StudentPage() {
               {s.enrolls.map((e) => { const g = of(e.group_id); if (!g) return null; return (
                 <Card key={e.id}>
                   <Row justify="space-between">
-                    <Row gap={8}><Text component={Link} to={`/guruhlar/${g.id}`} fw={600}><GroupTag g={g} /></Text>{e.to ? <Badge variant="light" color="gray" tt="none">{dayText(e.to)} ketgan</Badge> : e.trial && <Badge variant="light" color="violet" tt="none">Sinov</Badge>}</Row>
-                    {edits && <Row gap="sm">
+                    <Row gap={8}><Text component={Link} to={`/guruhlar/${g.id}`} fw={600}><GroupTag g={g} /></Text>{e.to ? <Badge variant="light" color="gray" tt="none">{dayText(e.to)} ketgan</Badge> : e.trial && <Badge variant="light" color="violet" tt="none">Sinov</Badge>}<Frozen p={e.pause} /></Row>
+                    <Row gap="sm">
+                    {edits && <>
                       {!e.to && e.trial && <Button size="xs" disabled={save.busy} onClick={() => save.run(() => acceptTrial(e.id), `${s.name} o'qishga qabul qilindi`)}>O'qishga qabul qilish</Button>}
                       {!me.teacher && !e.to && <Button size="xs" variant="default" disabled={save.busy} onClick={() => save.run(() => leaveGroup(e.id, { left: true }), `${g.name} guruhidan chiqarildi`)}>Guruhdan chiqarish</Button>}
                       {!me.teacher && e.to === today() && !g.archived && !openIn(s).some((x) => x.group_id === g.id) && <Button size="xs" variant="default" disabled={save.busy} onClick={() => save.run(() => leaveGroup(e.id, { left: false }), `${g.name} guruhiga qaytdi`)}>Qaytarish</Button>}
-                    </Row>}
+                    </>}
+                    <EnrollMore s={s} e={e} g={g} /></Row>
                   </Row>
                   <Text size="sm" c="dimmed" mt={6}>{g.teacher}. {dayText(e.from)}dan{e.to ? ` ${dayText(e.to)}gacha` : ''}</Text>
+                  {can('tolovlar') && !e.to && <StudentDiscounts student={s.id} group={g.id} />}
                 </Card>); })}
               {can('tolovlar') && s.enrolls.length > 0 && <StudentMoney who={s} />}
               {can('davomat') && s.enrolls.length > 0 && <Marks id={s.id} />}

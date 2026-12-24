@@ -21,6 +21,7 @@ use crate::{
     entity::{chat, enroll, student, student_note, study_group},
     groups::{self, Side, close_or_reopen},
     money::{Settle, pair, settle},
+    relief,
     timetable::{day_text, today},
 };
 
@@ -102,6 +103,8 @@ pub struct EnrollRow {
     pub trial: bool,
     /// Daftardan ko'chirilgan eski qarz. To'lovlarni ko'radigan xodimga
     pub opening_debt: Option<i64>,
+    /// Hozirgi yoki kelgusi muzlatish
+    pub pause: Option<relief::Pause>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct StudentRow {
@@ -172,6 +175,7 @@ fn row(
     s: student::Model,
     enrolls: Vec<enroll::Model>,
     linked: &BTreeSet<String>,
+    ice: &BTreeMap<i64, relief::Pause>,
 ) -> StudentRow {
     let open = || enrolls.iter().filter(|e| e.to_day.is_none());
     let status = if open().any(|e| !e.trial) {
@@ -204,6 +208,7 @@ fn row(
                 to: e.to_day,
                 trial: e.trial,
                 opening_debt: money.then_some(e.opening_debt),
+                pause: ice.get(&e.id).filter(|_| e.to_day.is_none()).cloned(),
             })
             .collect(),
         created_at: s.created_at,
@@ -328,9 +333,10 @@ pub async fn students(
         .await?;
     let mut enrolls = enrolls_of(&s.db, &me, list.iter().map(|x| x.id).collect()).await?;
     let linked = linked(&s.db, &list).await?;
+    let ice = relief::pauses(&s.db).await?;
     let rows = list.into_iter().map(|x| {
         let mine = enrolls.remove(&x.id).unwrap_or_default();
-        row(&me, x, mine, &linked)
+        row(&me, x, mine, &linked, &ice)
     });
     Ok(Json(StudentPage {
         rows: rows.collect(),
@@ -364,13 +370,14 @@ pub async fn student_one(
     let found = find(&txn, &me, id).await?;
     let mine = enrolls_of(&txn, &me, vec![id]).await?.remove(&id);
     let linked = linked(&txn, std::slice::from_ref(&found)).await?;
+    let ice = relief::pauses(&txn).await?;
     let notes = student_note::Entity::find()
         .filter(student_note::Column::StudentId.eq(id))
         .order_by_desc(student_note::Column::Id)
         .all(&txn)
         .await?;
     Ok(Json(StudentFull {
-        student: row(&me, found, mine.unwrap_or_default(), &linked),
+        student: row(&me, found, mine.unwrap_or_default(), &linked, &ice),
         notes: notes
             .into_iter()
             .map(|n| NoteRow {
@@ -720,7 +727,7 @@ pub async fn enroll_student(
 }
 
 /// O'qish, uning o'quvchisi va guruhi. Begonasi topilmaydi.
-async fn find_enroll(
+pub(crate) async fn find_enroll(
     txn: &DatabaseTransaction,
     me: &Me,
     id: i64,

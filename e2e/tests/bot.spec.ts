@@ -23,7 +23,7 @@ test('guruhga xabar yuboriladi, javob saytda ko\'rinadi', async ({ page }) => {
   const s = await school(page); const [kid] = s.pupils; const chat = Date.now() + 7;
   await write(chat, { contact: { phone_number: `998${kid.parent_phone}`, user_id: chat } });
   await page.goto(`/guruhlar/${s.group.id}`);
-  await page.getByRole('button', { name: 'Amallar' }).click();
+  await page.getByRole('button', { name: 'Amallar', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Xabar yuborish' }).click();
   await page.getByLabel('Xabar', { exact: false }).last().fill(`${s.group.name}: ertaga {ism} erta kelsin`);
   await page.getByRole('button', { name: '1 kishiga yuborish' }).click();

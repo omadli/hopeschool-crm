@@ -22,16 +22,16 @@ use crate::{
     auth::{Area, Me},
     clean,
     entity::{
-        enroll, lesson, mark, mark::Came, photo, setting, student, student_note, study_group,
+        enroll, lesson, mark, mark::Came, pause, photo, setting, student, student_note, study_group,
     },
     groups::{self, Range},
-    notice, students,
+    notice, relief, students,
     timetable::{day_text, tashkent, today},
 };
 
-/// Shu kuni guruhda bo'lganlar. `to_day` oxirgi kuni.
+/// Shu kuni guruhda bo'lganlar, muzlatilgani kirmaydi. `to_day` oxirgi kuni.
 pub(crate) fn on_day(day: NaiveDate) -> Condition {
-    between(day, day)
+    between(day, day).add(enroll::Column::Id.not_in_subquery(relief::frozen(day)))
 }
 fn between(from: NaiveDate, to: NaiveDate) -> Condition {
     let open = Condition::any()
@@ -73,6 +73,8 @@ pub struct Pupil {
     pub from: NaiveDate,
     pub to: Option<NaiveDate>,
     pub trial: bool,
+    /// Muzlatilgan kunlari
+    pub pauses: Vec<relief::Pause>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct MarkRow {
@@ -160,6 +162,14 @@ pub async fn journal(
         .all(&txn)
         .await?;
     let kids = names(&txn, enrolls.iter().map(|e| e.student_id)).await?;
+    let mut ice: BTreeMap<i64, Vec<relief::Pause>> = BTreeMap::new();
+    let rows = pause::Entity::find()
+        .filter(pause::Column::EnrollId.is_in(enrolls.iter().map(|e| e.id)))
+        .filter(pause::Column::FromDay.lte(r.to))
+        .filter(pause::Column::ToDay.gte(r.from));
+    for p in rows.all(&txn).await? {
+        ice.entry(p.enroll_id).or_default().push(p.into());
+    }
     let mut pupils: Vec<Pupil> = enrolls
         .into_iter()
         .map(|e| Pupil {
@@ -172,6 +182,7 @@ pub async fn journal(
             from: e.from_day,
             to: e.to_day,
             trial: e.trial,
+            pauses: ice.remove(&e.id).unwrap_or_default(),
         })
         .collect();
     pupils.sort_by(|a, b| (&a.name, a.enroll_id).cmp(&(&b.name, b.enroll_id)));
@@ -273,7 +284,9 @@ impl Open {
             .all(&self.txn)
             .await?;
         if ids.iter().any(|id| enrolls.iter().all(|e| e.id != *id)) {
-            return Err(ApiError::Conflict("O'quvchi bu kuni guruhda bo'lmagan"));
+            return Err(ApiError::Conflict(
+                "O'quvchi bu kuni guruhda bo'lmagan yoki muzlatilgan",
+            ));
         }
         let kids = names(&self.txn, enrolls.iter().map(|e| e.student_id)).await?;
         let marks = mark::Entity::find()
@@ -574,6 +587,7 @@ async fn streaks<C: ConnectionTrait>(db: &C, me: &Me, limit: usize) -> Result<Ve
         .columns([enroll::Column::StudentId, enroll::Column::GroupId])
         .expr_as(Expr::SubQuery(None, Box::new(seen.into())), "seen")
         .filter(enroll::Column::ToDay.is_null())
+        .filter(enroll::Column::Id.not_in_subquery(relief::frozen(today())))
         .filter(enroll::Column::GroupId.in_subquery(groups::visible(me)))
         .limit(1_000_000)
         .into_query();

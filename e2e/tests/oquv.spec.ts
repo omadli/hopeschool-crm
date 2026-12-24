@@ -10,7 +10,7 @@ test("o'quvchini guruhga yozish va arxivlash", async ({ page }) => {
   await box.getByLabel('Ism-familiya').fill(name);
   await page.getByRole('button', { name: "Qo'shish", exact: true }).click();
   await page.getByRole('link', { name, exact: true }).click();
-  await page.getByRole('button', { name: 'Amallar' }).click();
+  await page.getByRole('button', { name: 'Amallar', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Arxivga solish' }).click();
   await page.getByRole('button', { name: 'Arxivga solish' }).click();
   await expect(page).toHaveURL(/oquvchilar$/);

@@ -144,6 +144,7 @@ async fn works_the_same_on_both_databases() {
     students(&apps, &mut owner, &study).await;
     import(&mut owner, &study).await;
     payments(&db, &apps, &mut owner, &study).await;
+    relief(&db, &mut owner, &study).await;
     journal(&db, &apps, &mut owner, &study).await;
     family(&db, &apps, &mut owner, &study).await;
     group_chat(&db, &mut owner, &study).await;
@@ -1567,6 +1568,267 @@ async fn payments(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Brows
     assert_eq!(owner.send("POST", &uri, body).await.0, OK);
     let (_, list) = owner.get(&format!("/api/debtors?group={group}")).await;
     assert!(find(&list, "Pul Ikki").is_some(), "{list}");
+}
+
+/// Chegirma va muzlatish: summa, davomat, qaytish, ruxsatlar.
+async fn relief(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
+    let now = crm::timetable::today();
+    let month = now.with_day(1).unwrap();
+    let last = month + chrono::Months::new(1) - Days::new(1);
+    let before = month - chrono::Months::new(1);
+    let mut form = s.group("Yengil", &s.vali, "05:00", "05:30", &s.rooms[1]);
+    form["plan"]["days"] = json!([1, 2, 3, 4, 5, 6, 7]);
+    let (status, group) = owner.send("POST", "/api/groups", form).await;
+    assert_eq!(status, OK, "{group}");
+    let mut kids = vec![];
+    for (name, phone, trial) in [
+        ("Yengil Bir", "973000001", false),
+        ("Yengil Ikki", "973000002", true),
+    ] {
+        let body = json!({"name": name, "phone": phone, "parent_name": "", "parent_phone": "", "group_id": group, "trial": trial});
+        let (status, kid) = owner.send("POST", "/api/students", body).await;
+        assert_eq!(status, OK, "{kid}");
+        let (_, full) = owner.get(&format!("/api/students/{kid}")).await;
+        kids.push((kid.as_i64().unwrap(), full["enrolls"][0]["id"].clone()));
+    }
+    let ((one, e1), (two, e2)) = (kids[0].clone(), kids[1].clone());
+    // Oy boshidan o'qiyotgandek: to'liq oy.
+    let sql = format!(
+        "UPDATE enroll SET from_day = '{before}' WHERE id = {e1}; UPDATE group_plan SET from_day = '{before}' WHERE group_id = {group}"
+    );
+    db.execute_unprepared(&sql).await.unwrap();
+    let (_, items) = owner.get("/api/lists").await;
+    let item = |list: &str| {
+        let mut all = items.as_array().unwrap().iter();
+        all.find(|i| i["list"] == list).unwrap()["id"].clone()
+    };
+    let (kind, why) = (item("discounts"), item("pauses"));
+    let charge = async |b: &mut Browser| {
+        b.get(&format!("/api/students/{one}/money")).await.1[0]["charges"][0].clone()
+    };
+
+    // Chegirma.
+    let uri = "/api/discounts";
+    let give = |percent: bool, value: i64, from: NaiveDate, to: Option<NaiveDate>| json!({"student_id": one, "group_id": group, "kind_id": kind, "percent": percent, "value": value, "from": from, "to": to, "note": ""});
+    let next = month + chrono::Months::new(1);
+    for (want, body) in [
+        (BAD, give(true, 101, month, None)),
+        (BAD, give(true, 0, month, None)),
+        (BAD, give(true, 10, before, None)),
+        (BAD, give(true, 10, next, Some(month))),
+        (CONFLICT, give(false, 300_001, month, None)),
+    ] {
+        let got = owner.send("POST", uri, body.clone()).await;
+        assert_eq!(got.0, want, "{body} {}", got.1);
+    }
+    let mut wrong = give(true, 10, month, None);
+    wrong["kind_id"] = why.clone();
+    assert_eq!(owner.send("POST", uri, wrong).await.0, BAD);
+    let (status, first) = owner.send("POST", uri, give(true, 10, month, None)).await;
+    assert_eq!(status, OK, "{first}");
+    let c = charge(owner).await;
+    assert_eq!(
+        (&c["price"], &c["amount"], &c["discount"]),
+        (&json!(300_000), &json!(270_000), &json!(30_000)),
+        "{c}"
+    );
+    let again = owner
+        .send("POST", uri, give(false, 5_000, next, None))
+        .await;
+    assert_eq!(again.0, CONFLICT);
+    let (_, list) = owner.get(&format!("{uri}?group={group}&over=false")).await;
+    assert_eq!(
+        (&list["total"], &list["rows"][0]["value"]),
+        (&json!(1), &json!(10))
+    );
+    assert!(list["sum"].as_i64().unwrap() >= 30_000, "{list}");
+    // Tugatilsa shu oy qoladi, keyingi oydan boshqasi beriladi. Xato berilgani shu oydan ham olinadi.
+    let stop = format!("{uri}/{first}/stop");
+    assert_eq!(
+        owner.send("POST", &stop, json!({"mistake": false})).await.0,
+        OK
+    );
+    assert_eq!(
+        owner.send("POST", &stop, json!({"mistake": false})).await.0,
+        CONFLICT
+    );
+    assert_eq!(charge(owner).await["amount"], 270_000);
+    let (status, later) = owner
+        .send("POST", uri, give(false, 50_000, next, None))
+        .await;
+    assert_eq!(status, OK, "{later}");
+    assert_eq!(charge(owner).await["amount"], 270_000);
+    for id in [&first, &later] {
+        let stop = format!("{uri}/{id}/stop");
+        assert_eq!(
+            owner.send("POST", &stop, json!({"mistake": true})).await.0,
+            OK
+        );
+    }
+    let c = charge(owner).await;
+    assert_eq!((&c["amount"], &c["discount"]), (&json!(300_000), &json!(0)));
+    // To'liq chegirma: qarz ham yo'q. O'tgan oy hisobi tegilmaydi.
+    let sql = format!(
+        "INSERT INTO charge (student_id, group_id, month, price, lessons, of_lessons, amount, due) VALUES ({one}, {group}, '{before}', 300000, 30, 30, 300000, '{before}')"
+    );
+    db.execute_unprepared(&sql).await.unwrap();
+    let (_, free) = owner
+        .send("POST", uri, give(true, 100, month, Some(month)))
+        .await;
+    let (_, m) = owner.get(&format!("/api/students/{one}/money")).await;
+    assert_eq!(
+        (&m[0]["charges"][0]["amount"], &m[0]["charges"][1]["amount"]),
+        (&json!(0), &json!(300_000)),
+        "{m}"
+    );
+    let stop = format!("{uri}/{free}/stop");
+    assert_eq!(
+        owner.send("POST", &stop, json!({"mistake": true})).await.0,
+        OK
+    );
+
+    // Muzlatish.
+    let (freeze, trial) = (
+        format!("/api/enrolls/{e1}/pause"),
+        format!("/api/enrolls/{e2}/pause"),
+    );
+    let span = |from: NaiveDate, to: NaiveDate| json!({"from": from, "to": to, "kind_id": why});
+    let marks = format!("/api/groups/{group}/marks");
+    let mark =
+        |came: Value| json!({"day": now, "items": [{"enroll_id": e1, "came": came, "reason": ""}]});
+    let all = charge(owner).await["of_lessons"].as_i64().unwrap();
+    for (want, link, body) in [
+        (BAD, &freeze, span(before, last)),
+        (BAD, &freeze, span(last, month - Days::new(1))),
+        (BAD, &freeze, span(now, now + Days::new(200))),
+        (CONFLICT, &trial, span(now, last)),
+    ] {
+        let got = owner.send("POST", link, body.clone()).await;
+        assert_eq!(got.0, want, "{body} {}", got.1);
+    }
+    let dars = owner.send("PUT", &marks, mark(json!("keldi"))).await.0 == OK; // bayram kuni dars yo'q
+    if dars {
+        assert_eq!(
+            owner.send("POST", &freeze, span(now, last)).await.0,
+            CONFLICT,
+            "kelgan kuni"
+        );
+        let sql = format!("DELETE FROM mark WHERE enroll_id = {e1}");
+        db.execute_unprepared(&sql).await.unwrap();
+    }
+    // Butun oy: pul ham, davomat ham yo'q.
+    assert_eq!(owner.send("POST", &freeze, span(month, last)).await.0, OK);
+    assert_eq!(
+        owner.send("POST", &freeze, span(last, last)).await.0,
+        CONFLICT
+    );
+    let c = charge(owner).await;
+    assert_eq!((&c["lessons"], &c["amount"]), (&json!(0), &json!(0)), "{c}");
+    assert_eq!(
+        owner.send("PUT", &marks, mark(json!("keldi"))).await.0,
+        CONFLICT
+    );
+    let look = format!("/api/groups/{group}/journal?from={now}&to={now}");
+    let (_, j) = owner.get(&look).await;
+    let ice = |j: &Value| {
+        let mut all = j["pupils"].as_array().unwrap().iter();
+        all.find(|p| p["enroll_id"] == e1).unwrap()["pauses"].clone()
+    };
+    assert_eq!(ice(&j)[0]["to"], json!(last), "{j}");
+    let (_, full) = owner.get(&format!("/api/students/{one}")).await;
+    let pause = full["enrolls"][0]["pause"]["id"].clone();
+    // Yangi oy muzlatilganga hisob ochmaydi, qaytganda ochiladi va muddati o'tib ketgan bo'lmaydi.
+    let sql = format!(
+        "DELETE FROM charge WHERE group_id = {group}; DELETE FROM setting WHERE key = 'money.month'"
+    );
+    db.execute_unprepared(&sql).await.unwrap();
+    crm::money::new_month(db).await.unwrap();
+    assert_eq!(charge(owner).await, Value::Null);
+    let end = format!("/api/pauses/{pause}/end");
+    assert_eq!(owner.send("POST", &end, json!({})).await.0, OK);
+    let c = charge(owner).await;
+    let off = {
+        let (_, off) = owner.get("/api/holidays").await;
+        let day = |v: &Value| v.as_str().unwrap().parse::<NaiveDate>().unwrap();
+        let on = |h: &Value, d: NaiveDate| {
+            h["archived"] != true && day(&h["from"]) <= d && d <= day(&h["to"])
+        };
+        let days = now.iter_days().take_while(|d| *d <= last);
+        days.filter(|d| off.as_array().unwrap().iter().any(|h| on(h, *d)))
+            .count() as i64
+    };
+    let rest = (last - now).num_days() + 1 - off;
+    if rest > 0 {
+        assert_eq!(
+            (&c["lessons"], &c["of_lessons"]),
+            (&json!(rest), &json!(all)),
+            "{c}"
+        );
+        assert!(
+            c["due"].as_str().unwrap() >= now.to_string().as_str(),
+            "{c}"
+        );
+    }
+    // Bugundan muzlatib, shu kuniyoq qaytarilsa izsiz ketadi. Tugagani qayta tugatilmaydi.
+    let gone = owner.send("POST", &end, json!({})).await.0;
+    assert_eq!(gone, if now == month { MISSING } else { CONFLICT });
+    if now > month {
+        let count = "/api/risks";
+        assert_eq!(owner.get(count).await.0, OK);
+        assert_eq!(owner.send("POST", &freeze, span(now, last)).await.0, OK);
+        let (_, full) = owner.get(&format!("/api/students/{one}")).await;
+        let end = format!("/api/pauses/{}/end", full["enrolls"][0]["pause"]["id"]);
+        assert_eq!(owner.send("POST", &end, json!({})).await.0, OK);
+        assert_eq!(owner.send("POST", &end, json!({})).await.0, MISSING);
+        assert_eq!(charge(owner).await["lessons"], c["lessons"]);
+    }
+
+    // Ruxsatsiz va boshqa filial xodimi.
+    let (mut teacher, mut admin) = (s.teacher.clone(), s.admin.clone());
+    assert_eq!(teacher.get(uri).await.0, NO);
+    for who in [&mut teacher, &mut admin] {
+        assert_eq!(
+            who.send("POST", uri, give(true, 10, month, None)).await.0,
+            NO
+        );
+        assert_eq!(who.send("POST", &freeze, span(now, last)).await.0, NO);
+        assert_eq!(who.send("POST", &end, json!({})).await.0, NO);
+        assert_eq!(
+            who.send("POST", &stop, json!({"mistake": false})).await.0,
+            NO
+        );
+    }
+    let (_, roles) = owner.get("/api/roles").await;
+    let mut all = roles.as_array().unwrap().iter();
+    let role = all.find(|r| r["name"] == "Administrator").unwrap().clone();
+    let link = format!("/api/roles/{}", role["id"]);
+    let mut wider = role.clone();
+    for area in ["chegirma", "muzlat", "tolovlar", "oquvchilar"] {
+        wider["can"][area] = json!(2);
+    }
+    wider["can"].as_object_mut().unwrap().remove("arxiv");
+    assert_eq!(owner.send("PUT", &link, wider).await.0, OK);
+    assert_eq!(
+        admin.send("POST", uri, give(true, 10, month, None)).await.0,
+        MISSING
+    );
+    assert_eq!(
+        admin.send("POST", &freeze, span(now, last)).await.0,
+        MISSING
+    );
+    assert_eq!(
+        admin.send("POST", &stop, json!({"mistake": true})).await.0,
+        NO,
+        "Arxiv kerak"
+    );
+    assert_eq!(admin.get(uri).await.1["total"], 0);
+    assert_eq!(owner.send("PUT", &link, role).await.0, OK);
+    assert!(two > 0);
+    let uri = format!("/api/groups/{group}/archive");
+    assert_eq!(
+        owner.send("POST", &uri, json!({"archived": true})).await.0,
+        OK
+    );
 }
 
 async fn journal(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser, s: &Study) {

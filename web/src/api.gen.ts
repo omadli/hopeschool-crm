@@ -122,6 +122,8 @@ export interface Center {
 
 export interface ChargeRow {
   amount: number;
+  /** Chegirma tufayli kamaygani */
+  discount: number;
   due: string;
   /** Oydagi `of_lessons` darsdan nechtasi uchun */
   lessons: number;
@@ -216,6 +218,49 @@ export interface Debtors {
   sum: number;
 }
 
+export interface DiscountForm {
+  /** Joriy oydan boshlab */
+  from: string;
+  group_id: number;
+  /** Sozlamadagi chegirma turi */
+  kind_id: number;
+  note: string;
+  /** Foizda. Yo'q bo'lsa, `value` so'mda */
+  percent: boolean;
+  student_id: number;
+  /**
+     * Oxirgi oyi. Bo'sh: doimiy
+     * @nullable
+     */
+  to?: string | null;
+  value: number;
+}
+
+export interface DiscountRow {
+  from: string;
+  group_id: number;
+  id: number;
+  kind_id: number;
+  name: string;
+  note: string;
+  percent: boolean;
+  student_id: number;
+  /** @nullable */
+  to?: string | null;
+  value: number;
+  who: string;
+}
+
+export interface Discounts {
+  /** @minimum 0 */
+  pages: number;
+  rows: DiscountRow[];
+  /** Shu oy chegirma tufayli kam olinadigan pul, filtrga bog'liq emas */
+  sum: number;
+  /** @minimum 0 */
+  total: number;
+}
+
 export interface DueForm {
   /**
      * 1 dan 28 gacha
@@ -234,6 +279,14 @@ export interface EnrollForm {
   trial: boolean;
 }
 
+export interface Pause {
+  from: string;
+  id: number;
+  kind_id: number;
+  /** Oxirgi kuni */
+  to: string;
+}
+
 export interface EnrollRow {
   from: string;
   group_id: number;
@@ -243,6 +296,7 @@ export interface EnrollRow {
      * @nullable
      */
   opening_debt?: number | null;
+  pause?: Pause | null;
   /**
      * Bo'sh: hozir o'qiyapti
      * @nullable
@@ -567,6 +621,8 @@ export interface Pupil {
   enroll_id: number;
   from: string;
   name: string;
+  /** Muzlatilgan kunlari */
+  pauses: Pause[];
   student_id: number;
   /** @nullable */
   to?: string | null;
@@ -819,6 +875,15 @@ export interface OpenSession {
   seen_at: string;
 }
 
+export interface PauseForm {
+  /** Joriy oy boshidan ilgari bo'lmaydi: o'tgan oy hisobi yopilgan */
+  from: string;
+  /** Sozlamadagi sabab */
+  kind_id: number;
+  /** Oxirgi kuni */
+  to: string;
+}
+
 export interface Profile {
   /** @nullable */
   branch_id?: number | null;
@@ -989,6 +1054,11 @@ export const Status = {
   hozir: 'hozir',
 } as const;
 
+export interface StopForm {
+  /** Xato berilgan: joriy oydan ham olinadi. Aks holda joriy oy oxirgisi bo'ladi */
+  mistake: boolean;
+}
+
 export interface StudentRow {
   archived: boolean;
   /** O'zi va ota-onasi botga ulangan */
@@ -1109,6 +1179,30 @@ export const ActionsKind = {
 export type DebtorsParams = {
   /** @nullable */
   group?: number | null;
+  /**
+   * O'quvchi ismi
+   * @nullable
+   */
+  q?: string | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  page?: number | null;
+};
+
+export type DiscountsParams = {
+  /** @nullable */
+  student?: number | null;
+  /** @nullable */
+  group?: number | null;
+  /** @nullable */
+  kind?: number | null;
+  /**
+   * true: tugagani. false: amaldagi va kelgusi
+   * @nullable
+   */
+  over?: boolean | null;
   /**
    * O'quvchi ismi
    * @nullable
@@ -2269,6 +2363,249 @@ export function useDebtors<TData = Awaited<ReturnType<typeof debtors>>, TError =
 
 
 
+export const getDiscountsUrl = (params?: DiscountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/discounts?${stringifiedParams}` : `/api/discounts`
+}
+
+export const discounts = async (params?: DiscountsParams, options?: Parameters<typeof http>[1]): Promise<Discounts> => {
+
+  return http<Discounts>(getDiscountsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDiscountsQueryKey = (params?: DiscountsParams,) => {
+    const queryKey = [
+    `/api/discounts`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof discounts>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getDiscountsQueryOptions = <TData = Awaited<ReturnType<typeof discounts>>, TError = ErrorType<ErrorBody>>(params?: DiscountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof discounts>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDiscountsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof discounts>>> = ({ signal }) => discounts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof discounts>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof discounts>>, TError> }
+}
+
+export type DiscountsQueryResult = NonNullable<Awaited<ReturnType<typeof discounts>>>
+export type DiscountsQueryError = ErrorType<ErrorBody>
+
+
+export function useDiscounts<TData = Awaited<ReturnType<typeof discounts>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  DiscountsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof discounts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof discounts>>,
+          TError,
+          Awaited<ReturnType<typeof discounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof discounts>>, TError> }
+export function useDiscounts<TData = Awaited<ReturnType<typeof discounts>>, TError = ErrorType<ErrorBody>>(
+ params?: DiscountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof discounts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof discounts>>,
+          TError,
+          Awaited<ReturnType<typeof discounts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof discounts>>, TError> }
+export function useDiscounts<TData = Awaited<ReturnType<typeof discounts>>, TError = ErrorType<ErrorBody>>(
+ params?: DiscountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof discounts>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof discounts>>, TError> }
+export function useDiscounts<TData = Awaited<ReturnType<typeof discounts>>, TError = ErrorType<ErrorBody>>(
+ params?: DiscountsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof discounts>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof discounts>>, TError> } {
+
+  const queryOptions = getDiscountsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof discounts>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDiscountUrl = () => {
+
+
+
+
+  return `/api/discounts`
+}
+
+export const createDiscount = async (discountForm: DiscountForm, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getCreateDiscountUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(discountForm)
+  }
+);}
+
+
+
+
+
+export const getCreateDiscountMutationKey = () => ['createDiscount'] as const;
+
+export const getCreateDiscountMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDiscount>>, TError,CreateDiscountMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDiscount>>, TError,CreateDiscountMutationVariables, TContext> => {
+
+const mutationKey = getCreateDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDiscount>>, CreateDiscountMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createDiscount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof createDiscount>>>
+    export type CreateDiscountMutationBody = DiscountForm
+    export type CreateDiscountMutationError = ErrorType<ErrorBody>
+    export type CreateDiscountMutationVariables = {data: DiscountForm}
+
+    export const useCreateDiscount = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDiscount>>, TError,CreateDiscountMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDiscount>>,
+        TError,
+        CreateDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDiscountMutationOptions(options), queryClient);
+    }
+
+export const getStopDiscountUrl = (id: number,) => {
+
+
+
+
+  return `/api/discounts/${id}/stop`
+}
+
+/**
+ * @summary O'tgan oylar hech qachon qayta hisoblanmaydi.
+ */
+export const stopDiscount = async (id: number,
+    stopForm: StopForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getStopDiscountUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(stopForm)
+  }
+);}
+
+
+
+
+
+export const getStopDiscountMutationKey = () => ['stopDiscount'] as const;
+
+export const getStopDiscountMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof stopDiscount>>, TError,StopDiscountMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof stopDiscount>>, TError,StopDiscountMutationVariables, TContext> => {
+
+const mutationKey = getStopDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof stopDiscount>>, StopDiscountMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  stopDiscount(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StopDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof stopDiscount>>>
+    export type StopDiscountMutationBody = StopForm
+    export type StopDiscountMutationError = ErrorType<ErrorBody>
+    export type StopDiscountMutationVariables = {id: number;data: StopForm}
+
+    /** @summary O'tgan oylar hech qachon qayta hisoblanmaydi. */
+export const useStopDiscount = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof stopDiscount>>, TError,StopDiscountMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof stopDiscount>>,
+        TError,
+        StopDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStopDiscountMutationOptions(options), queryClient);
+    }
+
 export const getAcceptTrialUrl = (id: number,) => {
 
 
@@ -2481,6 +2818,75 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getLeaveGroupMutationOptions(options), queryClient);
+    }
+
+export const getCreatePauseUrl = (id: number,) => {
+
+
+
+
+  return `/api/enrolls/${id}/pause`
+}
+
+export const createPause = async (id: number,
+    pauseForm: PauseForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getCreatePauseUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(pauseForm)
+  }
+);}
+
+
+
+
+
+export const getCreatePauseMutationKey = () => ['createPause'] as const;
+
+export const getCreatePauseMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPause>>, TError,CreatePauseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPause>>, TError,CreatePauseMutationVariables, TContext> => {
+
+const mutationKey = getCreatePauseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPause>>, CreatePauseMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createPause(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePauseMutationResult = NonNullable<Awaited<ReturnType<typeof createPause>>>
+    export type CreatePauseMutationBody = PauseForm
+    export type CreatePauseMutationError = ErrorType<ErrorBody>
+    export type CreatePauseMutationVariables = {id: number;data: PauseForm}
+
+    export const useCreatePause = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPause>>, TError,CreatePauseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPause>>,
+        TError,
+        CreatePauseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePauseMutationOptions(options), queryClient);
     }
 
 export const getFamilyPhotoUrl = (id: number,) => {
@@ -5558,6 +5964,78 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUndoMoveMutationOptions(options), queryClient);
+    }
+
+export const getEndPauseUrl = (id: number,) => {
+
+
+
+
+  return `/api/pauses/${id}/end`
+}
+
+/**
+ * @summary Bugundan yana o'qiydi: o'tgan kunlari muzlatilganicha qoladi.
+ */
+export const endPause = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getEndPauseUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getEndPauseMutationKey = () => ['endPause'] as const;
+
+export const getEndPauseMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endPause>>, TError,EndPauseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof endPause>>, TError,EndPauseMutationVariables, TContext> => {
+
+const mutationKey = getEndPauseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endPause>>, EndPauseMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  endPause(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EndPauseMutationResult = NonNullable<Awaited<ReturnType<typeof endPause>>>
+
+    export type EndPauseMutationError = ErrorType<ErrorBody>
+    export type EndPauseMutationVariables = {id: number}
+
+    /** @summary Bugundan yana o'qiydi: o'tgan kunlari muzlatilganicha qoladi. */
+export const useEndPause = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endPause>>, TError,EndPauseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof endPause>>,
+        TError,
+        EndPauseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEndPauseMutationOptions(options), queryClient);
     }
 
 export const getPhotoUrl = (id: number,) => {
