@@ -2,7 +2,7 @@ import { ActionIcon, Box, Button, Group as Row, Menu, NumberInput, Select, Simpl
 import { IconArchive, IconArrowDown, IconArrowUp, IconBook, IconBuilding, IconConfetti, IconEdit, IconArrowsSort, IconList, IconLock, IconMapPin, IconPlus, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { archiveBranch, archiveCourse, archiveHoliday, archiveItem, type BranchRow, type Center, type CourseRow, createBranch, createCourse, createHoliday, createItem, type ItemRow, List, orderItems, type RoomRow, saveCenter, updateBranch, updateCourse, updateItem, useBranches, useCenter, useCourses, useHolidays, useLists } from '../api.gen';
-import { dayText, nearDay, num, today, useSave } from '../lib';
+import { dayText, monthText, nearDay, num, today, useSave } from '../lib';
 import { Day } from '../study';
 import { PALETTES } from '../theme';
 import { Card, Empty, Fail, Form, Head, IconBtn, Line, Load, Phone, Sheet, usePhone, useQuery } from '../ui';
@@ -162,7 +162,7 @@ function Holidays() {
   return (
     <Card title="Bayram kunlari" hint="Shu kunlari dars bo'lmaydi" right={<Button size="xs" leftSection={<IconPlus size={16} />} onClick={() => setAdding(true)}>Qo'shish</Button>}>
       <Fail text={save.error} />
-      <Load of={list}>{(all) => { const next = all.filter((h) => !h.archived && h.to >= today()); return next.length ? <div className="rows">{next.map((h) => <Line key={h.id} left={<div className="date"><b>{Number(h.from.slice(8))}</b>{dayText(h.from).split('-')[1].slice(0, 3)}</div>} title={h.name} sub={h.to > h.from ? `${dayText(h.from)} – ${dayText(h.to)}` : nearDay(h.from)} right={<IconBtn label={`${h.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveHoliday(h.id, { archived: true }), `${h.name} arxivga solindi`)} />} />)}</div> : <Empty>Bayram kiritilmagan</Empty>; }}</Load>
+      <Load of={list}>{(all) => { const next = all.filter((h) => !h.archived && h.to >= today()); return next.length ? <div className="rows">{next.map((h) => <Line key={h.id} left={<div className="date"><b>{Number(h.from.slice(8))}</b>{monthText(h.from.slice(0, 7)).slice(0, 3).toLowerCase()}</div>} title={h.name} sub={h.to > h.from ? `${dayText(h.from)} – ${dayText(h.to)}` : nearDay(h.from)} right={<IconBtn label={`${h.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveHoliday(h.id, { archived: true }), `${h.name} arxivga solindi`)} />} />)}</div> : <Empty>Bayram kiritilmagan</Empty>; }}</Load>
       {adding && <Sheet opened onClose={() => setAdding(false)} title="Bayram qo'shish"><HolidayForm onClose={() => setAdding(false)} /></Sheet>}
     </Card>
   );

@@ -66,7 +66,9 @@ pub struct Bot {
     http: Client,
     api: String,
     token: String,
-    group: Option<i64>,
+    pub(crate) group: Option<i64>,
+    /// `/backup` so'rovi boradigan joy: `backup` konteyneri
+    pub backup: String,
     /// Saytning tashqi manzili: tugmalar kabinetni shu yerdan ochadi
     pub site: Option<String>,
 }
@@ -97,6 +99,7 @@ impl Bot {
             api: api.trim_end_matches('/').into(),
             token: token.into(),
             group,
+            backup: "backup:9000".into(),
             site: None,
         })
     }
@@ -407,7 +410,7 @@ impl Text {
 fn clock(at: DateTimeUtc) -> String {
     let tashkent = FixedOffset::east_opt(5 * 3600).expect("UTC+5");
     at.with_timezone(&tashkent)
-        .format("%d.%m %H:%M")
+        .format("%d.%m.%Y %H:%M")
         .to_string()
 }
 fn device(agent: &str) -> &'static str {

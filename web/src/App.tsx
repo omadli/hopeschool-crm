@@ -1,40 +1,33 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { IconArchive, IconArrowsExchange, IconBell, IconCalendarWeek, IconCashRegister, IconChecklist, IconDiscount2, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMessage2, IconMoon, IconReceipt, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserDollar, IconUserOff, IconUsers, IconWallet, type Icon } from '@tabler/icons-react';
-import { lazy, type ReactNode, Suspense, useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
 import { HttpError } from './http';
 import { leave, useMine, useSave } from './lib';
 import logo from './logo.png';
+import Archive from './pages/Archive';
+import { FamilyAttendance, FamilyGrades, FamilyHome } from './pages/Family';
+import { Finance } from './pages/Finance';
+import Groups, { GroupPage } from './pages/Groups';
+import History from './pages/History';
 import { Home } from './pages/Home';
+import Journal from './pages/Journal';
+import Letters from './pages/Letters';
 import { Login, NewPassword } from './pages/Login';
+import { Debtors, Payments } from './pages/Money';
 import { Profile } from './pages/Profile';
+import { Discounts } from './pages/Relief';
+import Risks from './pages/Risks';
+import Schedule from './pages/Schedule';
+import Settings from './pages/Settings';
+import Staff from './pages/Staff';
+import Students, { StudentPage } from './pages/Students';
+import { Till } from './pages/Till';
+import Todos from './pages/Todos';
+import { WagePage, Wages } from './pages/Wage';
 import { Fail } from './ui';
-
-const FamilyHome = lazy(() => import('./pages/Family').then((m) => ({ default: m.FamilyHome })));
-const FamilyAttendance = lazy(() => import('./pages/Family').then((m) => ({ default: m.FamilyAttendance })));
-const FamilyGrades = lazy(() => import('./pages/Family').then((m) => ({ default: m.FamilyGrades })));
-const Settings = lazy(() => import('./pages/Settings'));
-const Staff = lazy(() => import('./pages/Staff'));
-const History = lazy(() => import('./pages/History'));
-const Archive = lazy(() => import('./pages/Archive'));
-const Students = lazy(() => import('./pages/Students'));
-const StudentPage = lazy(() => import('./pages/Students').then((m) => ({ default: m.StudentPage })));
-const Groups = lazy(() => import('./pages/Groups'));
-const GroupPage = lazy(() => import('./pages/Groups').then((m) => ({ default: m.GroupPage })));
-const Journal = lazy(() => import('./pages/Journal'));
-const Todos = lazy(() => import('./pages/Todos'));
-const Letters = lazy(() => import('./pages/Letters'));
-const Risks = lazy(() => import('./pages/Risks'));
-const Payments = lazy(() => import('./pages/Money').then((m) => ({ default: m.Payments })));
-const Debtors = lazy(() => import('./pages/Money').then((m) => ({ default: m.Debtors })));
-const Discounts = lazy(() => import('./pages/Relief').then((m) => ({ default: m.Discounts })));
-const Till = lazy(() => import('./pages/Till').then((m) => ({ default: m.Till })));
-const Finance = lazy(() => import('./pages/Finance').then((m) => ({ default: m.Finance })));
-const Wages = lazy(() => import('./pages/Wage').then((m) => ({ default: m.Wages })));
-const WagePage = lazy(() => import('./pages/Wage').then((m) => ({ default: m.WagePage })));
-const Schedule = lazy(() => import('./pages/Schedule'));
 
 // Yangi sahifa = shu ro'yxatga bitta qator. one: bittasining sahifasi. tab: telefonda pastki menyuda turadi, qolgani "Yana" ichida.
 type Item = { to: string; label: string; icon: Icon; page: ReactNode; one?: ReactNode; tab?: boolean; show: boolean };
@@ -133,13 +126,11 @@ function Shell() {
         </AppShell.Header>
         <AppShell.Main>
           <Fail text={save.error} />
-          <Suspense fallback={<Center h={240}><Loader /></Center>}>
-            <Routes>
-              {items.map((i) => <Route key={i.to} path={i.to} element={i.page} />)}
-              {items.map((i) => i.one && <Route key={i.to} path={`${i.to}/:id`} element={i.one} />)}
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
+          <Routes>
+            {items.map((i) => <Route key={i.to} path={i.to} element={i.page} />)}
+            {items.map((i) => i.one && <Route key={i.to} path={`${i.to}/:id`} element={i.one} />)}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         </AppShell.Main>
       </AppShell>
       <nav className="tabs" aria-label="Asosiy menyu">

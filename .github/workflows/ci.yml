@@ -118,6 +118,12 @@ jobs:
         run: bun install --frozen-lockfile && bunx playwright test
       - name: Baza nusxasi olinib, tiklanadimi
         run: scripts/backup.sh
+      - name: Botga /backup yozilsa, nusxa javob bo'lib keladimi
+        run: |
+          curl -fsS http://127.0.0.1:8092/api/telegram/webhook -H 'content-type: application/json' -H "x-telegram-bot-api-secret-token: $TELEGRAM_WEBHOOK_SECRET" \
+            -d '{"update_id": 1, "message": {"message_id": 55, "chat": {"id": -1001234567890, "type": "supergroup"}, "from": {"id": 77}, "text": "/backup"}}'
+          for _ in $(seq 60); do grep -q 'sendDocument javob 55' telegram.log && exit 0; sleep 1; done
+          echo "::error::nusxa kelmadi"; docker logs --tail 50 "$(docker ps -q --filter name=backup)"; exit 1
       - name: Telegram'ga hammasi ketdimi
         run: |
           sort telegram.log | uniq -c

@@ -1,13 +1,13 @@
 import writeXlsxFile from 'write-excel-file/browser';
 import type { ImportRow } from './api.gen';
-import { today } from './lib';
+import { dayText, today } from './lib';
 
 type Cell = string | number | null | undefined;
 /** Birinchi qator sarlavha. Son son bo'lib tushadi, telefon matn bo'lib qoladi. */
 export async function toExcel(name: string, head: string[], rows: Cell[][]) {
   const cells = [head.map((value) => ({ value, fontWeight: 'bold' as const, backgroundColor: '#D9E6FF' })), ...rows.map((r) => r.map((v) => (v === undefined || v === null || v === '' ? null : typeof v === 'number' ? { value: v, type: Number, format: '#,##0' } : { value: v, type: String })))];
   const columns = head.map((h, i) => ({ width: Math.min(40, Math.max(h.length, ...rows.map((r) => String(r[i] ?? '').length)) + 3) }));
-  await writeXlsxFile(cells, { columns, stickyRowsCount: 1 }).toFile(`${name} ${today()}.xlsx`);
+  await writeXlsxFile(cells, { columns, stickyRowsCount: 1 }).toFile(`${name} ${dayText(today())}.xlsx`);
 }
 
 const HEAD = ['Ism-familiya', 'Telefon', 'Ota-onasi', 'Ota-ona telefoni', 'Guruh', "Eski qarz, so'm"];

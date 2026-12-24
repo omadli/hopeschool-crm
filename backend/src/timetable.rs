@@ -25,9 +25,9 @@ const MONTHS: [&str; 12] = [
     "yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr",
     "noyabr", "dekabr",
 ];
-/// "5-yanvar"
+/// "05.01.2026"
 pub fn day_text(d: NaiveDate) -> String {
-    format!("{}-{}", d.day(), MONTHS[d.month0() as usize])
+    d.format("%d.%m.%Y").to_string()
 }
 /// "yanvar 2026"
 pub fn month_text(d: NaiveDate) -> String {
@@ -553,7 +553,7 @@ mod tests {
         // Bo'shagan joyiga boshqa darsi ko'chsa, qaytib bo'lmaydi.
         let back = slot("2027-03-03", "09:00", "10:30", 1);
         t.moves.push(moved(2, 1, "2027-03-05", back));
-        assert!(text(t.undo_error(&t.moves[0])).contains("3-mart"));
+        assert!(text(t.undo_error(&t.moves[0])).contains("03.03."));
     }
 
     #[test]
@@ -660,7 +660,7 @@ mod tests {
         // Yangi jadval kuniga ko'chirilgan eski dars bilan ustma-ust tushmaydi.
         let to = slot("2027-03-16", "09:00", "10:30", 2);
         t.moves.push(moved(1, 1, "2027-03-12", to));
-        assert!(t.plan_error(1, &new).unwrap().contains("16-mart"));
+        assert!(t.plan_error(1, &new).unwrap().contains("16.03."));
         t.moves.clear();
 
         let old = t.classes[0].plans[0].clone();

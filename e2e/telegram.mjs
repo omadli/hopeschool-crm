@@ -39,7 +39,8 @@ createServer(async (req, res) => {
     res.end(widgets.at(-Number(method)));
     return;
   }
-  console.log(method);
+  const reply = /"message_id":(\d+)/.exec(body.toString("latin1"))?.[1];
+  console.log(method + (reply ? ` javob ${reply}` : ""));
   res.setHeader("content-type", "application/json");
   res.end(JSON.stringify({ ok: true, result: answers[method]?.(body) ?? {} }));
 }).listen(Number(process.argv[2] ?? 8099));

@@ -11,7 +11,7 @@ import { Day, GroupTag } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, IconBtn, Line, Load, Pages, Search, Sheet, useQuery } from '../ui';
 
 export const som = (n: number) => `${num(n)} so'm`;
-const until = (d: string) => `${dayText(d, d.slice(0, 4))}gacha`; // "10-yanvargacha", yilsiz
+const until = (d: string) => `${dayText(d)}gacha`;
 function useMethods() {
   const all = useLists().data?.filter((x) => x.list === 'methods') ?? [];
   return { live: all.filter((x) => !x.archived), of: (id: number) => all.find((x) => x.id === id)?.name ?? '' };
@@ -169,7 +169,7 @@ export function Payments() {
   const list = useReceipts({ ...filter, page }, { query: { placeholderData: keepPreviousData } });
   const excel = () => save.run(async () => {
     const rows: ReceiptRow[] = []; for (let i = 1, pages = 1; i <= pages; i++) { const d = await receipts({ ...filter, page: i }); rows.push(...d.rows); pages = d.pages; }
-    await (await import('../excel')).toExcel("To'lovlar", ['Sana', "O'quvchi", 'Guruh', "To'lov turi", "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((r) => [r.day, r.name, of(r.group_id)?.name, methods.of(r.method_id), r.back ? -r.amount : r.amount, r.note, r.who]));
+    await (await import('../excel')).toExcel("To'lovlar", ['Sana', "O'quvchi", 'Guruh', "To'lov turi", "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((r) => [dayText(r.day), r.name, of(r.group_id)?.name, methods.of(r.method_id), r.back ? -r.amount : r.amount, r.note, r.who]));
   });
   return (
     <>

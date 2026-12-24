@@ -2570,6 +2570,73 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let (status, got) = with_bot.raw("GET", &uri, vec![]).await;
     assert_eq!((status, got.as_slice()), (OK, &b"telegramdagi rasm"[..]));
 
+    // /backup: nusxa so'raladi, faqat guruh admini va rahbar uchun.
+    let store = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut with_store = Bot::new(&url, "TOKEN", Some(-100)).unwrap();
+    with_store.backup = store.local_addr().unwrap().to_string();
+    let app = router(AppState {
+        db: db.clone(),
+        webhook_secret: "sir".into(),
+        behind_proxy: true,
+        bot: Some(Arc::new(with_store)),
+    });
+    let asked = Arc::new(Mutex::new(vec![]));
+    let list = asked.clone();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        loop {
+            let mut link = BufReader::new(store.accept().await.unwrap().0);
+            let mut line = String::new();
+            link.read_line(&mut line).await.unwrap();
+            list.lock().unwrap().push(line);
+            link.write_all(b"ok\n").await.unwrap();
+        }
+    });
+    let write = async |id: i64, chat: i64, text: &str, status: &str| {
+        fake.take("");
+        let member = json!({"ok": true, "result": {"status": status}});
+        *fake.next.lock().unwrap() = Some(member);
+        let kind = if chat < 0 { "supergroup" } else { "private" };
+        let body = json!({"update_id": id, "message": {"message_id": 55, "message_thread_id": 9, "is_topic_message": chat < 0,
+            "chat": {"id": chat, "type": kind}, "from": {"id": 77}, "text": text}});
+        let got = Browser::new(&app, "10.0.0.9")
+            .send_from("sir", "POST", "/api/telegram/webhook", body)
+            .await;
+        assert_eq!(got, (OK, Value::Null));
+        for _ in 0..100 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            let calls = fake.calls.lock().unwrap();
+            if let Some(c) = calls.iter().find(|c| c.0 == "sendMessage") {
+                return c.1.clone();
+            }
+        }
+        panic!("javob kelmadi: {text}");
+    };
+    let said = write(9001, -100, "/backup@hope_bot", "administrator").await;
+    assert!(said.contains("Nusxa olinyapti"), "{said}");
+    assert!(said.contains("\"message_id\":55"), "{said}");
+    assert_eq!(*asked.lock().unwrap(), ["-100 55 9\n"]);
+    for (id, chat) in [(9002, -100), (9003, 77)] {
+        let said = write(id, chat, "/backup", "member").await;
+        assert!(said.contains("faqat rahbar"), "{said}");
+    }
+    // Rahbar guruhda admin bo'lmasa ham oladi. Boshqa guruhda buyruq umuman ishlamaydi.
+    let sql = "INSERT INTO chat (telegram_id, phone, linked_at) SELECT 77, a.phone, a.created_at FROM account a JOIN staff s ON s.account_id = a.id JOIN role r ON r.id = s.role_id WHERE r.key = 'owner' LIMIT 1";
+    db.execute_unprepared(sql).await.unwrap();
+    let said = write(9004, 77, "/backup", "left").await;
+    assert!(said.contains("Nusxa olinyapti"), "{said}");
+    db.execute_unprepared("DELETE FROM chat WHERE telegram_id = 77")
+        .await
+        .unwrap();
+    let body = json!({"update_id": 9005, "message": {"message_id": 1, "chat": {"id": -200, "type": "supergroup"}, "from": {"id": 77}, "text": "/backup"}});
+    let got = Browser::new(&app, "10.0.0.9")
+        .send_from("sir", "POST", "/api/telegram/webhook", body)
+        .await;
+    assert_eq!(got, (OK, Value::Null));
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    fake.next.lock().unwrap().take();
+    fake.take("");
+
     // Ikki nusxadan bittasi yuboradi.
     for turn in [crm::bot::GROUP_TURN, crm::bot::PEOPLE_TURN] {
         assert!(take_turn(db, turn).await.unwrap());

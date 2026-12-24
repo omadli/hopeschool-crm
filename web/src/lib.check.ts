@@ -6,9 +6,9 @@ import { addMonths, monthText, share, addDays, daysText, dayText, deviceName, di
 const now = Date.parse('2026-12-23T20:30:00Z'); // Toshkentda 24-dekabr 01:30
 assert.equal(when('2026-12-23T19:05:00Z', now), 'bugun, 00:05');
 assert.equal(when('2026-12-23T18:59:00Z', now), 'kecha, 23:59');
-assert.equal(when('2026-12-01T04:00:00Z', now), '1-dekabr, 09:00');
-assert.equal(when('2025-12-31T19:00:00Z', now), '1-yanvar, 00:00');
-assert.equal(when('2025-06-01T04:00:00Z', now), '1-iyun 2025, 09:00');
+assert.equal(when('2026-12-01T04:00:00Z', now), '01.12.2026, 09:00');
+assert.equal(when('2025-12-31T19:00:00Z', now), '01.01.2026, 00:00');
+assert.equal(when('2025-06-01T04:00:00Z', now), '01.06.2025, 09:00');
 assert.equal(digits('+998 90 123-45-67'), '901234567');
 assert.equal(digits('998 12 34'), '9981234');
 assert.equal(phoneText('901234567'), '+998 90 123 45 67');
@@ -21,9 +21,9 @@ assert.equal(addDays('2026-12-31', 1), '2027-01-01');
 assert.equal(addDays('2028-03-01', -1), '2028-02-29');
 assert.equal(weekday('2027-03-01'), 1);
 assert.equal(mondayOf('2027-03-07'), '2027-03-01');
-assert.equal(dayText('2027-01-05', '2026'), '5-yanvar 2027');
+assert.equal(dayText('2027-01-05'), '05.01.2027');
 assert.equal(nearDay('2026-12-25', '2026-12-24'), 'Ertaga');
-assert.equal(nearDay('2026-12-28', '2026-12-24'), '28-dekabr, du');
+assert.equal(nearDay('2026-12-28', '2026-12-24'), '28.12.2026, du');
 assert.equal(daysText([1, 3, 5]), 'Toq kunlar');
 assert.equal(daysText([2, 7]), 'Se, Yak');
 assert.equal(num(1250000), '1 250 000');

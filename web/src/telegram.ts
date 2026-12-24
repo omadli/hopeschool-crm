@@ -21,6 +21,8 @@ export async function enter(client: QueryClient) {
   url.searchParams.delete('farzand'); url.hash = '';
   history.replaceState(null, '', url);
   if (data) {
+    // index.html oldindan so'ragan "kirmagan" javobi ishlatib yuboriladi: keyinroq haqiqiy javob o'rniga chiqib qolmasin.
+    void fetch(getMeQueryKey()[0]).catch(() => {});
     try { client.setQueryData(getMeQueryKey(), await telegramIn({ data })); } catch (e) { telegram.error = (e as Error).message; }
   }
   tell('web_app_ready'); tell('web_app_expand');

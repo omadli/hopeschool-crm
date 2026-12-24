@@ -1,4 +1,4 @@
-import { expect, fits, school, test } from './umumiy';
+import { expect, fits, must, school, test } from './umumiy';
 
 // Har bir sahifa kompyuter, planshet va telefonda, yorug' va tungi ko'rinishda ochiladi: xato ham, yonga chiqish ham bo'lmasin.
 for (const [width, scheme] of [[1440, 'light'], [768, 'dark'], [360, 'light'], [360, 'dark']] as const) {
@@ -10,7 +10,17 @@ for (const [width, scheme] of [[1440, 'light'], [768, 'dark'], [360, 'light'], [
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('[aria-busy]')).toHaveCount(0);
+      await expect(page.locator('main')).not.toContainText(/\b20\d\d-\d\d-\d\d\b/);
       await fits(page);
     }
   });
 }
+
+test('bayram sanasi kun.oy.yil ko\'rinishida', async ({ page }) => {
+  const name = `Bayram ${Date.now()}`;
+  await must(page, 'POST', '/api/holidays', { name, from: '2035-03-21', to: '2035-03-23' });
+  const id = (await must(page, 'GET', '/api/holidays')).find((h: { name: string }) => h.name === name).id;
+  await page.goto('/sozlamalar?bolim=bayram');
+  await expect(page.locator('.line', { hasText: name })).toContainText('21.03.2035 – 23.03.2035');
+  await must(page, 'POST', `/api/holidays/${id}/archive`, { archived: true });
+});

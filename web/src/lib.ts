@@ -76,11 +76,11 @@ export const phoneText = (d: string) => `+998 ${mask(d)}`;
 
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-/** Doim Toshkent vaqti: "bugun, 14:05", "22-dekabr, 09:30". */
+/** Doim Toshkent vaqti: "bugun, 14:05", "22.12.2026, 09:30". */
 export function when(at: string, now = Date.now()) {
-  const read = (d: number) => { const p = Object.fromEntries(clock.formatToParts(d).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, year: p.year, text: `${Number(p.day)}-${MONTHS[Number(p.month) - 1]}`, time: `${p.hour}:${p.minute}` }; };
+  const read = (d: number) => { const p = Object.fromEntries(clock.formatToParts(d).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
   const t = read(Date.parse(at)); const today = read(now);
-  const day = t.day === today.day ? 'bugun' : t.day === read(now - 864e5).day ? 'kecha' : t.year === today.year ? t.text : `${t.text} ${t.year}`;
+  const day = t.day === today.day ? 'bugun' : t.day === read(now - 864e5).day ? 'kecha' : dayText(t.day);
   return `${day}, ${t.time}`;
 }
 
@@ -98,10 +98,10 @@ export const addMonths = (m: string, n: number) => { const k = Number(m.slice(0,
 export const monthText = (m: string) => { const t = MONTHS[Number(m.slice(5)) - 1]; return `${t[0].toUpperCase()}${t.slice(1)} ${m.slice(0, 4)}`; };
 /** Necha foiz darsga kelgan. Belgi yo'q bo'lsa bo'sh. */
 export const share = (marks: { came?: string | null }[]) => { const all = marks.filter((m) => m.came); return all.length ? Math.round((all.filter((m) => m.came !== 'kelmadi').length / all.length) * 100) : undefined; };
-/** "5-yanvar", boshqa yil bo'lsa yili ham. */
-export const dayText = (d: string, year = today().slice(0, 4)) => `${Number(d.slice(8))}-${MONTHS[Number(d.slice(5, 7)) - 1]}${d.slice(0, 4) === year ? '' : ` ${d.slice(0, 4)}`}`;
-/** "Bugun", "Ertaga" yoki "5-yanvar, ju" */
-export const nearDay = (d: string, now = today()) => (d === now ? 'Bugun' : d === addDays(now, 1) ? 'Ertaga' : `${dayText(d, now.slice(0, 4))}, ${DAYS[weekday(d) - 1].toLowerCase()}`);
+/** "2026-01-05" → "05.01.2026" */
+export const dayText = (d: string) => d.split('-').reverse().join('.');
+/** "Bugun", "Ertaga" yoki "05.01.2026, ju" */
+export const nearDay = (d: string, now = today()) => (d === now ? 'Bugun' : d === addDays(now, 1) ? 'Ertaga' : `${dayText(d)}, ${DAYS[weekday(d) - 1].toLowerCase()}`);
 export const daysText = (days: number[]) => { const s = days.join(''); return s === '135' ? 'Toq kunlar' : s === '246' ? 'Juft kunlar' : s === '1234567' ? 'Har kuni' : days.map((d) => DAYS[d - 1]).join(', '); };
 export const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
 /** "09:30" ga daqiqa qo'shadi. */
