@@ -202,6 +202,10 @@ pub async fn cancel_expense(
         .one(&txn)
         .await?
         .ok_or(ApiError::NotFound)?;
+    // O'z maoshini olganini xodimning o'zi yo'qqa chiqara olmaydi.
+    if x.paid_to == Some(me.staff_id) && !me.is_owner() {
+        return Err(ApiError::Forbidden);
+    }
     let again = expense::Entity::find().filter(expense::Column::ReversesId.eq(id));
     if x.reverses_id.is_some() || again.count(&txn).await? > 0 {
         return Err(ApiError::Conflict("Bu xarajat bekor qilingan"));

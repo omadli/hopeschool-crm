@@ -3992,6 +3992,13 @@ async fn wages(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser)
         (&w["months"][0]["paid"], &w["payouts"][0]["cancelled"]),
         (&json!(0), &json!(true))
     );
+    // O'ziga berilganini o'zi bekor qila olmaydi.
+    let mut card = give(20_000, "beruvchi");
+    card["cash"] = json!(false);
+    let (_, his) = owner.send("POST", &to_self, card).await;
+    let undo = format!("/api/expenses/{his}/cancel");
+    let why = json!({"reason": "xato"});
+    assert_eq!(clerk.send("POST", &undo, why).await.0, NO);
     // Umumiy (filialsiz) maosh ham `shared` orqali chiqib ketmaydi.
     let boss = format!("/api/wages/{}/pay", ids[4]);
     let mut card = give(55_000, "karta");
