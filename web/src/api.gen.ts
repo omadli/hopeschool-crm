@@ -132,6 +132,44 @@ export interface ChargeRow {
   price: number;
 }
 
+export interface CloseForm {
+  counted: number;
+  /** Rahbarga topshirilgani */
+  handed: number;
+  /**
+     * Ekranda ko'ringan `last_id` va `must`: shu orada o'zgargan bo'lsa, yopilmaydi
+     * @nullable
+     */
+  last_id?: number | null;
+  must: number;
+  /** Farq bo'lsa majburiy */
+  note: string;
+}
+
+export interface CloseRow {
+  at: string;
+  branch_id: number;
+  counted: number;
+  day: string;
+  /** Sanalgani bo'lishi keragidan qancha farq qilgan */
+  diff: number;
+  handed: number;
+  id: number;
+  income: number;
+  note: string;
+  opening: number;
+  outgo: number;
+  who: string;
+}
+
+export interface ClosePage {
+  /** @minimum 0 */
+  pages: number;
+  rows: CloseRow[];
+  /** @minimum 0 */
+  total: number;
+}
+
 export interface Coming {
   day: string;
   end: string;
@@ -1113,6 +1151,23 @@ export interface TelegramForm {
   data: string;
 }
 
+export interface Till {
+  branch_id: number;
+  income: number;
+  /** @nullable */
+  last_day?: string | null;
+  /**
+     * Oxirgi yopilishi
+     * @nullable
+     */
+  last_id?: number | null;
+  /** Hozir bo'lishi kerak. Kartaga to'langani naqd qaytarilsa, manfiy chiqishi mumkin */
+  must: number;
+  /** O'shanda kassada qolgan pul */
+  opening: number;
+  outgo: number;
+}
+
 export interface TodoForm {
   day: string;
   repeat: Repeat;
@@ -1333,6 +1388,21 @@ export const StudentsStatus = {
   guruhsiz: 'guruhsiz',
   hozir: 'hozir',
 } as const;
+
+export type TillClosesParams = {
+  /** @nullable */
+  branch?: number | null;
+  /**
+   * Faqat farq chiqqanlari
+   * @nullable
+   */
+  wrong?: boolean | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  page?: number | null;
+};
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -8443,6 +8513,272 @@ export function useTeachers<TData = Awaited<ReturnType<typeof teachers>>, TError
 
 
 
+
+export const getTillClosesUrl = (params?: TillClosesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/till-closes?${stringifiedParams}` : `/api/till-closes`
+}
+
+export const tillCloses = async (params?: TillClosesParams, options?: Parameters<typeof http>[1]): Promise<ClosePage> => {
+
+  return http<ClosePage>(getTillClosesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getTillClosesQueryKey = (params?: TillClosesParams,) => {
+    const queryKey = [
+    `/api/till-closes`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof tillCloses>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getTillClosesQueryOptions = <TData = Awaited<ReturnType<typeof tillCloses>>, TError = ErrorType<ErrorBody>>(params?: TillClosesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tillCloses>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTillClosesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tillCloses>>> = ({ signal }) => tillCloses(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof tillCloses>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tillCloses>>, TError> }
+}
+
+export type TillClosesQueryResult = NonNullable<Awaited<ReturnType<typeof tillCloses>>>
+export type TillClosesQueryError = ErrorType<ErrorBody>
+
+
+export function useTillCloses<TData = Awaited<ReturnType<typeof tillCloses>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  TillClosesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tillCloses>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tillCloses>>,
+          TError,
+          Awaited<ReturnType<typeof tillCloses>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tillCloses>>, TError> }
+export function useTillCloses<TData = Awaited<ReturnType<typeof tillCloses>>, TError = ErrorType<ErrorBody>>(
+ params?: TillClosesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tillCloses>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tillCloses>>,
+          TError,
+          Awaited<ReturnType<typeof tillCloses>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tillCloses>>, TError> }
+export function useTillCloses<TData = Awaited<ReturnType<typeof tillCloses>>, TError = ErrorType<ErrorBody>>(
+ params?: TillClosesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tillCloses>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tillCloses>>, TError> }
+export function useTillCloses<TData = Awaited<ReturnType<typeof tillCloses>>, TError = ErrorType<ErrorBody>>(
+ params?: TillClosesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tillCloses>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tillCloses>>, TError> } {
+
+  const queryOptions = getTillClosesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tillCloses>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getTillsUrl = () => {
+
+
+
+
+  return `/api/tills`
+}
+
+export const tills = async ( options?: Parameters<typeof http>[1]): Promise<Till[]> => {
+
+  return http<Till[]>(getTillsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getTillsQueryKey = () => {
+    const queryKey = [
+    `/api/tills`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof tills>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getTillsQueryOptions = <TData = Awaited<ReturnType<typeof tills>>, TError = ErrorType<ErrorBody>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tills>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTillsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tills>>> = ({ signal }) => tills({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof tills>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tills>>, TError> }
+}
+
+export type TillsQueryResult = NonNullable<Awaited<ReturnType<typeof tills>>>
+export type TillsQueryError = ErrorType<ErrorBody>
+
+
+export function useTills<TData = Awaited<ReturnType<typeof tills>>, TError = ErrorType<ErrorBody>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tills>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tills>>,
+          TError,
+          Awaited<ReturnType<typeof tills>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tills>>, TError> }
+export function useTills<TData = Awaited<ReturnType<typeof tills>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tills>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tills>>,
+          TError,
+          Awaited<ReturnType<typeof tills>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tills>>, TError> }
+export function useTills<TData = Awaited<ReturnType<typeof tills>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tills>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tills>>, TError> }
+export function useTills<TData = Awaited<ReturnType<typeof tills>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tills>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tills>>, TError> } {
+
+  const queryOptions = getTillsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof tills>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCloseTillUrl = (branchId: number,) => {
+
+
+
+
+  return `/api/tills/${branchId}/close`
+}
+
+export const closeTill = async (branchId: number,
+    closeForm: CloseForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getCloseTillUrl(branchId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(closeForm)
+  }
+);}
+
+
+
+
+
+export const getCloseTillMutationKey = () => ['closeTill'] as const;
+
+export const getCloseTillMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeTill>>, TError,CloseTillMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof closeTill>>, TError,CloseTillMutationVariables, TContext> => {
+
+const mutationKey = getCloseTillMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof closeTill>>, CloseTillMutationVariables> = (props) => {
+          const {branchId,data} = props ?? {};
+
+          return  closeTill(branchId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CloseTillMutationResult = NonNullable<Awaited<ReturnType<typeof closeTill>>>
+    export type CloseTillMutationBody = CloseForm
+    export type CloseTillMutationError = ErrorType<ErrorBody>
+    export type CloseTillMutationVariables = {branchId: number;data: CloseForm}
+
+    export const useCloseTill = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeTill>>, TError,CloseTillMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof closeTill>>,
+        TError,
+        CloseTillMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCloseTillMutationOptions(options), queryClient);
+    }
 
 export const getTodosUrl = () => {
 

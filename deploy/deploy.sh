@@ -23,6 +23,10 @@ trap undo ERR
 
 # Ishlab turgan baza va nginx hech qachon qayta yaratilmaydi: sozlamasi o'zgargan bo'lsa ham sayt to'xtamaydi.
 dc up -d --wait --no-recreate db
+# Yuklash tarmoq uzilsa qayta uriniladi. Serverning o'zida yig'ilgan image (mashq) yuklanmaydi.
+if ! docker image inspect "$IMAGE" "$IMAGE-backup" >/dev/null 2>&1; then
+  for i in 1 2 3; do dc pull -q "$new" backup && break; [ "$i" = 3 ] && false; sleep 5; done
+fi
 # Oldingi versiyaga qaytilganda bazada unga notanish jadvallar bo'ladi. Migratsiya faqat qo'shgani uchun ular xalaqit bermaydi.
 out=$(dc run --rm -T migrate 2>&1) || case "$out" in
   *"but its file is missing"*) echo "Bazada yangiroq versiyaning jadvallari bor: ortga qaytilyapti" ;;

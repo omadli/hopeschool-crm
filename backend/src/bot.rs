@@ -50,6 +50,7 @@ impl Topic {
             "To'lov bekor",
             "Chegirma:",
             "Chegirma to'xtatildi",
+            "Kassa",
         ]) {
             MONEY
         } else {

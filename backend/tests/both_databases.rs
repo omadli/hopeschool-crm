@@ -152,6 +152,7 @@ async fn works_the_same_on_both_databases() {
     letters(&db, &mut owner, &study).await;
     todos(&db, &mut owner).await;
     telegram_cabinet(&db, &mut owner).await;
+    till(&apps, &mut owner, &study).await;
     webhook(&db, &apps).await;
 }
 
@@ -2444,6 +2445,25 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let row = crm::entity::bot_state::Entity::find_by_id("topic:-100:pul");
     let row = row.one(db).await.unwrap().unwrap();
     assert_eq!(thread(&paid[0]), row.value.to_string());
+    // Kassa yopilishi ham shu topic'ga boradi.
+    let (_, tills) = owner.get("/api/tills").await;
+    let own = tills
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["branch_id"] == s.here);
+    let own = own.unwrap();
+    let must = own["must"].as_i64().unwrap();
+    let body = json!({"last_id": null, "must": must, "counted": 7_000, "handed": 0, "note": "sinov sababi"});
+    let uri = format!("/api/tills/{}/close", s.here);
+    assert_eq!(owner.send("POST", &uri, body).await.0, OK);
+    tick().await.unwrap();
+    let shut = fake.take("sendMessage");
+    assert!(
+        shut.len() == 1 && shut[0].contains("Kassa yopildi:") && shut[0].contains("sinov sababi"),
+        "{shut:?}"
+    );
+    assert_eq!(thread(&shut[0]), row.value.to_string());
     // Raqam guruhga chiqmaydi.
     assert!(!said.iter().any(|m| m.contains("966660001")), "{said:?}");
     tick().await.unwrap();
@@ -3436,4 +3456,171 @@ async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
     let got = write(json!({"text": "🔐 Kabinet"})).await;
     let url = &got["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"];
     assert_eq!(url, "https://sinov.example/", "{got}");
+}
+
+async fn till(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
+    // O'z filiustoz: boshqa sinovlarning to'lovlari aralashmaydi.
+    let body = json!({"name": "Kassustoz", "address": "", "map_url": "", "rooms": [{"id": null, "name": "1"}]});
+    let place = owner.send("POST", "/api/branches", body).await.1;
+    let (_, all) = owner.get("/api/branches").await;
+    let mine = all.as_array().unwrap().iter().find(|b| b["id"] == place);
+    let room = mine.unwrap()["rooms"][0]["id"].clone();
+    let (_, roles) = owner.get("/api/roles").await;
+    let list = roles.as_array().unwrap();
+    let teaches = list.iter().find(|r| r["key"] == "teacher").unwrap()["id"].clone();
+    let can = json!({"oquvchilar": 2, "guruhlar": 1, "tolovlar": 2, "kassa": 2, "arxiv": 2});
+    let body = json!({"name": "Kassir", "note": "", "can": can});
+    let counts = owner.send("POST", "/api/roles", body).await.1;
+    let mut staff = vec![];
+    for (name, phone, role) in [
+        ("Kassa Ustoz", "974000001", &teaches),
+        ("Kassa Xodim", "974000002", &counts),
+    ] {
+        let body = json!({"name": name, "phone": phone, "role_id": role, "branch_id": place, "password": "vaqtincha-1"});
+        let (status, id) = owner.send("POST", "/api/staff", body).await;
+        assert_eq!(status, OK, "{id}");
+        staff.push(id);
+    }
+    let mut clerk = Browser::new(&apps[1], "10.7.0.1");
+    assert_eq!(clerk.login("974000002", "vaqtincha-1").await, OK);
+    let body = json!({"old": "vaqtincha-1", "new": PASSWORD});
+    assert_eq!(clerk.send("POST", "/api/me/password", body).await.0, OK);
+    let mut form = s.group("Kassa guruh", &staff[0], "05:00", "05:30", &room);
+    form["branch_id"] = place.clone();
+    let (status, group) = owner.send("POST", "/api/groups", form).await;
+    assert_eq!(status, OK, "{group}");
+    let body = json!({"name": "Kassa Bola", "phone": "974000003", "parent_name": "", "parent_phone": "", "group_id": group, "trial": false});
+    let kid = owner.send("POST", "/api/students", body).await.1;
+
+    let (_, lists) = owner.get("/api/lists").await;
+    let methods: Vec<_> = lists
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["list"] == "methods")
+        .collect();
+    let cash = methods.iter().find(|i| i["key"] == "cash").unwrap()["id"].clone();
+    let card = methods.iter().find(|i| i["key"].is_null()).unwrap()["id"].clone();
+    let now = crm::timetable::today();
+    let pay = |amount: i64, method: &Value, day: NaiveDate, back: bool, key: &str| json!({"student_id": kid, "group_id": group, "amount": amount, "method_id": method, "day": day, "note": "", "key": format!("kassa-{key}"), "back": back});
+    let (_, first) = clerk
+        .send(
+            "POST",
+            "/api/receipts",
+            pay(1_000_000, &cash, now, false, "naqd"),
+        )
+        .await;
+    // Karta kassaga tushmaydi.
+    assert_eq!(
+        clerk
+            .send(
+                "POST",
+                "/api/receipts",
+                pay(700_000, &card, now, false, "karta")
+            )
+            .await
+            .0,
+        OK
+    );
+
+    // Filial xodimi faqat o'z kassasini ko'radi va yopadi.
+    let (_, tills) = clerk.get("/api/tills").await;
+    assert_eq!(tills.as_array().unwrap().len(), 1, "{tills}");
+    let look = |t: &Value| {
+        [&t["opening"], &t["income"], &t["outgo"], &t["must"]].map(|x| x.as_i64().unwrap())
+    };
+    assert_eq!(look(&tills[0]), [0, 1_000_000, 0, 1_000_000]);
+    assert!(owner.get("/api/tills").await.1.as_array().unwrap().len() > 1);
+    let shut = |last: &Value, must: i64, counted: i64, handed: i64, note: &str| json!({"last_id": last, "must": must, "counted": counted, "handed": handed, "note": note});
+    let uri = format!("/api/tills/{place}/close");
+    let none = Value::Null;
+    let good = shut(&none, 1_000_000, 1_000_000, 800_000, "");
+    let other = format!("/api/tills/{}/close", s.here);
+    assert_eq!(clerk.send("POST", &other, good.clone()).await.0, MISSING);
+    let mut ustoz = Browser::new(&apps[0], "10.7.0.2");
+    assert_eq!(ustoz.login("974000001", "vaqtincha-1").await, OK);
+    let body = json!({"old": "vaqtincha-1", "new": PASSWORD});
+    assert_eq!(ustoz.send("POST", "/api/me/password", body).await.0, OK);
+    assert_eq!(ustoz.get("/api/tills").await.0, NO);
+    assert_eq!(ustoz.get("/api/till-closes").await.0, NO);
+    assert_eq!(ustoz.send("POST", &uri, good.clone()).await.0, NO);
+
+    for (bad, status) in [
+        (shut(&none, 1_000_000, 990_000, 0, " "), BAD), // farq sababsiz
+        (shut(&none, 1_000_000, 1_000_000, 1_000_001, ""), BAD),
+        (shut(&none, 1_000_000, -1, 0, "x"), BAD),
+        (shut(&none, 1_000_000, 1_000_000, -5, ""), BAD),
+        (shut(&none, 900_000, 900_000, 0, ""), CONFLICT), // eskirgan summa
+        (shut(&json!(999_999), 1_000_000, 1_000_000, 0, ""), CONFLICT),
+    ] {
+        assert_eq!(
+            clerk.send("POST", &uri, bad.clone()).await.0,
+            status,
+            "{bad}"
+        );
+    }
+    assert_eq!(clerk.send("POST", &uri, good.clone()).await.0, OK);
+    // Tugma ikki marta bosilsa, ikkinchisi yozilmaydi.
+    assert_eq!(clerk.send("POST", &uri, good).await.0, CONFLICT);
+    let mine = format!("/api/till-closes?branch={place}");
+    let (_, closed) = clerk.get(&mine).await;
+    assert_eq!(
+        (&closed["total"], &closed["rows"][0]["diff"]),
+        (&json!(1), &json!(0)),
+        "{closed}"
+    );
+
+    // Yopilgandan keyin orqa sana bilan yozilgani va bekor qilingani keyingi yopishga tushadi.
+    assert_eq!(
+        clerk
+            .send(
+                "POST",
+                "/api/receipts",
+                pay(300_000, &cash, now - Days::new(5), false, "orqa")
+            )
+            .await
+            .0,
+        OK
+    );
+    let uri_back = format!("/api/receipts/{first}/cancel");
+    assert_eq!(
+        clerk
+            .send("POST", &uri_back, json!({"reason": "adashildi"}))
+            .await
+            .0,
+        OK
+    );
+    let (_, tills) = clerk.get("/api/tills").await;
+    let t = &tills[0];
+    assert_eq!(
+        look(t),
+        [200_000, 300_000, 1_000_000, -500_000],
+        "manfiy ham ko'rinadi: {t}"
+    );
+    assert_eq!(
+        clerk.get(&mine).await.1["rows"][0],
+        closed["rows"][0],
+        "yopilgani o'zgarmaydi"
+    );
+    let body = shut(
+        &t["last_id"],
+        -500_000,
+        20_000,
+        0,
+        "bekor qilingan pul qaytarilmagan",
+    );
+    assert_eq!(clerk.send("POST", &uri, body).await.0, OK);
+    let (_, tills) = clerk.get("/api/tills").await;
+    assert_eq!(look(&tills[0]), [20_000, 0, 0, 20_000], "sanalgani qoladi");
+    let (_, wrong) = clerk.get("/api/till-closes?wrong=true").await;
+    assert_eq!(
+        (&wrong["total"], &wrong["rows"][0]["diff"]),
+        (&json!(1), &json!(520_000)),
+        "{wrong}"
+    );
+    // Boshqa filialniki so'ralsa ham chiqmaydi.
+    let (_, far) = clerk
+        .get(&format!("/api/till-closes?branch={}", s.here))
+        .await;
+    assert_eq!(far["total"], 0);
 }
