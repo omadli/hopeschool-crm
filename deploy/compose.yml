@@ -19,6 +19,8 @@ x-api: &api
   # Limitlar: serverda boshqa loyihalar ham bor, bittasidagi xato qolganini to'xtatmasin.
   mem_limit: 256m
   cpus: 1
+  # Server band bo'lsa ham sayt navbat kutmaydi. O'zi kam ishlatadi, qolganlarga sezilmaydi.
+  cpu_shares: &avval 4096
   pids_limit: 200
   read_only: true
   cap_drop: [ALL]
@@ -33,9 +35,11 @@ services:
     command: postgres -c shared_buffers=256MB -c effective_cache_size=768MB -c random_page_cost=1.1 -c jit=off
     shm_size: 256m
     volumes: ["db:/var/lib/postgresql"]
-    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "crm"], interval: 3s, retries: 20 }
+    # Ko'tarilayotganda har soniyada, keyin siyrak: har tekshiruv yangi jarayon ochadi, band serverda bu qimmat.
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "crm"], interval: 30s, start_period: 60s, start_interval: 1s, retries: 3 }
     mem_limit: 1g
     cpus: 2
+    cpu_shares: *avval
     pids_limit: 200
     restart: unless-stopped
     logging: *log
@@ -57,7 +61,8 @@ services:
     command: nginx -c /crm/nginx.conf -g "daemon off;"
     volumes: ["./nginx:/crm:ro"]
     mem_limit: 128m
-    cpus: 0.5
+    cpus: 1
+    cpu_shares: *avval
     pids_limit: 100
     restart: unless-stopped
     logging: *log
