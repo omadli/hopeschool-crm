@@ -11,6 +11,7 @@ pub mod look;
 pub mod migration;
 pub mod money;
 pub mod notice;
+pub mod nudge;
 pub mod panel;
 pub mod photo;
 pub mod relief;

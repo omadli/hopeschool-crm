@@ -309,14 +309,14 @@ impl Balance {
         (self.paid - self.total).max(0)
     }
 }
-/// `student` bo'sh: hamma qarzdorlar.
+/// `student` bo'sh: to'lab bo'lmaganlarning hammasi, muddati kelmagani ham.
 pub async fn balances<C: ConnectionTrait>(
     db: &C,
     student: Option<i64>,
 ) -> Result<Vec<Balance>, DbErr> {
     let (only, having) = match student {
         Some(_) => ("AND student_id = $2", ""),
-        None => ("", "HAVING SUM(overdue) > SUM(paid)"),
+        None => ("", "HAVING SUM(total) > SUM(paid)"),
     };
     let sql = format!(
         "SELECT student_id, group_id, CAST(SUM(total) AS BIGINT) AS total, \
@@ -333,6 +333,49 @@ pub async fn balances<C: ConnectionTrait>(
     values.extend(student.map(Value::from));
     let query = Statement::from_sql_and_values(db.get_database_backend(), sql, values);
     Balance::find_by_statement(query).all(db).await
+}
+/// Ota-onaga ko'rinadigani: bitta guruhga to'lanishi kerak bo'lgan pul.
+#[derive(Serialize, ToSchema)]
+pub struct Due {
+    #[serde(skip)]
+    pub student_id: i64,
+    pub group_id: i64,
+    /// Muddati o'tgani
+    pub debt: i64,
+    /// Muddati kelmagani
+    pub left: i64,
+    /// Eng yaqin muddat, `left` bo'lsa
+    pub due: Option<NaiveDate>,
+}
+/// `student` bo'sh: hamma o'quvchilar. To'lab bo'lingan guruhlar kirmaydi.
+pub async fn dues<C: ConnectionTrait>(db: &C, student: Option<i64>) -> Result<Vec<Due>, DbErr> {
+    let mut ahead = charge::Entity::find()
+        .filter(charge::Column::Due.gte(today()))
+        .filter(charge::Column::Amount.gt(0));
+    if let Some(id) = student {
+        ahead = ahead.filter(charge::Column::StudentId.eq(id));
+    }
+    let mut next: BTreeMap<(i64, i64), NaiveDate> = BTreeMap::new();
+    for c in ahead.all(db).await? {
+        let due = next.entry((c.student_id, c.group_id)).or_insert(c.due);
+        *due = Ord::min(*due, c.due);
+    }
+    let mut out = vec![];
+    for b in balances(db, student).await? {
+        let (debt, left) = (b.debt(), b.left());
+        if debt + left > 0 {
+            let due = next.get(&(b.student_id, b.group_id)).copied();
+            out.push(Due {
+                student_id: b.student_id,
+                group_id: b.group_id,
+                debt,
+                left,
+                due: due.filter(|_| left > 0),
+            });
+        }
+    }
+    out.sort_by_key(|d| (d.student_id, d.group_id));
+    Ok(out)
 }
 
 // --- to'lovlar ---
@@ -572,7 +615,7 @@ pub struct ReceiptPage {
     /// Filtr bo'yicha tushgani, qaytarilgani ayrilgan
     pub sum: i64,
 }
-async fn income<C: ConnectionTrait>(db: &C, only: Condition) -> Result<i64, DbErr> {
+pub(crate) async fn income<C: ConnectionTrait>(db: &C, only: Condition) -> Result<i64, DbErr> {
     use sea_orm::ExprTrait;
     let minus = Expr::val(0i64).sub(Expr::col(receipt::Column::Amount));
     let net = Expr::case(receipt::Column::Back.eq(true), minus)
@@ -771,7 +814,7 @@ async fn my_debts(db: &DatabaseConnection, me: &Me) -> Result<Vec<Balance>, DbEr
         .await?;
     let mine: BTreeSet<i64> = mine.into_iter().collect();
     let mut all = balances(db, None).await?;
-    all.retain(|b| mine.contains(&b.group_id));
+    all.retain(|b| b.debt() > 0 && mine.contains(&b.group_id));
     Ok(all)
 }
 /// ponytail: ro'yxat xotirada saralanadi, qarzdorlar minglab bo'lsa bazaga ko'chiring.

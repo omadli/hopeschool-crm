@@ -26,6 +26,8 @@ test('ota-ona va o\'quvchi kabineti', async ({ page, browser }) => {
   await expect(p.getByText('Kechikib keldi', { exact: true })).toBeVisible();
   await expect(p.getByText('Keyingi dars: ertaga, 00:00')).toBeVisible();
   await expect(p.getByText('Unit 7, 3-mashq')).toBeVisible();
+  // To'lov faqat ota-onaga ko'rinadi
+  await expect(p.getByText(/^\d\d\.\d\d\.\d{4} gacha: [\d\s]+ so'm$/)).toBeVisible();
   await fits(p);
   await p.getByRole('link', { name: 'Davomat', exact: true }).click();
   await expect(p.getByText('Kechikib keldi', { exact: true })).toBeVisible();
@@ -48,6 +50,8 @@ test('ota-ona va o\'quvchi kabineti', async ({ page, browser }) => {
   const pupil = await person(browser);
   await firstSignIn(pupil.page, kid.phone, await give("O'quvchining o'ziga"));
   await expect(pupil.page.getByRole('heading', { name: 'Salom, Madina!' })).toBeVisible();
+  await expect(pupil.page.getByText("so'm")).toHaveCount(0);
+  expect((await call(pupil.page, 'GET', `/api/family/${kid.id}`)).data.money).toEqual([]);
   await pupil.page.getByRole('link', { name: 'Baholar' }).click();
   await expect(pupil.page.getByRole('img', { name: 'Baho 5' })).toBeVisible();
   await expect(pupil.page.getByText('Juda faol')).toHaveCount(0);

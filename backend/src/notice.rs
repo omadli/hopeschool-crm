@@ -21,7 +21,7 @@ use crate::{
     },
     groups, journal, letter,
     look::{BOLD, html, quote},
-    telegram,
+    nudge, telegram,
     timetable::{day_text, tashkent, today},
 };
 
@@ -611,6 +611,12 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
             result = remind(&db, &bot, Utc::now()).await;
             if result.is_ok() {
                 result = unmarked(&db, &bot, Utc::now()).await;
+            }
+            if result.is_ok() {
+                result = nudge::debts(&db, &bot, Utc::now()).await;
+            }
+            if result.is_ok() {
+                result = nudge::tills(&db, &bot, Utc::now()).await;
             }
         }
         bot::end_turn(&db, bot::PEOPLE_TURN, result).await;
