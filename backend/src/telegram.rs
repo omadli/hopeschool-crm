@@ -16,6 +16,7 @@ use crate::{
     audit::{self, Kind},
     auth::parse_phone,
     bot::Bot,
+    dump,
     entity::{bot_state, chat},
     family, letter,
     look::{Widget, html},
@@ -44,23 +45,29 @@ struct Update {
     my_chat_member: Option<Member>,
 }
 #[derive(Deserialize)]
-struct Message {
-    chat: Chat,
-    from: Option<User>,
-    text: Option<String>,
+pub(crate) struct Message {
+    #[serde(default)]
+    pub message_id: i64,
+    pub message_thread_id: Option<i64>,
+    #[serde(default)]
+    pub is_topic_message: bool,
+    pub chat: Chat,
+    pub from: Option<User>,
+    pub sender_chat: Option<Chat>,
+    pub text: Option<String>,
     contact: Option<Contact>,
 }
 #[derive(Deserialize)]
-struct Chat {
-    id: i64,
-    r#type: String,
+pub(crate) struct Chat {
+    pub id: i64,
+    pub r#type: String,
 }
 #[derive(Deserialize)]
-struct User {
-    id: i64,
+pub(crate) struct User {
+    pub id: i64,
 }
 #[derive(Deserialize)]
-struct Contact {
+pub(crate) struct Contact {
     phone_number: String,
     user_id: Option<i64>,
 }
@@ -117,6 +124,11 @@ pub async fn webhook(
                 .await?;
         }
     } else if let Some(m) = update.message {
+        if let Some(bot) = s.bot.clone().filter(|b| dump::wanted(&m, b)) {
+            txn.commit().await?;
+            tokio::spawn(async move { dump::run(s.db, &bot, m).await });
+            return Ok(().into_response());
+        }
         let chat = m.chat.id;
         answer = message(&txn, s.bot.as_deref(), m, &mut widgets, &mut ping).await?;
         to = chat;
@@ -272,6 +284,12 @@ async fn message<C: ConnectionTrait>(
         return Ok(say(id, &ask, &keys));
     }
     Ok(say(id, &who.hello(), &who.menu()))
+}
+
+/// Shu Telegram ulangan telefon raqami.
+pub(crate) async fn phone_of(db: &DatabaseConnection, id: i64) -> Result<Option<String>, DbErr> {
+    let known = chat::Entity::find_by_id(id).one(db).await?;
+    Ok(known.map(|c| c.phone))
 }
 
 /// Odam botni to'xtatsa, unga yozilmaydi. Qayta yoqsa, davom etadi.

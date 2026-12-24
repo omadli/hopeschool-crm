@@ -59,6 +59,10 @@ impl Person {
         let kids = family::kids(db, phone).await?;
         Ok(Self { kids, worker })
     }
+    pub fn is_owner(&self) -> bool {
+        let role = self.worker.as_ref().and_then(|(_, r)| r.key.as_deref());
+        role == Some("owner")
+    }
     /// Jadvalni saytda ham ko'ra oladigan xodim.
     fn schedule(&self) -> Option<&(staff::Model, role::Model)> {
         self.worker.as_ref().filter(|(_, r)| {

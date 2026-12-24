@@ -11,7 +11,7 @@ import { Day, GroupTag } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, IconBtn, Line, Load, Pages, Search, Sheet, useQuery } from '../ui';
 
 export const som = (n: number) => `${num(n)} so'm`;
-const until = (d: string) => `${dayText(d, d.slice(0, 4))}gacha`; // "10-yanvargacha", yilsiz
+const until = (d: string) => `${dayText(d)}gacha`;
 function useMethods() {
   const all = useLists().data?.filter((x) => x.list === 'methods') ?? [];
   return { live: all.filter((x) => !x.archived), of: (id: number) => all.find((x) => x.id === id)?.name ?? '' };

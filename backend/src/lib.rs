@@ -1,6 +1,7 @@
 pub mod audit;
 pub mod auth;
 pub mod bot;
+mod dump;
 pub mod entity;
 pub mod family;
 pub mod groups;
