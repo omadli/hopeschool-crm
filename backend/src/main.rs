@@ -60,6 +60,7 @@ async fn api() -> Result<(), Error> {
         behind_proxy: std::env::var("BEHIND_PROXY").is_ok_and(|v| v == "1"),
         bot: bot()?,
     };
+    tokio::spawn(crm::money::run(state.db.clone()));
     if let Some(bot) = state.bot.clone() {
         tokio::spawn(crm::bot::run(state.db.clone(), bot.clone()));
         let secret = state.webhook_secret.clone();

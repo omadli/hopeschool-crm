@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { type Icon, IconArchive, IconCalendarWeek, IconChecklist, IconGridDots, IconHeart, IconHistory, IconHome, IconBell, IconLogout, IconMessage2, IconMoon, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserOff, IconUsers } from '@tabler/icons-react';
+import { type Icon, IconArchive, IconCalendarWeek, IconChecklist, IconGridDots, IconHeart, IconHistory, IconHome, IconBell, IconLogout, IconMessage2, IconMoon, IconReceipt, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserDollar, IconUserOff, IconUsers } from '@tabler/icons-react';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
@@ -27,6 +27,8 @@ const Journal = lazy(() => import('./pages/Journal'));
 const Todos = lazy(() => import('./pages/Todos'));
 const Letters = lazy(() => import('./pages/Letters'));
 const Risks = lazy(() => import('./pages/Risks'));
+const Payments = lazy(() => import('./pages/Money').then((m) => ({ default: m.Payments })));
+const Debtors = lazy(() => import('./pages/Money').then((m) => ({ default: m.Debtors })));
 const Schedule = lazy(() => import('./pages/Schedule'));
 
 // Yangi sahifa = shu ro'yxatga bitta qator. one: bittasining sahifasi. tab: telefonda pastki menyuda turadi, qolgani "Yana" ichida.
@@ -51,6 +53,13 @@ function useMenu(): { title?: string; items: Item[] }[] {
         { to: '/oquvchilar', label: me.teacher ? "O'quvchilarim" : "O'quvchilar", icon: IconUsers, page: <Students />, one: <StudentPage />, tab: true, show: can('oquvchilar') },
         { to: '/qoldirganlar', label: 'Dars qoldirganlar', icon: IconUserOff, page: <Risks />, show: can('davomat') },
         { to: '/xabarlar', label: 'Xabarlar', icon: IconMessage2, page: <Letters />, show: can('xabarlar') },
+      ],
+    },
+    {
+      title: 'Moliya',
+      items: [
+        { to: '/tolovlar', label: "To'lovlar", icon: IconReceipt, page: <Payments />, show: can('tolovlar') },
+        { to: '/qarzdorlar', label: 'Qarzdorlar', icon: IconUserDollar, page: <Debtors />, show: can('tolovlar') },
       ],
     },
     {

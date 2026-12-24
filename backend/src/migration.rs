@@ -18,6 +18,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0007),
             Box::new(M0008),
             Box::new(M0009),
+            Box::new(M0010),
         ]
     }
 }
@@ -712,6 +713,74 @@ impl MigrationTrait for M0009 {
             "CREATE INDEX ix_todo_next ON todo (next_at) WHERE next_at IS NOT NULL",
             "CREATE INDEX ix_todo_staff ON todo (staff_id)",
             "CREATE INDEX ix_todo_author ON todo (author_id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0010;
+
+impl MigrationName for M0010 {
+    fn name(&self) -> &str {
+        "m0010_tolovlar"
+    }
+}
+
+/// M0001 dagi `payment` sinov jadvali edi, ishlatilmaydi: SQLite unga majburiy ustun qo'sha olmaydi.
+#[async_trait::async_trait]
+impl MigrationTrait for M0010 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("charge")
+                .col(id())
+                .col(big_integer("student_id"))
+                .col(big_integer("group_id"))
+                .col(date("month"))
+                .col(big_integer("price").check(Expr::col("price").gte(0)))
+                .col(integer("lessons"))
+                .col(integer("of_lessons"))
+                .col(big_integer("amount").check(Expr::col("amount").gte(0)))
+                .col(date("due"))
+                .foreign_key(&mut link("student_id", "student"))
+                .foreign_key(&mut link("group_id", "study_group"))
+                .to_owned(),
+        )
+        .await?;
+        m.create_table(
+            Table::create()
+                .table("receipt")
+                .col(id())
+                .col(big_integer("student_id"))
+                .col(big_integer("group_id"))
+                .col(big_integer("branch_id"))
+                .col(big_integer("method_id"))
+                .col(big_integer("amount").check(Expr::col("amount").gt(0)))
+                .col(boolean("back"))
+                .col(big_integer_null("reverses_id").unique_key())
+                .col(date("day"))
+                .col(text("note"))
+                .col(string("key").unique_key())
+                .col(big_integer("staff_id"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .foreign_key(&mut link("student_id", "student"))
+                .foreign_key(&mut link("group_id", "study_group"))
+                .foreign_key(&mut link("branch_id", "branch"))
+                .foreign_key(&mut link("method_id", "list_item"))
+                .foreign_key(&mut link("reverses_id", "receipt"))
+                .foreign_key(&mut link("staff_id", "staff"))
+                .to_owned(),
+        )
+        .await?;
+        for sql in [
+            // Bitta oy ikki marta yozilmaydi.
+            "CREATE UNIQUE INDEX ux_charge_month ON charge (student_id, group_id, month)",
+            "CREATE INDEX ix_charge_group ON charge (group_id, month)",
+            "CREATE INDEX ix_receipt_student ON receipt (student_id, group_id)",
+            "CREATE INDEX ix_receipt_day ON receipt (day)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

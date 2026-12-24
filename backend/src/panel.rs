@@ -473,7 +473,7 @@ pub async fn about<C: ConnectionTrait>(db: &C) -> Result<String, DbErr> {
     }
     Ok(short(&text, 3900))
 }
-fn money(n: i64) -> String {
+pub(crate) fn money(n: i64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, d) in digits.chars().enumerate() {

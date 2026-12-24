@@ -444,6 +444,72 @@
         }
       }
     },
+    "/api/debtors": {
+      "get": {
+        "summary": "ponytail: ro'yxat xotirada saralanadi, qarzdorlar minglab bo'lsa bazaga ko'chiring.",
+        "operationId": "debtors",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "O'quvchi ismi",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Debtors"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/enrolls/{id}/accept": {
       "post": {
         "summary": "Sinovdan keyin qabul qilish: undan oldingi darslar bepul qoladi.",
@@ -2096,6 +2162,72 @@
         }
       }
     },
+    "/api/money": {
+      "get": {
+        "operationId": "overview",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Money"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Yozilgan hisoblarning muddati o'zgarmaydi.",
+        "operationId": "save_due_day",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DueForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/moves/{id}/undo": {
       "post": {
         "operationId": "undo_move",
@@ -2198,6 +2330,215 @@
             "description": "Bajarildi"
           },
           "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/receipts": {
+      "get": {
+        "operationId": "receipts",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "Oyning istalgan kuni. Bo'sh: hammasi",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "O'quvchi ismi",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_receipt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/receipts/{id}/cancel": {
+      "post": {
+        "summary": "Yozuv joyida qoladi, yoniga bugungi sana bilan teskarisi yoziladi.",
+        "operationId": "cancel_receipt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -3245,6 +3586,57 @@
         }
       }
     },
+    "/api/students/{id}/money": {
+      "get": {
+        "operationId": "student_money",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupMoney"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/students/{id}/notes": {
       "post": {
         "operationId": "add_note",
@@ -3677,6 +4069,17 @@
           "kelmadi"
         ]
       },
+      "CancelForm": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "Center": {
         "type": "object",
         "properties": {
@@ -3712,6 +4115,44 @@
           "site": {
             "type": "string",
             "default": ""
+          }
+        }
+      },
+      "ChargeRow": {
+        "type": "object",
+        "required": [
+          "month",
+          "price",
+          "lessons",
+          "of_lessons",
+          "amount",
+          "due"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "due": {
+            "type": "string",
+            "format": "date"
+          },
+          "lessons": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Oydagi `of_lessons` darsdan nechtasi uchun"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "of_lessons": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "price": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -3885,6 +4326,97 @@
           },
           "phone": {
             "type": "string"
+          }
+        }
+      },
+      "Debtor": {
+        "type": "object",
+        "required": [
+          "student_id",
+          "name",
+          "archived",
+          "group_id",
+          "debt",
+          "parent_name"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "debt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent_name": {
+            "type": "string"
+          },
+          "parent_phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Telefon ruxsati bo'lmasa bo'sh"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Debtors": {
+        "type": "object",
+        "required": [
+          "rows",
+          "pages",
+          "people",
+          "sum"
+        ],
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "people": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Debtor"
+            },
+            "description": "Ko'p qarzi bor oldinda. O'quvchi ikki guruhdan qarz bo'lsa, ikki qator"
+          },
+          "sum": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DueForm": {
+        "type": "object",
+        "required": [
+          "due_day"
+        ],
+        "properties": {
+          "due_day": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 dan 28 gacha",
+            "minimum": 0
           }
         }
       },
@@ -4193,9 +4725,72 @@
             "type": "integer",
             "format": "int64"
           },
+          "reprice": {
+            "type": "boolean",
+            "description": "Yangi narx shu oydan. Aks holda keyingi oydan"
+          },
           "teacher_id": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "GroupMoney": {
+        "type": "object",
+        "required": [
+          "group_id",
+          "debt",
+          "left",
+          "credit",
+          "opening",
+          "charges",
+          "receipts"
+        ],
+        "properties": {
+          "charges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargeRow"
+            },
+            "description": "Yangisi oldinda"
+          },
+          "credit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ortiqcha to'langani"
+          },
+          "debt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Muddati o'tgani"
+          },
+          "due": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Eng yaqin muddat, `left` bo'lsa"
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Muddati kelmagani"
+          },
+          "opening": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Daftardan ko'chirilgani"
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptRow"
+            }
           }
         }
       },
@@ -5023,6 +5618,42 @@
           }
         }
       },
+      "Money": {
+        "type": "object",
+        "required": [
+          "charged",
+          "income",
+          "debt",
+          "debtors",
+          "due_day"
+        ],
+        "properties": {
+          "charged": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shu oy hisoblangani"
+          },
+          "debt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "debtors": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "due_day": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Har oyning shu kunigacha to'lanadi",
+            "minimum": 0
+          },
+          "income": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shu oy tushgani, qaytarilgani ayrilgan"
+          }
+        }
+      },
       "MoveCheck": {
         "type": "object",
         "required": [
@@ -5471,6 +6102,153 @@
             "type": "integer",
             "description": "Nechta odamga boradi",
             "minimum": 0
+          }
+        }
+      },
+      "ReceiptForm": {
+        "type": "object",
+        "required": [
+          "student_id",
+          "group_id",
+          "amount",
+          "method_id",
+          "day",
+          "note",
+          "key"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "back": {
+            "type": "boolean",
+            "description": "Ortiqcha to'langan pulni qaytarish"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "Bugun yoki oxirgi 31 kun ichida"
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "key": {
+            "type": "string",
+            "description": "Oyna ochilganda bir marta yaratiladi: tugma ikki marta bosilsa ham bitta to'lov"
+          },
+          "method_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReceiptPage": {
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "pages",
+          "sum"
+        ],
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptRow"
+            }
+          },
+          "sum": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Filtr bo'yicha tushgani, qaytarilgani ayrilgan"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ReceiptRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "name",
+          "group_id",
+          "method_id",
+          "amount",
+          "back",
+          "reversal",
+          "cancelled",
+          "day",
+          "note",
+          "who",
+          "at"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "back": {
+            "type": "boolean",
+            "description": "Pul qaytarilgan yoki to'lov bekor qilingan"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "description": "Keyin bekor qilingan"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "method_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "reversal": {
+            "type": "boolean",
+            "description": "Boshqa yozuvni bekor qiladi"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "who": {
+            "type": "string"
           }
         }
       },

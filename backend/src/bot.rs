@@ -25,11 +25,12 @@ use crate::look::{blue, html, key};
 // Kaliti, nomi va Telegram'ning tayyor animatsion ikoni (getForumTopicIconStickers).
 const PEOPLE: Topic = Topic("odamlar", "Yangi odamlar", "5386435923204382258");
 const STUDY: Topic = Topic("oquv", "O'quv ishlari", "5350481781306958339");
+const MONEY: Topic = Topic("pul", "To'lovlar", "5350452584119279096");
 const OFFICE: Topic = Topic("boshqaruv", "Xodimlar va sozlamalar", "5348227245599105972");
 const LOGINS: Topic = Topic("kirish", "Kirishlar", "5418115271267197333");
 const PHOTOS: Topic = Topic("rasm", "Vazifa rasmlari", "5310039132297242441");
 const ERRORS: Topic = Topic("xato", "Xatolar", "5377498341074542641");
-const TOPICS: [Topic; 6] = [PEOPLE, STUDY, OFFICE, LOGINS, PHOTOS, ERRORS];
+const TOPICS: [Topic; 7] = [PEOPLE, STUDY, MONEY, OFFICE, LOGINS, PHOTOS, ERRORS];
 
 #[derive(Clone, Copy, PartialEq)]
 struct Topic(&'static str, &'static str, &'static str);
@@ -43,6 +44,8 @@ impl Topic {
             "O'quvchi", "Guruh", "Dars", "Jurnal", "Bayram", "Kurs", "Xabar",
         ]) {
             STUDY
+        } else if starts(&["To'lov:", "To'lov qaytarildi", "To'lov bekor"]) {
+            MONEY
         } else {
             OFFICE
         }
@@ -201,7 +204,7 @@ impl Bot {
             put(db, &self.key(t), thread).await?;
         }
         let before = Utc::now() - settled;
-        for t in [PEOPLE, STUDY, OFFICE] {
+        for t in [PEOPLE, STUDY, MONEY, OFFICE] {
             self.actions(db, t, before).await?;
         }
         self.logins(db, before).await?;

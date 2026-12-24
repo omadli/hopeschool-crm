@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group as Row, Menu, NumberInput, Progress, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Button, Checkbox, Group as Row, Menu, NumberInput, Progress, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { IconArchive, IconCalendarShare, IconChecklist, IconDots, IconEdit, IconMessage2, IconPlus, IconUserPlus, IconUsers } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -18,6 +18,7 @@ export function GroupForm({ g, onClose }: { g?: GroupRow; onClose: () => void })
   const [v, setV] = useState({ name: g?.name ?? '', course: g?.course_id ? String(g.course_id) : null, teacher: g ? String(g.teacher_id) : null, branch: g ? String(g.branch_id) : null, price: (g?.price ?? '') as number | string, capacity: (g?.capacity ?? 12) as number | string });
   const [plan, setPlan] = useState(g ? planOf(g) : blank(today())); const old = g && planOf(g);
   const moved = !!old && (['start', 'end', 'room_id'] as const).some((k) => old[k] !== plan[k]) || (!!old && old.days.join() !== plan.days.join());
+  const dearer = !!g && v.price !== '' && Number(v.price) !== g.price; const [reprice, setReprice] = useState(false);
   const [since, setSince] = useState(addDays(today(), 1)); const branch = Number(v.branch ?? branches[0]?.id ?? 0);
   function submit() {
     if (!v.name.trim()) return save.setError('Guruh nomini yozing');
@@ -25,7 +26,7 @@ export function GroupForm({ g, onClose }: { g?: GroupRow; onClose: () => void })
     const bad = planError(plan); if (bad) return save.setError(bad);
     if (moved && !since) return save.setError('Yangi jadval qaysi kundan boshlanishini tanlang');
     if (v.price === '') return save.setError('Oylik narxini yozing');
-    const form = { name: v.name, course_id: v.course ? Number(v.course) : null, branch_id: branch, teacher_id: Number(v.teacher), price: Number(v.price), capacity: Number(v.capacity) || 12, plan: moved ? { ...plan, from: since } : plan }; let id = g?.id ?? 0;
+    const form = { name: v.name, course_id: v.course ? Number(v.course) : null, branch_id: branch, teacher_id: Number(v.teacher), price: Number(v.price), capacity: Number(v.capacity) || 12, plan: moved ? { ...plan, from: since } : plan, reprice: dearer && reprice }; let id = g?.id ?? 0;
     save.run(async () => { if (g) await updateGroup(g.id, form); else id = await createGroup(form); }, 'Saqlandi', () => { onClose(); if (!g) go(`/guruhlar/${id}`); });
   }
   const people = (teacher: boolean) => teachers.filter((t) => t.teacher === teacher).map((t) => ({ value: String(t.id), label: t.name }));
@@ -43,6 +44,7 @@ export function GroupForm({ g, onClose }: { g?: GroupRow; onClose: () => void })
           <NumberInput label="Oylik narxi" placeholder="300 000" withAsterisk min={0} step={10_000} allowDecimal={false} thousandSeparator=" " suffix=" so'm" value={v.price} onChange={(price) => setV({ ...v, price })} />
           <NumberInput label="Nechta o'rin" min={1} max={200} allowDecimal={false} value={v.capacity} onChange={(capacity) => setV({ ...v, capacity })} />
         </Row>
+        {dearer && <Checkbox label="Shu oyning hisobi ham yangi narxda" description="Belgilanmasa, yangi narx keyingi oydan boshlanadi" checked={reprice} onChange={(e) => setReprice(e.currentTarget.checked)} />}
       </Form>
     </Sheet>
   );

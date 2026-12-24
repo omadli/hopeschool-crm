@@ -8,6 +8,7 @@ pub mod journal;
 pub mod letter;
 pub mod look;
 pub mod migration;
+pub mod money;
 pub mod notice;
 pub mod panel;
 pub mod photo;
@@ -135,6 +136,11 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(todo::update_todo))
         .routes(routes!(todo::finish_todo))
         .routes(routes!(todo::remove_todo))
+        .routes(routes!(money::overview, money::save_due_day))
+        .routes(routes!(money::receipts, money::create_receipt))
+        .routes(routes!(money::cancel_receipt))
+        .routes(routes!(money::student_money))
+        .routes(routes!(money::debtors))
 }
 
 pub fn router(state: AppState) -> Router {
