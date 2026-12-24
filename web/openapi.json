@@ -4658,6 +4658,376 @@
           }
         }
       }
+    },
+    "/api/wages": {
+      "get": {
+        "operationId": "wages",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "Oyning istalgan kuni. Bo'sh: joriy oy",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WageRow"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wages/{id}": {
+      "get": {
+        "operationId": "wage_one",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "description": "Oyning istalgan kuni. Bo'sh: joriy oy",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WagePerson"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wages/{id}/close": {
+      "post": {
+        "operationId": "close_wage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WageCloseForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wages/{id}/pay": {
+      "post": {
+        "operationId": "pay_wage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wages/{id}/rate": {
+      "put": {
+        "summary": "Yopilmagan hamma oylar yangi stavkada hisoblanadi.",
+        "operationId": "save_rate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wages/{id}/reopen": {
+      "post": {
+        "summary": "Qotgan hisob olib tashlanadi, eski summasi tarixda qoladi.",
+        "operationId": "reopen_wage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5688,6 +6058,20 @@
           },
           "note": {
             "type": "string"
+          },
+          "paid_month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "person": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Maosh bo'lsa: kimga va qaysi oy uchun"
           },
           "reversal": {
             "type": "boolean",
@@ -7204,6 +7588,96 @@
           }
         }
       },
+      "Pay": {
+        "type": "string",
+        "enum": [
+          "fixed",
+          "lesson",
+          "percent"
+        ]
+      },
+      "Payout": {
+        "type": "object",
+        "required": [
+          "id",
+          "day",
+          "amount",
+          "cash",
+          "note",
+          "who",
+          "cancelled"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "cash": {
+            "type": "boolean"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
+      "PayoutForm": {
+        "type": "object",
+        "required": [
+          "month",
+          "amount",
+          "cash",
+          "day",
+          "note",
+          "key"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Qaysi filial kassasidan. Kartada xodimning o'z filiali yoziladi"
+          },
+          "cash": {
+            "type": "boolean"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "key": {
+            "type": "string",
+            "description": "Tugma ikki marta bosilsa ham bitta yozuv"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "Qaysi oy uchun"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
       "PlanForm": {
         "type": "object",
         "required": [
@@ -7416,6 +7890,29 @@
           }
         }
       },
+      "RateForm": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Pay",
+                "description": "Bo'sh: maosh hisoblanmaydi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Reach": {
         "type": "object",
         "required": [
@@ -7581,6 +8078,18 @@
           },
           "who": {
             "type": "string"
+          }
+        }
+      },
+      "ReopenForm": {
+        "type": "object",
+        "required": [
+          "month"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -8451,6 +8960,218 @@
               "$ref": "#/components/schemas/TodoPerson"
             },
             "description": "Kimlarga bera oladi"
+          }
+        }
+      },
+      "WageCloseForm": {
+        "type": "object",
+        "required": [
+          "month",
+          "amount",
+          "extra",
+          "note"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ekranda ko'ringan summa: shu orada o'zgargan bo'lsa, yopilmaydi"
+          },
+          "extra": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mukofot yoki ushlab qolingan (manfiy). Bo'lsa, izohi majburiy"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "WageGroup": {
+        "type": "object",
+        "required": [
+          "name",
+          "lessons",
+          "money"
+        ],
+        "properties": {
+          "lessons": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "money": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Faqat foizda ishlaydiganda, aks holda nol"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "WageMonth": {
+        "type": "object",
+        "required": [
+          "month",
+          "value",
+          "lessons",
+          "money",
+          "amount",
+          "extra",
+          "note",
+          "closed",
+          "late",
+          "paid"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Hisoblangani"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "extra": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Yopishda qo'shilgan yoki ushlab qolingan (manfiy)"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Pay",
+                "description": "Bo'sh: stavkasi belgilanmagan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "late": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Yopilgandan keyin kiritilgan yozuvlar qancha o'zgartirgan bo'lardi"
+          },
+          "lessons": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Davomati kiritilgan darslari"
+          },
+          "money": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Guruhlariga tushgan pul. Faqat foizda ishlaydiganda, aks holda nol"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "So'm yoki foiz"
+          }
+        }
+      },
+      "WagePerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "value",
+          "months",
+          "groups",
+          "payouts"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WageGroup"
+            },
+            "description": "Tanlangan oy qaysi guruhlardan yig'ilgan"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Pay",
+                "description": "Hozirgi stavkasi. Yopilgan oyniki `months` ichida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WageMonth"
+            },
+            "description": "Tanlangan oy va undan oldingi beshtasi, yangisi birinchi"
+          },
+          "name": {
+            "type": "string"
+          },
+          "payouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Payout"
+            },
+            "description": "Tanlangan oy uchun berilgani, yangisi birinchi"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "WageRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "now"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "now": {
+            "$ref": "#/components/schemas/WageMonth"
           }
         }
       }

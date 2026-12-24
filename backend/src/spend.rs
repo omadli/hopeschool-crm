@@ -18,19 +18,24 @@ use crate::{
     audit::{self, Kind, PAGE, has},
     auth::{Area, Me},
     clean,
-    entity::{branch, expense, list_item, receipt},
+    entity::{branch, expense, list_item, receipt, staff},
     groups,
     money::first,
     panel::money,
-    timetable::{day_text, today},
+    timetable::{day_text, month_text, today},
 };
 
+/// Maosh faqat uni ko'rish huquqi borga chiqadi.
+fn open_kinds(me: &Me) -> Condition {
+    let hidden = (!me.can(Area::Maosh, 1)).then(|| expense::Column::PaidTo.is_null());
+    Condition::all().add_option(hidden)
+}
 /// Filial xodimi faqat o'z filialinikini, qolganlar hammasini va umumiyni ko'radi.
 fn seen(me: &Me, branch: Option<i64>) -> Condition {
     [me.branch_id, branch]
         .into_iter()
         .flatten()
-        .fold(Condition::all(), |c, b| {
+        .fold(open_kinds(me), |c, b| {
             c.add(expense::Column::BranchId.eq(b))
         })
 }
@@ -75,6 +80,15 @@ pub async fn create_expense(
     me: Me,
     Json(f): Json<ExpenseForm>,
 ) -> Result<Json<i64>, ApiError> {
+    write(&s.db, &me, f, None).await
+}
+/// `wage`: maosh bo'lsa, kimga va qaysi oy uchun.
+pub(crate) async fn write(
+    db: &DatabaseConnection,
+    me: &Me,
+    f: ExpenseForm,
+    wage: Option<(&staff::Model, NaiveDate)>,
+) -> Result<Json<i64>, ApiError> {
     me.need(Area::Moliya, 2)?;
     if me.branch_id.is_some() && me.branch_id != f.branch_id {
         return Err(ApiError::Forbidden);
@@ -96,14 +110,16 @@ pub async fn create_expense(
     if note.chars().count() > 300 {
         return Err(ApiError::Invalid("Matn juda uzun"));
     }
-    let txn = groups::lock(&s.db).await?;
+    let (paid_to, paid_month) = (wage.map(|w| w.0.id), wage.map(|w| w.1));
+    let txn = groups::lock(db).await?;
     let old = expense::Entity::find()
         .filter(expense::Column::Key.eq(&f.key))
         .one(&txn)
         .await?;
     if let Some(x) = old {
         let same = (x.kind_id, x.amount, x.branch_id, x.cash)
-            == (f.kind_id, f.amount, f.branch_id, f.cash);
+            == (f.kind_id, f.amount, f.branch_id, f.cash)
+            && (x.paid_to, x.paid_month) == (paid_to, paid_month);
         return same.then_some(Json(x.id)).ok_or(ApiError::Conflict(
             "Bu xarajat yozilgan, sahifani yangilang",
         ));
@@ -115,7 +131,7 @@ pub async fn create_expense(
         .await?
         .ok_or(ApiError::Invalid("Xarajat turini tanlang"))?;
     // Kimga berilgani bog'lanmasa, o'qituvchining hisobidan ayirib bo'lmaydi.
-    if kind.key.as_deref() == Some("salary") {
+    if (kind.key.as_deref() == Some("salary")) != wage.is_some() {
         return Err(ApiError::Invalid("Maosh bu yerdan yozilmaydi"));
     }
     let place = match f.branch_id {
@@ -134,6 +150,9 @@ pub async fn create_expense(
         "karta yoki hisobdan"
     };
     let mut changes = vec![format!("{} so'm, {from}, {place}", money(f.amount))];
+    if let Some(m) = paid_month {
+        changes.push(format!("Oy: {}", month_text(m)));
+    }
     if f.day != now {
         changes.push(format!("Sanasi: {}", day_text(f.day)));
     }
@@ -147,6 +166,8 @@ pub async fn create_expense(
         cash: Set(f.cash),
         day: Set(f.day),
         note: Set(note),
+        paid_to: Set(paid_to),
+        paid_month: Set(paid_month),
         reverses_id: Set(None),
         key: Set(f.key),
         staff_id: Set(me.staff_id),
@@ -156,8 +177,11 @@ pub async fn create_expense(
     })
     .exec(&txn)
     .await?;
-    let what = format!("Xarajat: {}", kind.name);
-    audit::write(&txn, Some(&me), Kind::Add, what, changes).await?;
+    let what = match wage {
+        Some((person, _)) => format!("Maosh berildi: {}", person.name),
+        None => format!("Xarajat: {}", kind.name),
+    };
+    audit::write(&txn, Some(me), Kind::Add, what, changes).await?;
     txn.commit().await?;
     Ok(Json(done.last_insert_id))
 }
@@ -187,6 +211,10 @@ pub async fn cancel_expense(
         format!("{} so'm, {}", money(x.amount), day_text(x.day)),
         format!("Sababi: {reason}"),
     ];
+    let person = match x.paid_to {
+        Some(p) => staff::Entity::find_by_id(p).one(&txn).await?,
+        None => None,
+    };
     let mut row: expense::ActiveModel = x.into();
     row.id = NotSet;
     row.reverses_id = Set(Some(id));
@@ -198,7 +226,10 @@ pub async fn cancel_expense(
     row.at = Set(Utc::now());
     expense::Entity::insert(row).exec(&txn).await?;
     let name = kind.map(|k| k.name).unwrap_or_default();
-    let what = format!("Xarajat bekor qilindi: {name}");
+    let what = match person {
+        Some(p) => format!("Maosh bekor qilindi: {}", p.name),
+        None => format!("Xarajat bekor qilindi: {name}"),
+    };
     audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
     Ok(txn.commit().await?)
 }
@@ -222,6 +253,9 @@ pub struct ExpenseRow {
     pub cash: bool,
     pub day: NaiveDate,
     pub note: String,
+    /// Maosh bo'lsa: kimga va qaysi oy uchun
+    pub person: Option<String>,
+    pub paid_month: Option<NaiveDate>,
     pub who: String,
     /// Boshqa yozuvni bekor qiladi, summasi ayiriladi
     pub reversal: bool,
@@ -272,6 +306,13 @@ pub async fn expenses(
         .into_iter()
         .filter_map(|x| x.reverses_id)
         .collect();
+    let names: BTreeMap<i64, String> = staff::Entity::find()
+        .filter(staff::Column::Id.is_in(rows.iter().filter_map(|x| x.paid_to)))
+        .all(&s.db)
+        .await?
+        .into_iter()
+        .map(|p| (p.id, p.name))
+        .collect();
     let row = |x: expense::Model| ExpenseRow {
         cancelled: gone.contains(&x.id),
         id: x.id,
@@ -280,6 +321,8 @@ pub async fn expenses(
         amount: x.amount,
         cash: x.cash,
         day: x.day,
+        person: x.paid_to.and_then(|p| names.get(&p).cloned()),
+        paid_month: x.paid_month,
         note: x.note,
         who: x.who,
         reversal: x.reverses_id.is_some(),
@@ -384,7 +427,7 @@ pub async fn finance(
         }
     }
     let shared = if me.branch_id.is_none() && f.branch.is_some() {
-        let common = Condition::all().add(expense::Column::BranchId.is_null());
+        let common = open_kinds(&me).add(expense::Column::BranchId.is_null());
         let all = sums(&s.db, within(common, month)).await?;
         all.iter().map(|x| x.2).sum()
     } else {

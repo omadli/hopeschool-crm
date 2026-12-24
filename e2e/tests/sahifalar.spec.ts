@@ -6,7 +6,7 @@ for (const [width, scheme] of [[1440, 'light'], [768, 'dark'], [360, 'light'], [
     const s = await school(page);
     await page.addInitScript((x) => localStorage.setItem('mantine-color-scheme-value', x), scheme);
     await page.setViewportSize({ width, height: 800 });
-    for (const url of ['/', `/davomat?guruh=${s.group.id}`, `/davomat?guruh=${s.group.id}&qism=baho`, '/jadval', '/guruhlar', `/guruhlar/${s.group.id}`, '/oquvchilar', `/oquvchilar/${s.pupils[0].id}`, '/qoldirganlar', '/tolovlar', '/qarzdorlar', '/chegirmalar', '/kassa', '/moliya', '/xodimlar', '/sozlamalar', '/sozlamalar?bolim=filial', '/sozlamalar?bolim=kurs', '/sozlamalar?bolim=bayram', '/tarix', '/arxiv', '/profil']) {
+    for (const url of ['/', `/davomat?guruh=${s.group.id}`, `/davomat?guruh=${s.group.id}&qism=baho`, '/jadval', '/guruhlar', `/guruhlar/${s.group.id}`, '/oquvchilar', `/oquvchilar/${s.pupils[0].id}`, '/qoldirganlar', '/tolovlar', '/qarzdorlar', '/chegirmalar', '/kassa', '/moliya', '/maosh', '/xodimlar', '/sozlamalar', '/sozlamalar?bolim=filial', '/sozlamalar?bolim=kurs', '/sozlamalar?bolim=bayram', '/tarix', '/arxiv', '/profil']) {
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('[aria-busy]')).toHaveCount(0);

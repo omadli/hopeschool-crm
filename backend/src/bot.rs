@@ -53,6 +53,7 @@ impl Topic {
             "Kassa",
             "Xarajat:",
             "Xarajat bekor",
+            "Maosh",
         ]) {
             MONEY
         } else {
@@ -252,7 +253,13 @@ impl Bot {
                 _ => "✏️",
             };
             let mut one = format!("{sign} {}\n", a.what);
-            for change in serde_json::from_str::<Vec<String>>(&a.changes).unwrap_or_default() {
+            // Kim qancha olishi guruhga yozilmaydi, faqat saytda ko'rinadi.
+            let lines = if a.what.starts_with("Maosh") {
+                "[]"
+            } else {
+                &a.changes
+            };
+            for change in serde_json::from_str::<Vec<String>>(lines).unwrap_or_default() {
                 one += &format!("    {change}\n");
             }
             one += &format!("    {}, {}", a.who, clock(a.at));
