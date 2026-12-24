@@ -5892,6 +5892,39 @@
           }
         }
       },
+      "Due": {
+        "type": "object",
+        "description": "Ota-onaga ko'rinadigani: bitta guruhga to'lanishi kerak bo'lgan pul.",
+        "required": [
+          "group_id",
+          "debt",
+          "left"
+        ],
+        "properties": {
+          "debt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Muddati o'tgani"
+          },
+          "due": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Eng yaqin muddat, `left` bo'lsa"
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Muddati kelmagani"
+          }
+        }
+      },
       "DueForm": {
         "type": "object",
         "required": [
@@ -6154,6 +6187,7 @@
           "coming",
           "holidays",
           "marks",
+          "money",
           "tasks"
         ],
         "properties": {
@@ -6182,6 +6216,13 @@
               "$ref": "#/components/schemas/StudentMark"
             },
             "description": "Yangisi oldinda. O'qituvchi izohi faqat ota-onaga beriladi"
+          },
+          "money": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Due"
+            },
+            "description": "To'lanmagani, faqat ota-onaga beriladi"
           },
           "parent": {
             "type": "boolean"

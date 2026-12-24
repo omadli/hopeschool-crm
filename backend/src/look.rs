@@ -10,7 +10,8 @@ use crate::{
 };
 
 /// Matnda shu belgilar turadi, yuborishda animatsion nusxasiga almashadi.
-const EMOJI: [(char, &str); 28] = [
+const EMOJI: [(char, &str); 29] = [
+    ('💰', "5350452584119279096"),
     ('➕', "5226945370684140473"),
     ('🗂', "5431736674147114227"),
     ('🔄', "5264727218734524899"),

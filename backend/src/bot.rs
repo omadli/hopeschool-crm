@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, TimeDelta, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use reqwest::{
     Client,
@@ -21,16 +21,18 @@ use sha2::Sha256;
 use crate::auth::TELEGRAM;
 use crate::entity::{audit, bot_state, lesson, login, photo, staff, study_group};
 use crate::look::{blue, html, key};
+use crate::timetable::tashkent;
 
 // Kaliti, nomi va Telegram'ning tayyor animatsion ikoni (getForumTopicIconStickers).
 const PEOPLE: Topic = Topic("odamlar", "Yangi odamlar", "5386435923204382258");
 const STUDY: Topic = Topic("oquv", "O'quv ishlari", "5350481781306958339");
 const MONEY: Topic = Topic("pul", "To'lovlar", "5350452584119279096");
+const REPORT: Topic = Topic("hisobot", "Kunlik hisobot", "5350305691942788490");
 const OFFICE: Topic = Topic("boshqaruv", "Xodimlar va sozlamalar", "5348227245599105972");
 const LOGINS: Topic = Topic("kirish", "Kirishlar", "5418115271267197333");
 const PHOTOS: Topic = Topic("rasm", "Vazifa rasmlari", "5310039132297242441");
 const ERRORS: Topic = Topic("xato", "Xatolar", "5377498341074542641");
-const TOPICS: [Topic; 7] = [PEOPLE, STUDY, MONEY, OFFICE, LOGINS, PHOTOS, ERRORS];
+const TOPICS: [Topic; 8] = [PEOPLE, STUDY, MONEY, REPORT, OFFICE, LOGINS, PHOTOS, ERRORS];
 
 #[derive(Clone, Copy, PartialEq)]
 struct Topic(&'static str, &'static str, &'static str);
@@ -222,6 +224,20 @@ impl Bot {
         }
         self.logins(db, before).await?;
         self.photos(db).await
+    }
+
+    /// Soat 21:00 dan keyin, kuniga bir marta.
+    pub async fn report(&self, db: &DatabaseConnection, now: DateTime<Utc>) -> Result<(), Fail> {
+        const DONE: &str = "hisobot";
+        let (day, time) = tashkent(now);
+        let today = i64::from(day.num_days_from_ce());
+        if time.as_str() < "21:00" || get(db, DONE).await? == Some(today) {
+            return Ok(());
+        }
+        if let Some(text) = crate::nudge::report(db, now).await? {
+            self.say(db, REPORT, text).await?;
+        }
+        put(db, DONE, today).await
     }
 
     async fn actions(
@@ -426,13 +442,13 @@ fn device(agent: &str) -> &'static str {
     kind.map_or("noma'lum qurilma", |x| x.1)
 }
 
-async fn get(db: &DatabaseConnection, key: &str) -> Result<Option<i64>, DbErr> {
+pub(crate) async fn get(db: &DatabaseConnection, key: &str) -> Result<Option<i64>, DbErr> {
     let row = bot_state::Entity::find_by_id(key.to_owned())
         .one(db)
         .await?;
     Ok(row.map(|r| r.value))
 }
-async fn put(db: &DatabaseConnection, key: &str, value: i64) -> Result<(), Fail> {
+pub(crate) async fn put(db: &DatabaseConnection, key: &str, value: i64) -> Result<(), Fail> {
     let row = bot_state::ActiveModel {
         key: Set(key.into()),
         value: Set(value),
@@ -520,7 +536,10 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>) {
         if !matches!(take_turn(&db, GROUP_TURN).await, Ok(true)) {
             continue;
         }
-        let result = bot.tick(&db, TimeDelta::seconds(10)).await;
+        let mut result = bot.tick(&db, TimeDelta::seconds(10)).await;
+        if result.is_ok() {
+            result = bot.report(&db, Utc::now()).await;
+        }
         end_turn(&db, GROUP_TURN, result).await;
     }
 }

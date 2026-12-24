@@ -300,6 +300,22 @@ export interface Discounts {
   total: number;
 }
 
+/**
+ * Ota-onaga ko'rinadigani: bitta guruhga to'lanishi kerak bo'lgan pul.
+ */
+export interface Due {
+  /** Muddati o'tgani */
+  debt: number;
+  /**
+     * Eng yaqin muddat, `left` bo'lsa
+     * @nullable
+     */
+  due?: string | null;
+  group_id: number;
+  /** Muddati kelmagani */
+  left: number;
+}
+
 export interface DueForm {
   /**
      * 1 dan 28 gacha
@@ -450,6 +466,8 @@ export interface Family {
   holidays: Off[];
   /** Yangisi oldinda. O'qituvchi izohi faqat ota-onaga beriladi */
   marks: StudentMark[];
+  /** To'lanmagani, faqat ota-onaga beriladi */
+  money: Due[];
   parent: boolean;
   /** Belgilar shu kundan beri: uch oy oldingi oyning boshi */
   since: string;

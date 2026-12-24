@@ -36,7 +36,10 @@ pub struct Till {
     /// Hozir bo'lishi kerak. Kartaga to'langani naqd qaytarilsa, manfiy chiqishi mumkin
     pub must: i64,
 }
-async fn count<C: ConnectionTrait>(db: &C, branch_id: i64) -> Result<(Till, [i64; 2]), DbErr> {
+pub(crate) async fn count<C: ConnectionTrait>(
+    db: &C,
+    branch_id: i64,
+) -> Result<(Till, [i64; 2]), DbErr> {
     use sea_orm::ExprTrait;
     let last = till_close::Entity::find()
         .filter(till_close::Column::BranchId.eq(branch_id))

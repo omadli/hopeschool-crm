@@ -153,6 +153,7 @@ async fn works_the_same_on_both_databases() {
     todos(&db, &mut owner).await;
     telegram_cabinet(&db, &mut owner).await;
     till(&apps, &mut owner, &study).await;
+    nudges(&db, &mut owner).await;
     wages(&db, &apps, &mut owner).await;
     webhook(&db, &apps).await;
 }
@@ -2377,7 +2378,7 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let calls = fake.calls.lock().unwrap().clone();
     let count = |m: &str| calls.iter().filter(|c| c.0 == m).count();
-    assert_eq!((count("createForumTopic"), count("sendMessage")), (7, 0));
+    assert_eq!((count("createForumTopic"), count("sendMessage")), (8, 0));
     while crm::entity::photo::Entity::find()
         .filter(crm::entity::photo::Column::FileId.is_null())
         .count(db)
@@ -2753,6 +2754,30 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         text.contains(": 5, Oila") && !text.contains("Zo'r"),
         "{text}"
     );
+    // Qarz faqat ota-onaga ko'rinadi, o'quvchi tugma nomini yozsa ham bilmaydi.
+    let debt = "INSERT INTO charge (student_id, group_id, month, price, lessons, of_lessons, amount, discount, due) \
+        SELECT s.id, g.id, '2020-01-01', 123000, 1, 1, 123000, 0, '2020-01-10' FROM student s, study_group g WHERE s.name = 'Nodira' AND g.name = 'Oila'";
+    db.execute_unprepared(debt).await.unwrap();
+    let (text, keys) = press(501, "💰 To'lov").await;
+    assert!(
+        text.contains("Nodira") && text.contains("123 000 so'm, muddati o'tgan"),
+        "{text}"
+    );
+    assert!(keys.contains("To'lov"), "{keys}");
+    let (text, keys) = press(503, "💰 To'lov").await;
+    assert!(
+        !text.contains("so'm") && !keys.contains("To'lov"),
+        "{text} {keys}"
+    );
+    let kid = student_id(db, "Nodira").await;
+    for (phone, sees) in [("955550009", true), ("955550001", false)] {
+        let kids = crm::family::kids(db, phone).await.unwrap();
+        let kid = kids.iter().find(|k| k.id == kid).unwrap();
+        let money = crm::family::view(db, kid).await.unwrap().money;
+        assert_eq!(money.iter().any(|m| m.debt == 123_000), sees, "{phone}");
+    }
+    let sql = "DELETE FROM charge WHERE month = '2020-01-01'";
+    db.execute_unprepared(sql).await.unwrap();
     let (text, _) = press(501, "📝 Uyga vazifa").await;
     assert!(
         text.contains("Unit 9") && text.contains("rasmi bor"),
@@ -3845,6 +3870,145 @@ async fn till(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
         (&whole["months"], &whole["shared"]),
         (&own["months"], &json!(77_000))
     );
+}
+
+async fn student_id(db: &DatabaseConnection, name: &str) -> i64 {
+    use crm::entity::student;
+    let row = student::Entity::find().filter(student::Column::Name.eq(name));
+    row.one(db).await.unwrap().unwrap().id
+}
+/// To'lov eslatmasi, yopilmagan kassa va kunlik hisobot. Kassustoz filialida yopilmagan harakat `till` dan qolgan.
+async fn nudges(db: &DatabaseConnection, owner: &mut Browser) {
+    use crm::{bot::Bot, nudge};
+    let (fake, url) = Fake::start().await;
+    let bot = Bot::new(&url, "TOKEN", Some(-100)).unwrap();
+    let today = crm::timetable::today();
+    let at = |n: i64, time: &str| {
+        let day = today + chrono::Duration::days(n);
+        let local = format!("{day}T{time}:00+05:00");
+        local.parse::<chrono::DateTime<chrono::Utc>>().unwrap()
+    };
+    // Shu odamga ketganlari
+    let sent = |chat: i64| {
+        let calls = fake.calls.lock().unwrap();
+        let own = calls
+            .iter()
+            .filter(|c| c.1.contains(&format!("\r\n\r\n{chat}\r\n")));
+        own.map(|c| c.1.clone()).collect::<Vec<_>>()
+    };
+    let clear = || fake.calls.lock().unwrap().clear();
+
+    let kid = async |owner: &mut Browser, name: &str, phone: &str| {
+        let body = json!({"name": name, "phone": phone, "parent_name": "", "parent_phone": "977000009", "group_id": null, "trial": false});
+        let (status, id) = owner.send("POST", "/api/students", body).await;
+        assert_eq!(status, OK, "{id}");
+        id.as_i64().unwrap()
+    };
+    let first = kid(owner, "Eslatma Bir", "977000001").await;
+    let second = kid(owner, "Eslatma Ikki", "").await;
+    let charge = async |id: i64, month: &str, amount: i64, due: i64| {
+        let due = today + chrono::Duration::days(due);
+        let sql = format!(
+            "INSERT INTO charge (student_id, group_id, month, price, lessons, of_lessons, amount, discount, due) \
+             SELECT {id}, id, '{month}', {amount}, 1, 1, {amount}, 0, '{due}' FROM study_group WHERE name = 'Kassa guruh'"
+        );
+        db.execute_unprepared(&sql).await.unwrap();
+    };
+    charge(first, "2020-01-01", 310_000, 5).await;
+    for (chat, phone) in [
+        (701, "977000009"), // ota-ona
+        (702, "977000001"), // o'quvchining o'zi
+        (703, "974000002"), // kassir
+        (704, "900000001"), // rahbar
+    ] {
+        let sql = format!(
+            "INSERT INTO chat (telegram_id, phone, linked_at) VALUES ({chat}, '{phone}', '2026-01-01 00:00:00+00:00')"
+        );
+        db.execute_unprepared(&sql).await.unwrap();
+    }
+    let debts = async |n: i64, time: &str| {
+        clear();
+        nudge::debts(db, &bot, at(n, time)).await.unwrap();
+        assert!(sent(702).is_empty(), "qarz o'quvchining o'ziga bormaydi");
+        sent(701)
+    };
+    // Muddatga 5 kun bor, keyin 3 kun qoladi. Kechasi bezovta qilinmaydi.
+    assert!(debts(0, "10:00").await.is_empty());
+    assert!(debts(2, "09:59").await.is_empty());
+    let wait =
+        json!({"ok": false, "description": "Too Many Requests", "parameters": {"retry_after": 7}});
+    // Navbat boshqa odamniki bo'lishi mumkin: hammasiga band deb javob beramiz.
+    *fake.next.lock().unwrap() = Some(wait);
+    assert!(nudge::debts(db, &bot, at(2, "10:00")).await.is_err());
+    let got = debts(2, "10:01").await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    let due = (today + chrono::Duration::days(5)).format("%d.%m.%Y");
+    assert!(
+        got[0].contains(&format!("310 000 so'm, {due} gacha")),
+        "{got:?}"
+    );
+    assert!(!got[0].contains("o'tgan") && !got[0].contains("Ikki"));
+    assert!(debts(2, "10:02").await.is_empty());
+    assert!(debts(3, "10:00").await.is_empty());
+    // Ikkinchi farzandning muddati o'tgan: bitta xabarda ikkalasi, keyin haftada bir.
+    charge(second, "2020-01-01", 250_000, -1).await;
+    let got = debts(4, "10:00").await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(
+        got[0].contains("250 000 so'm, muddati o'tgan") && got[0].contains("Eslatma Bir"),
+        "{got:?}"
+    );
+    assert!(debts(10, "10:00").await.is_empty());
+    assert_eq!(debts(11, "10:00").await.len(), 1);
+    // To'landi: qayta so'ralmaydi.
+    let sql = format!("DELETE FROM charge WHERE student_id IN ({first}, {second})");
+    db.execute_unprepared(&sql).await.unwrap();
+    assert!(debts(18, "10:00").await.is_empty());
+
+    let tills = async |n: i64, time: &str| {
+        clear();
+        nudge::tills(db, &bot, at(n, time)).await.unwrap();
+        let about = |chat| {
+            let list = sent(chat);
+            list.iter().filter(|t| t.contains("Kassustoz")).count()
+        };
+        (about(703), about(704))
+    };
+    assert_eq!(tills(0, "19:59").await, (0, 0));
+    assert_eq!(tills(0, "20:00").await, (1, 0));
+    assert_eq!(tills(0, "20:01").await, (0, 0));
+    // Kassir botga ulanmagan: rahbar biladi.
+    let sql = "DELETE FROM chat WHERE telegram_id = 703";
+    db.execute_unprepared(sql).await.unwrap();
+    assert_eq!(tills(1, "20:00").await, (0, 1));
+
+    // Kunlik hisobot guruhga, bir marta.
+    let report = async |time: &str| {
+        clear();
+        bot.report(db, at(0, time)).await.unwrap();
+        sent(-100)
+    };
+    assert!(report("20:59").await.is_empty());
+    let got = report("21:00").await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(
+        got[0].contains("Kunlik hisobot") && got[0].contains("Kassustoz"),
+        "{got:?}"
+    );
+    assert!(report("21:01").await.is_empty());
+    // Maosh summasi hisobotdan bilinmaydi, hech narsa bo'lmagan kunda hisobot yo'q.
+    let text = nudge::report(db, at(0, "21:00")).await.unwrap().unwrap();
+    let wage = "INSERT INTO expense (kind_id, amount, cash, day, note, paid_to, paid_month, key, staff_id, who, at) \
+        SELECT kind_id, 987000, cash, day, '', staff_id, day, 'eslatma-maosh', staff_id, who, at FROM expense WHERE id = (SELECT MAX(id) FROM expense)";
+    db.execute_unprepared(wage).await.unwrap();
+    let after = nudge::report(db, at(0, "21:00")).await.unwrap().unwrap();
+    assert_eq!(text, after);
+    let sql = "DELETE FROM expense WHERE key = 'eslatma-maosh'";
+    db.execute_unprepared(sql).await.unwrap();
+    let old = nudge::report(db, at(-3000, "21:00")).await.unwrap();
+    assert_eq!(old, None);
+    let sql = "DELETE FROM chat WHERE telegram_id > 700 AND telegram_id < 705";
+    db.execute_unprepared(sql).await.unwrap();
 }
 
 async fn wages(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser) {

@@ -11,7 +11,7 @@ use crate::{
     family::{self, Family, Kid},
     groups, journal,
     look::{self, BOLD, Widget, blue, key, quote},
-    settings,
+    nudge, settings,
     timetable::{day_text, today},
 };
 
@@ -19,6 +19,7 @@ const PLAN: &str = "Dars jadvali";
 const VISITS: &str = "Davomat";
 const GRADES: &str = "Baholar";
 const TASKS: &str = "Uyga vazifa";
+const PAY: &str = "To'lov";
 const LESSONS: &str = "Bugungi darslar";
 const CABINET: &str = "Kabinet";
 const PARENT: &str = "Ota-onasiman";
@@ -76,6 +77,9 @@ impl Person {
         if !self.kids.is_empty() {
             rows.push(vec![key('📆', PLAN), key('✅', VISITS)]);
             rows.push(vec![key('⭐', GRADES), key('📝', TASKS)]);
+        }
+        if self.kids.iter().any(|k| k.parent) {
+            rows.push(vec![key('💰', PAY)]);
         }
         if self.schedule().is_some() {
             rows.push(vec![key('📚', LESSONS)]);
@@ -171,17 +175,20 @@ impl Person {
         if let (true, Some((w, r))) = (is(button, LESSONS), self.schedule()) {
             return lessons(db, w, r).await.map(Some);
         }
-        let writers: [(&str, Write); 4] = [
+        let writers: [(&str, Write); 5] = [
             (PLAN, plan),
             (VISITS, visits),
             (GRADES, grades),
             (TASKS, tasks),
+            (PAY, pay),
         ];
         let Some((_, write)) = writers.iter().find(|(name, _)| is(button, name)) else {
             return Ok(None);
         };
         let mut parts = vec![];
-        for kid in &self.kids {
+        // Qarzni faqat ota-ona ko'radi.
+        let own = |k: &&Kid| k.parent || !is(button, PAY);
+        for kid in self.kids.iter().filter(own) {
             let f = family::view(db, kid).await?;
             parts.push(format!("{BOLD}👤 {}\n\n{}", kid.name, write(&f)));
         }
@@ -294,6 +301,10 @@ fn grades(f: &Family) -> String {
         )
     });
     or(lines.collect(), "Hali baho qo'yilmagan")
+}
+fn pay(f: &Family) -> String {
+    let lines = f.money.iter().map(|d| nudge::line(d, group(f, d.group_id)));
+    or(lines.collect(), "✅ Hammasi to'langan")
 }
 fn tasks(f: &Family) -> String {
     let lines = f.tasks.iter().take(5).map(|t| {

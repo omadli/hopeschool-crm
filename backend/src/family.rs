@@ -22,6 +22,7 @@ use crate::{
     entity::{account, enroll, lesson, mark, photo, staff, student, study_group},
     groups,
     journal::StudentMark,
+    money::{self, Due},
     students,
 };
 
@@ -137,6 +138,8 @@ pub struct Family {
     pub holidays: Vec<Off>,
     /// Yangisi oldinda. O'qituvchi izohi faqat ota-onaga beriladi
     pub marks: Vec<StudentMark>,
+    /// To'lanmagani, faqat ota-onaga beriladi
+    pub money: Vec<Due>,
     /// Oxirgi vazifalar, yangisi oldinda
     pub tasks: Vec<Task>,
 }
@@ -165,7 +168,7 @@ pub async fn family(
     Ok(Json(view(&s.db.begin().await?, kid).await?))
 }
 /// Kabinet ham, botdagi tugmalar ham shundan oladi.
-pub(crate) async fn view<C: ConnectionTrait>(txn: &C, kid: &Kid) -> Result<Family, DbErr> {
+pub async fn view<C: ConnectionTrait>(txn: &C, kid: &Kid) -> Result<Family, DbErr> {
     let enrolls = enrolls_of(txn, kid.id).await?;
     let open: BTreeMap<i64, &enroll::Model> = enrolls
         .iter()
@@ -276,6 +279,11 @@ pub(crate) async fn view<C: ConnectionTrait>(txn: &C, kid: &Kid) -> Result<Famil
         day: l.day,
         text: l.homework,
     });
+    let money = if kid.parent {
+        money::dues(txn, Some(kid.id)).await?
+    } else {
+        vec![]
+    };
     let last = today + Days::new(AHEAD);
     Ok(Family {
         today,
@@ -294,6 +302,7 @@ pub(crate) async fn view<C: ConnectionTrait>(txn: &C, kid: &Kid) -> Result<Famil
             })
             .collect(),
         marks: marks.collect(),
+        money,
         tasks: tasks
             .filter(|t| !t.text.is_empty() || !t.photos.is_empty())
             .take(TASKS)

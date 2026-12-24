@@ -1,13 +1,14 @@
 // Ota-ona va o'quvchi kabineti. Bitta so'rov hamma sahifaga yetadi.
 import { ActionIcon, Badge, Button, Grid, Group as Row, RingProgress, Stack, Text } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
-import { IconBook2, IconBrandTelegram, IconCalendarMonth, IconChecklist, IconChevronLeft, IconChevronRight, IconClock, IconPhone, IconSchool, IconStar } from '@tabler/icons-react';
+import { IconBook2, IconBrandTelegram, IconCalendarMonth, IconCash, IconChecklist, IconChevronLeft, IconChevronRight, IconClock, IconPhone, IconSchool, IconStar } from '@tabler/icons-react';
 import { type ReactNode, useState } from 'react';
 import { Came, type Family, type MarkRow, useCenter, useFamily } from '../api.gen';
 import { addDays, addMonths, dayText, DAYS, daysText, monthText, nearDay, phoneText, share, time, useMine, weekday } from '../lib';
 import { Photos } from '../photo';
 import { GroupTag, MarkIcon } from '../study';
 import { Card, Empty, Face, Head, Line, Load } from '../ui';
+import { som } from './Money';
 
 const stateOf = (m: Pick<MarkRow, 'came' | 'reason'>): [string, string] => (m.came === Came.keldi ? ['Keldi', 'in'] : m.came === Came.kechikdi ? ['Kechikib keldi', 'lt'] : m.reason ? [`Sababli: ${m.reason}`, 'exc'] : ['Kelmadi', 'out']);
 const groupOf = (f: Family, id: number) => f.groups.find((g) => g.id === id)!;
@@ -80,6 +81,16 @@ function Groups({ f }: { f: Family }) {
   const list = f.groups.filter((g) => g.open);
   return <Card icon={IconSchool} title={list.length > 1 ? 'Guruhlar' : 'Guruh'}>{!list.length && <Empty>Hozir guruhda emas</Empty>}{list.map((g) => <Line key={g.id} left={<Face name={g.teacher} />} title={<GroupTag g={g} />} sub={<>O'qituvchi: {g.teacher}<br />{daysText(g.days)}, {g.start}–{g.end}</>} right={g.trial && <Badge variant="light" color="violet" tt="none">Sinov darsi</Badge>} />)}</Card>;
 }
+function Pay({ f }: { f: Family }) {
+  // Yangilash paytida eski server bu maydonni bermasligi mumkin.
+  if (!f.parent || !f.money) return null;
+  return (
+    <Card icon={IconCash} title="To'lov">
+      {!f.money.length && <Empty>Hammasi to'langan</Empty>}
+      {f.money.map((d) => <Line key={d.group_id} title={<GroupTag g={groupOf(f, d.group_id)} />} sub={<>{d.debt > 0 && <Text size="sm" c="red">Muddati o'tgan: {som(d.debt)}</Text>}{d.left > 0 && <Text size="sm">{d.due ? `${dayText(d.due)} gacha: ` : "To'lanadi: "}{som(d.left)}</Text>}</>} />)}
+    </Card>
+  );
+}
 function Contacts() {
   const c = useCenter().data; if (!c) return null;
   const call = (tel?: string) => tel && <Button key={tel} component="a" href={`tel:+998${tel}`} variant="default" leftSection={<IconPhone size={18} />}>{phoneText(tel)}</Button>;
@@ -104,7 +115,7 @@ export function FamilyHome({ full }: { full?: boolean }) {
           />
           <Grid gap="md">
             <Grid.Col span={{ base: 12, md: 7 }}><Stack><Tasks f={f} limit={2} /><Coming f={f} />{full && <Grades f={f} />}</Stack></Grid.Col>
-            <Grid.Col span={{ base: 12, md: 5 }}><Stack><Calendar f={f} /><Groups f={f} /><Contacts /></Stack></Grid.Col>
+            <Grid.Col span={{ base: 12, md: 5 }}><Stack><Pay f={f} /><Calendar f={f} /><Groups f={f} /><Contacts /></Stack></Grid.Col>
           </Grid>
         </>
       );
