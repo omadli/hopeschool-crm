@@ -22,6 +22,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0011),
             Box::new(M0012),
             Box::new(M0013),
+            Box::new(M0014),
         ]
     }
 }
@@ -932,6 +933,51 @@ impl MigrationTrait for M0013 {
             "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
             "CREATE INDEX ix_expense_day ON expense (day)",
             "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0014;
+
+impl MigrationName for M0014 {
+    fn name(&self) -> &str {
+        "m0014_maosh"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0014 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("wage")
+                .col(id())
+                .col(big_integer("staff_id"))
+                .col(date("month"))
+                .col(string("kind"))
+                .col(big_integer("value"))
+                .col(big_integer("lessons"))
+                .col(big_integer("money"))
+                .col(big_integer("amount"))
+                .col(big_integer("extra"))
+                .col(text("note"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .foreign_key(&mut link("staff_id", "staff"))
+                .to_owned(),
+        )
+        .await?;
+        for sql in [
+            "CREATE UNIQUE INDEX ux_wage_month ON wage (staff_id, month)",
+            "ALTER TABLE staff ADD COLUMN pay_kind text",
+            "ALTER TABLE staff ADD COLUMN pay_value BIGINT NOT NULL DEFAULT 0",
+            "ALTER TABLE receipt ADD COLUMN teacher_id BIGINT",
+            "ALTER TABLE expense ADD COLUMN paid_to BIGINT",
+            "ALTER TABLE expense ADD COLUMN paid_month DATE",
+            "CREATE INDEX ix_expense_paid ON expense (paid_to, paid_month)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

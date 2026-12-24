@@ -19,7 +19,7 @@ export const AREAS: Record<Area, { label: string; short?: string; hint: string; 
   sozlamalar: { label: 'Sozlamalar va bot', hint: "Markaz, filial, ro'yxatlar" },
   tarix: { label: 'Tarix va kirishlar', hint: 'Hamma filial va hamma xodim amallari' },
   telefon: { label: "Telefon raqamlarini ko'radi", short: 'Telefonlar', hint: "O'quvchi va ota-ona raqami", teacher: true, extra: true },
-  maosh: { label: "Maoshlarni ko'radi", short: 'Maoshlar', hint: "O'qituvchilar maoshi, o'qituvchi faqat o'zinikini", teacher: true, extra: true },
+  maosh: { label: "Maoshlarni ko'radi", short: 'Maoshlar', hint: "Xodimlar maoshi, o'qituvchi faqat o'zinikini", teacher: true, extra: true },
   kochir: { label: "Darsni ko'chiradi", short: "Dars ko'chirish", hint: 'Bitta darsni boshqa kun yoki vaqtga', teacher: true, extra: true },
   chegirma: { label: 'Chegirma beradi', short: 'Chegirma', hint: "To'lov summasini kamaytiradi", extra: true },
   muzlat: { label: "O'qishni muzlatadi", short: 'Muzlatish', hint: 'Muzlatilgan kunlar uchun pul olinmaydi', extra: true },

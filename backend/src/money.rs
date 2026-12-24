@@ -426,6 +426,7 @@ pub async fn create_receipt(
         student_id: Set(f.student_id),
         group_id: Set(f.group_id),
         branch_id: Set(group.branch_id),
+        teacher_id: Set(Some(group.teacher_id)),
         method_id: Set(f.method_id),
         amount: Set(f.amount),
         back: Set(f.back),

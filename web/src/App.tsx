@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconArchive, IconArrowsExchange, IconBell, IconCalendarWeek, IconCashRegister, IconChecklist, IconDiscount2, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMessage2, IconMoon, IconReceipt, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserDollar, IconUserOff, IconUsers, type Icon } from '@tabler/icons-react';
+import { IconArchive, IconArrowsExchange, IconBell, IconCalendarWeek, IconCashRegister, IconChecklist, IconDiscount2, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMessage2, IconMoon, IconReceipt, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserDollar, IconUserOff, IconUsers, IconWallet, type Icon } from '@tabler/icons-react';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
@@ -32,6 +32,8 @@ const Debtors = lazy(() => import('./pages/Money').then((m) => ({ default: m.Deb
 const Discounts = lazy(() => import('./pages/Relief').then((m) => ({ default: m.Discounts })));
 const Till = lazy(() => import('./pages/Till').then((m) => ({ default: m.Till })));
 const Finance = lazy(() => import('./pages/Finance').then((m) => ({ default: m.Finance })));
+const Wages = lazy(() => import('./pages/Wage').then((m) => ({ default: m.Wages })));
+const WagePage = lazy(() => import('./pages/Wage').then((m) => ({ default: m.WagePage })));
 const Schedule = lazy(() => import('./pages/Schedule'));
 
 // Yangi sahifa = shu ro'yxatga bitta qator. one: bittasining sahifasi. tab: telefonda pastki menyuda turadi, qolgani "Yana" ichida.
@@ -66,6 +68,7 @@ function useMenu(): { title?: string; items: Item[] }[] {
         { to: '/chegirmalar', label: 'Chegirmalar', icon: IconDiscount2, page: <Discounts />, show: can('tolovlar') },
         { to: '/kassa', label: 'Kassa', icon: IconCashRegister, page: <Till />, show: can('kassa') },
         { to: '/moliya', label: 'Kirim va chiqim', icon: IconArrowsExchange, page: <Finance />, show: can('moliya') },
+        { to: '/maosh', label: me.teacher ? 'Maoshim' : 'Maosh', icon: IconWallet, page: me.teacher ? <WagePage /> : <Wages />, one: <WagePage />, show: can('maosh') },
       ],
     },
     {

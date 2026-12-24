@@ -121,6 +121,9 @@ pub async fn actions(
     let query = audit::Entity::find()
         .apply_if(f.who, |q, v| q.filter(audit::Column::Who.eq(v)))
         .apply_if(f.kind, |q, v| q.filter(audit::Column::Kind.eq(v.as_str())))
+        .apply_if((!me.can(Area::Maosh, 1)).then_some("Maosh%"), |q, v| {
+            q.filter(audit::Column::What.not_like(v))
+        })
         .apply_if(text, |q, v| {
             q.filter(
                 Condition::any()

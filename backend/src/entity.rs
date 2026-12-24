@@ -103,6 +103,9 @@ pub mod staff {
         pub name: String,
         pub created_at: DateTimeUtc,
         pub archived_at: Option<DateTimeUtc>,
+        /// Maosh turi va stavkasi: so'm yoki foiz
+        pub pay_kind: Option<super::wage::Pay>,
+        pub pay_value: i64,
     }
     no_relations!();
 }
@@ -632,6 +635,57 @@ pub mod discount {
 }
 
 /// O'qish vaqtincha to'xtagan kunlar: joyi saqlanadi, davomat va pul yozilmaydi.
+pub mod wage {
+    use sea_orm::entity::prelude::*;
+    use serde::{Deserialize, Serialize};
+    use utoipa::ToSchema;
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        EnumIter,
+        DeriveActiveEnum,
+        Serialize,
+        Deserialize,
+        ToSchema,
+    )]
+    #[sea_orm(rs_type = "String", db_type = "String(StringLen::None)")]
+    #[serde(rename_all = "lowercase")]
+    pub enum Pay {
+        /// Oyiga qat'iy
+        #[sea_orm(string_value = "fixed")]
+        Fixed,
+        /// Har o'tgan darsiga
+        #[sea_orm(string_value = "lesson")]
+        Lesson,
+        /// Guruhlariga tushgan puldan foiz
+        #[sea_orm(string_value = "percent")]
+        Percent,
+    }
+    /// Yopilgan oy: keyingi o'zgarishlar unga tegmaydi.
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "wage")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub staff_id: i64,
+        /// Oyning birinchi kuni
+        pub month: Date,
+        pub kind: Pay,
+        pub value: i64,
+        pub lessons: i64,
+        pub money: i64,
+        pub amount: i64,
+        /// Mukofot yoki ushlab qolingan (manfiy)
+        pub extra: i64,
+        pub note: String,
+        pub who: String,
+        pub at: DateTimeUtc,
+    }
+    no_relations!();
+}
 pub mod expense {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -648,6 +702,9 @@ pub mod expense {
         pub cash: bool,
         pub day: Date,
         pub note: String,
+        /// Maosh bo'lsa: kimga va qaysi oy uchun
+        pub paid_to: Option<i64>,
+        pub paid_month: Option<Date>,
         /// Qaysi yozuvni bekor qiladi: summasi ayiriladi
         #[sea_orm(unique)]
         pub reverses_id: Option<i64>,
@@ -715,6 +772,8 @@ pub mod receipt {
         pub student_id: i64,
         pub group_id: i64,
         pub branch_id: i64,
+        /// Pul tushgan paytdagi o'qituvchi: foizi shuniki. Bo'sh: guruhning hozirgisi
+        pub teacher_id: Option<i64>,
         /// list_item, `methods`
         pub method_id: i64,
         /// Doim musbat, yo'nalishi `back` da

@@ -376,6 +376,13 @@ export interface ExpenseRow {
   id: number;
   kind_id: number;
   note: string;
+  /** @nullable */
+  paid_month?: string | null;
+  /**
+     * Maosh bo'lsa: kimga va qaysi oy uchun
+     * @nullable
+     */
+  person?: string | null;
   /** Boshqa yozuvni bekor qiladi, summasi ayiriladi */
   reversal: boolean;
   who: string;
@@ -987,6 +994,41 @@ export interface PauseForm {
   to: string;
 }
 
+export type Pay = typeof Pay[keyof typeof Pay];
+
+
+export const Pay = {
+  fixed: 'fixed',
+  lesson: 'lesson',
+  percent: 'percent',
+} as const;
+
+export interface Payout {
+  amount: number;
+  cancelled: boolean;
+  cash: boolean;
+  day: string;
+  id: number;
+  note: string;
+  who: string;
+}
+
+export interface PayoutForm {
+  amount: number;
+  /**
+     * Qaysi filial kassasidan. Kartada xodimning o'z filiali yoziladi
+     * @nullable
+     */
+  branch_id?: number | null;
+  cash: boolean;
+  day: string;
+  /** Tugma ikki marta bosilsa ham bitta yozuv */
+  key: string;
+  /** Qaysi oy uchun */
+  month: string;
+  note: string;
+}
+
 export interface Profile {
   /** @nullable */
   branch_id?: number | null;
@@ -1006,6 +1048,11 @@ export interface Profile {
   phone: string;
   role: string;
   teacher: boolean;
+}
+
+export interface RateForm {
+  kind?: Pay | null;
+  value: number;
 }
 
 export interface Reach {
@@ -1040,6 +1087,10 @@ export interface ReceiptPage {
   sum: number;
   /** @minimum 0 */
   total: number;
+}
+
+export interface ReopenForm {
+  month: string;
 }
 
 export type Repeat = typeof Repeat[keyof typeof Repeat];
@@ -1274,6 +1325,65 @@ export interface Todos {
   people: TodoPerson[];
 }
 
+export interface WageCloseForm {
+  /** Ekranda ko'ringan summa: shu orada o'zgargan bo'lsa, yopilmaydi */
+  amount: number;
+  /** Mukofot yoki ushlab qolingan (manfiy). Bo'lsa, izohi majburiy */
+  extra: number;
+  month: string;
+  note: string;
+}
+
+export interface WageGroup {
+  lessons: number;
+  /** Faqat foizda ishlaydiganda, aks holda nol */
+  money: number;
+  name: string;
+}
+
+export interface WageMonth {
+  /** Hisoblangani */
+  amount: number;
+  closed: boolean;
+  /** Yopishda qo'shilgan yoki ushlab qolingan (manfiy) */
+  extra: number;
+  kind?: Pay | null;
+  /** Yopilgandan keyin kiritilgan yozuvlar qancha o'zgartirgan bo'lardi */
+  late: number;
+  /** Davomati kiritilgan darslari */
+  lessons: number;
+  /** Guruhlariga tushgan pul. Faqat foizda ishlaydiganda, aks holda nol */
+  money: number;
+  month: string;
+  note: string;
+  paid: number;
+  /** So'm yoki foiz */
+  value: number;
+}
+
+export interface WagePerson {
+  /** @nullable */
+  branch_id?: number | null;
+  /** Tanlangan oy qaysi guruhlardan yig'ilgan */
+  groups: WageGroup[];
+  id: number;
+  kind?: Pay | null;
+  /** Tanlangan oy va undan oldingi beshtasi, yangisi birinchi */
+  months: WageMonth[];
+  name: string;
+  /** Tanlangan oy uchun berilgani, yangisi birinchi */
+  payouts: Payout[];
+  value: number;
+}
+
+export interface WageRow {
+  /** @nullable */
+  branch_id?: number | null;
+  id: number;
+  name: string;
+  now: WageMonth;
+}
+
 export type ActionsParams = {
   /** @nullable */
   q?: string | null;
@@ -1501,6 +1611,22 @@ export type TillClosesParams = {
    * @nullable
    */
   page?: number | null;
+};
+
+export type WagesParams = {
+  /**
+   * Oyning istalgan kuni. Bo'sh: joriy oy
+   * @nullable
+   */
+  month?: string | null;
+};
+
+export type WageOneParams = {
+  /**
+   * Oyning istalgan kuni. Bo'sh: joriy oy
+   * @nullable
+   */
+  month?: string | null;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -9590,4 +9716,500 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRemoveTodoMutationOptions(options), queryClient);
+    }
+
+export const getWagesUrl = (params?: WagesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/wages?${stringifiedParams}` : `/api/wages`
+}
+
+export const wages = async (params?: WagesParams, options?: Parameters<typeof http>[1]): Promise<WageRow[]> => {
+
+  return http<WageRow[]>(getWagesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getWagesQueryKey = (params?: WagesParams,) => {
+    const queryKey = [
+    `/api/wages`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof wages>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getWagesQueryOptions = <TData = Awaited<ReturnType<typeof wages>>, TError = ErrorType<ErrorBody>>(params?: WagesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof wages>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getWagesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof wages>>> = ({ signal }) => wages(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof wages>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wages>>, TError> }
+}
+
+export type WagesQueryResult = NonNullable<Awaited<ReturnType<typeof wages>>>
+export type WagesQueryError = ErrorType<ErrorBody>
+
+
+export function useWages<TData = Awaited<ReturnType<typeof wages>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  WagesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof wages>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof wages>>,
+          TError,
+          Awaited<ReturnType<typeof wages>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wages>>, TError> }
+export function useWages<TData = Awaited<ReturnType<typeof wages>>, TError = ErrorType<ErrorBody>>(
+ params?: WagesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof wages>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof wages>>,
+          TError,
+          Awaited<ReturnType<typeof wages>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wages>>, TError> }
+export function useWages<TData = Awaited<ReturnType<typeof wages>>, TError = ErrorType<ErrorBody>>(
+ params?: WagesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof wages>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wages>>, TError> }
+export function useWages<TData = Awaited<ReturnType<typeof wages>>, TError = ErrorType<ErrorBody>>(
+ params?: WagesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof wages>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wages>>, TError> } {
+
+  const queryOptions = getWagesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wages>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getWageOneUrl = (id: number,
+    params?: WageOneParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/wages/${id}?${stringifiedParams}` : `/api/wages/${id}`
+}
+
+export const wageOne = async (id: number,
+    params?: WageOneParams, options?: Parameters<typeof http>[1]): Promise<WagePerson> => {
+
+  return http<WagePerson>(getWageOneUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getWageOneQueryKey = (id: number,
+    params?: WageOneParams,) => {
+    const queryKey = [
+    `/api/wages/${id}`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof wageOne>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getWageOneQueryOptions = <TData = Awaited<ReturnType<typeof wageOne>>, TError = ErrorType<ErrorBody>>(id: number,
+    params?: WageOneParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof wageOne>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getWageOneQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof wageOne>>> = ({ signal }) => wageOne(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof wageOne>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wageOne>>, TError> }
+}
+
+export type WageOneQueryResult = NonNullable<Awaited<ReturnType<typeof wageOne>>>
+export type WageOneQueryError = ErrorType<ErrorBody>
+
+
+export function useWageOne<TData = Awaited<ReturnType<typeof wageOne>>, TError = ErrorType<ErrorBody>>(
+ id: number,
+    params: undefined |  WageOneParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof wageOne>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof wageOne>>,
+          TError,
+          Awaited<ReturnType<typeof wageOne>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wageOne>>, TError> }
+export function useWageOne<TData = Awaited<ReturnType<typeof wageOne>>, TError = ErrorType<ErrorBody>>(
+ id: number,
+    params?: WageOneParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof wageOne>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof wageOne>>,
+          TError,
+          Awaited<ReturnType<typeof wageOne>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wageOne>>, TError> }
+export function useWageOne<TData = Awaited<ReturnType<typeof wageOne>>, TError = ErrorType<ErrorBody>>(
+ id: number,
+    params?: WageOneParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof wageOne>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wageOne>>, TError> }
+export function useWageOne<TData = Awaited<ReturnType<typeof wageOne>>, TError = ErrorType<ErrorBody>>(
+ id: number,
+    params?: WageOneParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof wageOne>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wageOne>>, TError> } {
+
+  const queryOptions = getWageOneQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof wageOne>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCloseWageUrl = (id: number,) => {
+
+
+
+
+  return `/api/wages/${id}/close`
+}
+
+export const closeWage = async (id: number,
+    wageCloseForm: WageCloseForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getCloseWageUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(wageCloseForm)
+  }
+);}
+
+
+
+
+
+export const getCloseWageMutationKey = () => ['closeWage'] as const;
+
+export const getCloseWageMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeWage>>, TError,CloseWageMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof closeWage>>, TError,CloseWageMutationVariables, TContext> => {
+
+const mutationKey = getCloseWageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof closeWage>>, CloseWageMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  closeWage(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CloseWageMutationResult = NonNullable<Awaited<ReturnType<typeof closeWage>>>
+    export type CloseWageMutationBody = WageCloseForm
+    export type CloseWageMutationError = ErrorType<ErrorBody>
+    export type CloseWageMutationVariables = {id: number;data: WageCloseForm}
+
+    export const useCloseWage = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeWage>>, TError,CloseWageMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof closeWage>>,
+        TError,
+        CloseWageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCloseWageMutationOptions(options), queryClient);
+    }
+
+export const getPayWageUrl = (id: number,) => {
+
+
+
+
+  return `/api/wages/${id}/pay`
+}
+
+export const payWage = async (id: number,
+    payoutForm: PayoutForm, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getPayWageUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(payoutForm)
+  }
+);}
+
+
+
+
+
+export const getPayWageMutationKey = () => ['payWage'] as const;
+
+export const getPayWageMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof payWage>>, TError,PayWageMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof payWage>>, TError,PayWageMutationVariables, TContext> => {
+
+const mutationKey = getPayWageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof payWage>>, PayWageMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  payWage(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PayWageMutationResult = NonNullable<Awaited<ReturnType<typeof payWage>>>
+    export type PayWageMutationBody = PayoutForm
+    export type PayWageMutationError = ErrorType<ErrorBody>
+    export type PayWageMutationVariables = {id: number;data: PayoutForm}
+
+    export const usePayWage = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof payWage>>, TError,PayWageMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof payWage>>,
+        TError,
+        PayWageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPayWageMutationOptions(options), queryClient);
+    }
+
+export const getSaveRateUrl = (id: number,) => {
+
+
+
+
+  return `/api/wages/${id}/rate`
+}
+
+/**
+ * @summary Yopilmagan hamma oylar yangi stavkada hisoblanadi.
+ */
+export const saveRate = async (id: number,
+    rateForm: RateForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getSaveRateUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rateForm)
+  }
+);}
+
+
+
+
+
+export const getSaveRateMutationKey = () => ['saveRate'] as const;
+
+export const getSaveRateMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveRate>>, TError,SaveRateMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveRate>>, TError,SaveRateMutationVariables, TContext> => {
+
+const mutationKey = getSaveRateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveRate>>, SaveRateMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveRate(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveRateMutationResult = NonNullable<Awaited<ReturnType<typeof saveRate>>>
+    export type SaveRateMutationBody = RateForm
+    export type SaveRateMutationError = ErrorType<ErrorBody>
+    export type SaveRateMutationVariables = {id: number;data: RateForm}
+
+    /** @summary Yopilmagan hamma oylar yangi stavkada hisoblanadi. */
+export const useSaveRate = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveRate>>, TError,SaveRateMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveRate>>,
+        TError,
+        SaveRateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveRateMutationOptions(options), queryClient);
+    }
+
+export const getReopenWageUrl = (id: number,) => {
+
+
+
+
+  return `/api/wages/${id}/reopen`
+}
+
+/**
+ * @summary Qotgan hisob olib tashlanadi, eski summasi tarixda qoladi.
+ */
+export const reopenWage = async (id: number,
+    reopenForm: ReopenForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getReopenWageUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reopenForm)
+  }
+);}
+
+
+
+
+
+export const getReopenWageMutationKey = () => ['reopenWage'] as const;
+
+export const getReopenWageMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reopenWage>>, TError,ReopenWageMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof reopenWage>>, TError,ReopenWageMutationVariables, TContext> => {
+
+const mutationKey = getReopenWageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reopenWage>>, ReopenWageMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reopenWage(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReopenWageMutationResult = NonNullable<Awaited<ReturnType<typeof reopenWage>>>
+    export type ReopenWageMutationBody = ReopenForm
+    export type ReopenWageMutationError = ErrorType<ErrorBody>
+    export type ReopenWageMutationVariables = {id: number;data: ReopenForm}
+
+    /** @summary Qotgan hisob olib tashlanadi, eski summasi tarixda qoladi. */
+export const useReopenWage = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reopenWage>>, TError,ReopenWageMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reopenWage>>,
+        TError,
+        ReopenWageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReopenWageMutationOptions(options), queryClient);
     }

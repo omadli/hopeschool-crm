@@ -21,6 +21,7 @@ pub mod telegram;
 pub mod till;
 pub mod timetable;
 pub mod todo;
+pub mod wage;
 
 use std::sync::Arc;
 
@@ -154,6 +155,12 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(spend::expenses, spend::create_expense))
         .routes(routes!(spend::cancel_expense))
         .routes(routes!(spend::finance))
+        .routes(routes!(wage::wages))
+        .routes(routes!(wage::wage_one))
+        .routes(routes!(wage::save_rate))
+        .routes(routes!(wage::pay_wage))
+        .routes(routes!(wage::close_wage))
+        .routes(routes!(wage::reopen_wage))
 }
 
 pub fn router(state: AppState) -> Router {

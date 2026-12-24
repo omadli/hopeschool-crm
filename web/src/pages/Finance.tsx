@@ -12,36 +12,38 @@ import { Kpi, som } from './Money';
 
 const signed = (n: number) => (n < 0 ? `−${som(-n)}` : som(n));
 function useCosts() {
-  const all = useLists().data?.filter((x) => x.list === 'costs') ?? [];
-  return { live: all.filter((x) => !x.archived && x.key !== 'salary'), of: (id: number) => all.find((x) => x.id === id) };
+  const { can } = useMine(); const all = useLists().data?.filter((x) => x.list === 'costs') ?? [];
+  return { live: all.filter((x) => !x.archived && x.key !== 'salary'), shown: all.filter((x) => !x.archived && (x.key !== 'salary' || can('maosh'))), of: (id: number) => all.find((x) => x.id === id) };
 }
 /** Xodimga ochiq filiallar: bittasiga biriktirilgan bo'lsa, faqat o'sha. */
-function usePlaces() {
+export function usePlaces() {
   const { me } = useMine(); const all = useBranches().data ?? [];
   return { live: all.filter((b) => !b.archived && (!me.branch_id || b.id === me.branch_id)), of: (id?: number | null) => (id ? all.find((b) => b.id === id)?.name : 'Umumiy') ?? '', all: !me.branch_id };
 }
+
+/** Pul qayerdan berildi: filial kassasidan yoki "karta". */
+export const boxesOf = (live: { id: number; name: string }[]) => [...live.map((b) => ({ id: String(b.id), name: live.length > 1 ? `Kassadan, ${b.name}` : 'Kassadan naqd' })), { id: 'karta', name: 'Karta yoki hisobdan' }];
+export const Chips = <T extends number | string>({ label, list, value, onPick }: { label: string; list: { id: T; name: string }[]; value?: T; onPick: (id: T) => void }) => (
+  <div role="group" aria-label={label}><Text size="sm" fw={500} mb={6}>{label}</Text><Row gap={8}>{list.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={x.id === value} onClick={() => onPick(x.id)}>{x.name}</button>)}</Row></div>
+);
 
 function ExpenseSheet({ onClose }: { onClose: () => void }) {
   const save = useSave(); const costs = useCosts(); const places = usePlaces();
   const [kind, setKind] = useState<number>(); const [amount, setAmount] = useState<number | string>(''); const [from, setFrom] = useState<string>(); const [place, setPlace] = useState<string | null>(null); const [day, setDay] = useState(today()); const [note, setNote] = useState('');
   const [key] = useState(() => crypto.randomUUID()); // qayta bosilsa ham bitta xarajat
   const cash = from !== undefined && from !== 'karta'; const only = places.all ? undefined : places.live[0]?.id;
-  const boxes = [...places.live.map((b) => ({ id: String(b.id), name: places.live.length > 1 ? `Kassadan, ${b.name}` : 'Kassadan naqd' })), { id: 'karta', name: 'Karta yoki hisobdan' }];
   const submit = () => {
     if (!kind) return save.setError('Turini tanlang');
     if (!(Number(amount) > 0)) return save.setError('Summani yozing');
     if (!from) return save.setError('Qaysi puldan berilganini tanlang');
     save.run(() => createExpense({ kind_id: kind, amount: Number(amount), cash, branch_id: cash ? Number(from) : only ?? (place ? Number(place) : null), day, note, key }), `${som(Number(amount))} yozildi`, onClose);
   };
-  const chips = (label: string, list: { id: number | string; name: string }[], value: number | string | undefined, pick: (id: any) => void) => (
-    <div role="group" aria-label={label}><Text size="sm" fw={500} mb={6}>{label}</Text><Row gap={8}>{list.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={x.id === value} onClick={() => pick(x.id)}>{x.name}</button>)}</Row></div>
-  );
   return (
     <Sheet opened onClose={onClose} title="Xarajat yozish">
       <Form save={save} submit={submit}>
         <NumberInput size="md" label="Summa" placeholder="500 000" withAsterisk data-autofocus min={0} step={10_000} allowDecimal={false} allowNegative={false} thousandSeparator=" " suffix=" so'm" value={amount} onChange={setAmount} />
-        {chips('Turi', costs.live, kind, setKind)}
-        {chips('Qaysi puldan', boxes, from, setFrom)}
+        <Chips label="Turi" list={costs.live} value={kind} onPick={setKind} />
+        <Chips label="Qaysi puldan" list={boxesOf(places.live)} value={from} onPick={setFrom} />
         {from === 'karta' && places.all && places.live.length > 1 && <Select label="Qaysi filial uchun" placeholder="Umumiy" clearable data={places.live.map((b) => ({ value: String(b.id), label: b.name }))} value={place} onChange={setPlace} />}
         <Day label="Sana" value={day} min={addDays(today(), -31)} max={today()} onChange={setDay} />
         <TextInput label="Izoh" placeholder="Printer qog'ozi" maxLength={300} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
@@ -49,7 +51,7 @@ function ExpenseSheet({ onClose }: { onClose: () => void }) {
     </Sheet>
   );
 }
-function CancelSheet({ x, name, onClose }: { x: ExpenseRow; name: string; onClose: () => void }) {
+export function CancelSheet({ x, name, onClose }: { x: Pick<ExpenseRow, 'id' | 'amount' | 'day' | 'cash'>; name: string; onClose: () => void }) {
   const save = useSave(); const [reason, setReason] = useState('');
   return (
     <Sheet opened onClose={onClose} title={`${som(x.amount)}: bekor qilish`}>
@@ -70,7 +72,7 @@ export function Finance() {
   const list = useExpenses({ ...filter, page }, { query: { placeholderData: keepPreviousData } });
   const excel = () => save.run(async () => {
     const rows: ExpenseRow[] = []; for (let i = 1, pages = 1; i <= pages; i++) { const d = await expenses({ ...filter, page: i }); rows.push(...d.rows); pages = d.pages; }
-    await (await import('../excel')).toExcel('Xarajatlar', ['Sana', 'Turi', 'Filial', 'Qaysi puldan', "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((x) => [x.day, costs.of(x.kind_id)?.name, places.of(x.branch_id), x.cash ? 'Kassadan' : 'Karta yoki hisobdan', x.reversal ? -x.amount : x.amount, x.note, x.who]));
+    await (await import('../excel')).toExcel('Xarajatlar', ['Sana', 'Turi', 'Kimga', 'Filial', 'Qaysi puldan', "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((x) => [x.day, costs.of(x.kind_id)?.name, x.person, places.of(x.branch_id), x.cash ? 'Kassadan' : 'Karta yoki hisobdan', x.reversal ? -x.amount : x.amount, x.note, x.who]));
   });
   return (
     <>
@@ -87,8 +89,8 @@ export function Finance() {
         <Load of={sums}>{(d) => { const m = d.months[0]; const left = m.income - m.spent; return <>
           <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="sm">
             <Kpi to={can('tolovlar') ? `/tolovlar?oy=${oy}` : undefined} label="Kirim" value={signed(m.income)} hint="O'quvchilar to'lovi" />
-            <Kpi label="Chiqim" value={signed(m.spent)} hint="Maoshdan tashqari" />
-            <Kpi label={left < 0 ? 'Zarar' : 'Foyda'} value={som(Math.abs(left))} hint="Maosh hali ayirilmagan" red={left < 0} />
+            <Kpi label="Chiqim" value={signed(m.spent)} hint={can('maosh') ? 'Berilgan maosh ham ichida' : 'Maoshdan tashqari'} />
+            <Kpi label={left < 0 ? 'Zarar' : 'Foyda'} value={som(Math.abs(left))} hint={can('maosh') ? 'Kirimdan chiqim ayirilgani' : 'Maosh ayirilmagan'} red={left < 0} />
           </SimpleGrid>
           {d.shared > 0 && <Text size="sm" c="dimmed">Umumiy xarajat bu hisobga kirmagan: {som(d.shared)}</Text>}
           <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
@@ -100,17 +102,17 @@ export function Finance() {
         <Card title="Xarajatlar" hint={list.data && `${list.data.total} ta, jami ${signed(list.data.sum)}`}>
           <Row gap="sm" mb="sm">
             <Search placeholder="Izohdan qidirish" />
-            <Select flex="1 1 130px" maw={{ sm: 220 }} aria-label="Turi" placeholder="Turi" clearable data={costs.live.map((x) => ({ value: String(x.id), label: x.name }))} value={get('tur') ?? null} onChange={(v) => put({ tur: v, sahifa: null })} />
+            <Select flex="1 1 130px" maw={{ sm: 220 }} aria-label="Turi" placeholder="Turi" clearable data={costs.shown.map((x) => ({ value: String(x.id), label: x.name }))} value={get('tur') ?? null} onChange={(v) => put({ tur: v, sahifa: null })} />
           </Row>
           <Load of={list}>{(d) => (d.rows.length ? <><div>{d.rows.map((x) => { const c = costs.of(x.kind_id); return (
             <div key={x.id} data-expense={x.id}><Line left={<ThemeIcon variant="light" size={38} radius="xl" color={c?.color ?? 'gray'}><IconReceipt size={18} /></ThemeIcon>}
-              title={<Row gap={8}>{c?.name}{x.cash && <Badge size="sm" variant="light" color="gray" tt="none">Kassadan</Badge>}</Row>}
-              sub={<>{[dayText(x.day), places.live.length > 1 && places.of(x.branch_id), x.who].filter(Boolean).join(', ')}{(x.reversal || x.note) && <><br />{[x.reversal && 'Bekor qilindi', x.note].filter(Boolean).join(': ')}</>}</>}
+              title={<Row gap={8}>{c?.name}{x.person && `: ${x.person}`}{x.cash && <Badge size="sm" variant="light" color="gray" tt="none">Kassadan</Badge>}</Row>}
+              sub={<>{[dayText(x.day), x.paid_month && `${monthText(x.paid_month.slice(0, 7))} uchun`, places.live.length > 1 && places.of(x.branch_id), x.who].filter(Boolean).join(', ')}{(x.reversal || x.note) && <><br />{[x.reversal && 'Bekor qilindi', x.note].filter(Boolean).join(': ')}</>}</>}
               right={<Row gap={10} wrap="nowrap"><div><Text size="sm" fw={600} td={x.cancelled ? 'line-through' : undefined}>{x.reversal ? '−' : ''}{num(x.amount)}</Text>{x.cancelled && <Text size="xs" c="dimmed">bekor qilingan</Text>}</div>{can('arxiv') && !x.cancelled && !x.reversal && <ActionIcon variant="default" size={34} aria-label={`${som(x.amount)}: bekor qilish`} title="Bekor qilish" onClick={() => setAway(x)}><IconArrowBackUp size={17} /></ActionIcon>}</Row>} /></div>); })}</div><Pages total={d.pages} value={page} onChange={(n) => put({ sahifa: String(n) })} /></> : <Empty>Xarajat topilmadi</Empty>)}</Load>
         </Card>
       </Stack>
       {adding && <ExpenseSheet onClose={() => setAdding(false)} />}
-      {away && <CancelSheet x={away} name={costs.of(away.kind_id)?.name ?? ''} onClose={() => setAway(undefined)} />}
+      {away && <CancelSheet x={away} name={away.person ? `Maosh, ${away.person}` : costs.of(away.kind_id)?.name ?? ''} onClose={() => setAway(undefined)} />}
     </>
   );
 }
