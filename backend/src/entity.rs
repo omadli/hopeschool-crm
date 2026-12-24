@@ -632,6 +632,33 @@ pub mod discount {
 }
 
 /// O'qish vaqtincha to'xtagan kunlar: joyi saqlanadi, davomat va pul yozilmaydi.
+pub mod expense {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "expense")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        /// Bo'sh: umumiy
+        pub branch_id: Option<i64>,
+        /// list_item, `costs`
+        pub kind_id: i64,
+        pub amount: i64,
+        /// Filial kassasidan berilgan
+        pub cash: bool,
+        pub day: Date,
+        pub note: String,
+        /// Qaysi yozuvni bekor qiladi: summasi ayiriladi
+        #[sea_orm(unique)]
+        pub reverses_id: Option<i64>,
+        #[sea_orm(unique)]
+        pub key: String,
+        pub staff_id: i64,
+        pub who: String,
+        pub at: DateTimeUtc,
+    }
+    no_relations!();
+}
 pub mod till_close {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -650,6 +677,9 @@ pub mod till_close {
         pub note: String,
         /// Shu raqamgacha bo'lgan to'lovlar hisobga olingan
         pub receipt_upto: i64,
+        pub spent: i64,
+        /// Xarajatlar uchun ham shunday belgi
+        pub expense_upto: i64,
         pub staff_id: i64,
         pub who: String,
         pub at: DateTimeUtc,

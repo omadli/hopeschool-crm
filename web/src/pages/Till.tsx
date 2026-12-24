@@ -44,7 +44,7 @@ export function Till() {
   const closes = useTillCloses({ ...filter, page }, { query: { placeholderData: keepPreviousData } });
   const excel = () => save.run(async () => {
     const rows: CloseRow[] = []; for (let i = 1, pages = 1; i <= pages; i++) { const d = await tillCloses({ ...filter, page: i }); rows.push(...d.rows); pages = d.pages; }
-    await (await import('../excel')).toExcel('Kassa', ['Sana', 'Filial', 'Boshida', 'Kirim', 'Chiqim', 'Sanaldi', 'Farq', 'Topshirildi', 'Qoldi', 'Izoh', 'Kim yopdi'], rows.map((c) => [c.day, nameOf(c.branch_id), c.opening, c.income, c.outgo, c.counted, c.diff, c.handed, c.counted - c.handed, c.note, c.who]));
+    await (await import('../excel')).toExcel('Kassa', ['Sana', 'Filial', 'Boshida', 'Kirim', 'Qaytarilgan', 'Xarajat', 'Sanaldi', 'Farq', 'Topshirildi', 'Qoldi', 'Izoh', 'Kim yopdi'], rows.map((c) => [c.day, nameOf(c.branch_id), c.opening, c.income, c.outgo, c.spent, c.counted, c.diff, c.handed, c.counted - c.handed, c.note, c.who]));
   });
   const row = (label: string, value: string) => <Row justify="space-between" py={4}><Text size="sm">{label}</Text><Text size="sm" fw={600}>{value}</Text></Row>;
   const picked = list.data?.find((t) => t.branch_id === open);
@@ -55,10 +55,10 @@ export function Till() {
       </Head>
       <Stack gap="md">
         <Fail text={save.error} />
-        <Load of={list}>{(d) => (d.length ? <SimpleGrid cols={{ base: 1, md: many ? 2 : 1 }} spacing="md">{d.map((t) => { const done = t.last_day === now && !t.income && !t.outgo; return (
+        <Load of={list}>{(d) => (d.length ? <SimpleGrid cols={{ base: 1, md: many ? 2 : 1 }} spacing="md">{d.map((t) => { const done = t.last_day === now && !t.income && !t.outgo && !t.spent; return (
           <div key={t.branch_id} data-till={t.branch_id}><Card title={nameOf(t.branch_id)} right={done && <Badge variant="light" size="lg" color="green" tt="none">Bugun yopilgan</Badge>}>
             <Text size="sm" c="dimmed">Kassada bo'lishi kerak</Text><Text fw={700} fz={28} mb="sm">{minus(t.must)}</Text>
-            {row(t.last_day ? `${dayText(t.last_day)}da qolgan` : 'Boshida', num(t.opening))}{row('Naqd kirim', signed(t.income))}{row('Naqd qaytarilgan', signed(-t.outgo))}
+            {row(t.last_day ? `${dayText(t.last_day)}da qolgan` : 'Boshida', num(t.opening))}{row('Naqd kirim', signed(t.income))}{row('Naqd qaytarilgan', signed(-t.outgo))}{row('Kassadan xarajat', signed(-t.spent))}
             <Button mt="md" size="md" fullWidth variant={done ? 'default' : 'filled'} leftSection={<IconLock size={18} />} onClick={() => setOpen(t.branch_id)}>{done ? 'Qayta sanash' : 'Kassani yopish'}</Button>
           </Card></div>); })}</SimpleGrid> : <Empty>Filial yo'q</Empty>)}</Load>
         <Card title="Yopilgan kassalar">

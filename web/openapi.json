@@ -916,6 +916,224 @@
         }
       }
     },
+    "/api/expenses": {
+      "get": {
+        "operationId": "expenses",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "Oyning istalgan kuni",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Izohdan",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpensePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_expense",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/expenses/{id}/cancel": {
+      "post": {
+        "operationId": "cancel_expense",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/family/photos/{id}": {
       "get": {
         "summary": "Vazifa rasmi: farzandi shu dars kuni guruhda bo'lgan bo'lsa.",
@@ -986,6 +1204,60 @@
             }
           },
           "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance": {
+      "get": {
+        "operationId": "finance",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "Oyning istalgan kuni. Bo'sh: joriy oy",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finance"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -4733,6 +5005,7 @@
           "opening",
           "income",
           "outgo",
+          "spent",
           "counted",
           "handed",
           "diff",
@@ -4782,6 +5055,10 @@
             "format": "int64"
           },
           "outgo": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spent": {
             "type": "integer",
             "format": "int64"
           },
@@ -5284,6 +5561,143 @@
           }
         }
       },
+      "ExpenseForm": {
+        "type": "object",
+        "required": [
+          "kind_id",
+          "amount",
+          "cash",
+          "day",
+          "note",
+          "key"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bo'sh: umumiy, hech qaysi filialniki emas"
+          },
+          "cash": {
+            "type": "boolean",
+            "description": "Shu filial kassasidan naqd berilgan"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "key": {
+            "type": "string",
+            "description": "Tugma ikki marta bosilsa ham bitta yozuv"
+          },
+          "kind_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "ExpensePage": {
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "pages",
+          "sum"
+        ],
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpenseRow"
+            }
+          },
+          "sum": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Filtrdagi hammasi, bekor qilingani ayirilgan"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ExpenseRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind_id",
+          "amount",
+          "cash",
+          "day",
+          "note",
+          "who",
+          "reversal",
+          "cancelled",
+          "at"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "description": "Bekor qilingan"
+          },
+          "cash": {
+            "type": "boolean"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "reversal": {
+            "type": "boolean",
+            "description": "Boshqa yozuvni bekor qiladi, summasi ayiriladi"
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
       "Family": {
         "type": "object",
         "required": [
@@ -5392,6 +5806,35 @@
           },
           "trial": {
             "type": "boolean"
+          }
+        }
+      },
+      "Finance": {
+        "type": "object",
+        "required": [
+          "months",
+          "kinds",
+          "shared"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindMoney"
+            },
+            "description": "Tanlangan oyda nimaga ketgan, kattasi birinchi"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthMoney"
+            },
+            "description": "Tanlangan oy va undan oldingi beshtasi, yangisi birinchi"
+          },
+          "shared": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Filial tanlanganda: o'sha oydagi umumiy xarajat, hisobga kirmagan"
           }
         }
       },
@@ -6004,6 +6447,23 @@
           "restore"
         ]
       },
+      "KindMoney": {
+        "type": "object",
+        "required": [
+          "kind_id",
+          "sum"
+        ],
+        "properties": {
+          "kind_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sum": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "LeaveForm": {
         "type": "object",
         "required": [
@@ -6439,6 +6899,29 @@
             "type": "integer",
             "format": "int64",
             "description": "Shu oy tushgani, qaytarilgani ayrilgan"
+          }
+        }
+      },
+      "MonthMoney": {
+        "type": "object",
+        "required": [
+          "month",
+          "income",
+          "spent"
+        ],
+        "properties": {
+          "income": {
+            "type": "integer",
+            "format": "int64",
+            "description": "O'quvchilardan tushgani, qaytarilgani ayirilgan"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "spent": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -7797,6 +8280,7 @@
           "opening",
           "income",
           "outgo",
+          "spent",
           "must"
         ],
         "properties": {
@@ -7836,6 +8320,11 @@
           "outgo": {
             "type": "integer",
             "format": "int64"
+          },
+          "spent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Kassadan berilgan xarajat"
           }
         }
       },
