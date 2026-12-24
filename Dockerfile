@@ -20,7 +20,8 @@ COPY --from=web /web/dist /web
 ENV WEB_DIR=/web LISTEN=0.0.0.0:8080
 USER crm
 EXPOSE 8080
-HEALTHCHECK --interval=5s --timeout=3s --start-period=20s --retries=3 \
+# Ko'tarilayotganda har soniyada, keyin siyrak: har tekshiruv serverda yangi jarayon ochadi.
+HEALTHCHECK --interval=30s --start-interval=1s --timeout=3s --start-period=90s --retries=3 \
   CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200'"]
 ENTRYPOINT ["crm"]
 CMD ["api"]
