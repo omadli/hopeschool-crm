@@ -1,7 +1,7 @@
 // Davomat, uyga vazifa va baho. Belgi bosilgan zahoti ko'rinadi, orqada navbat bilan saqlanadi.
 import { ActionIcon, Badge, Box, Button, Group as Row, Popover, SegmentedControl, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconCheck, IconChecks, IconChevronLeft, IconChevronRight, IconClock, IconDownload, IconX } from '@tabler/icons-react';
+import { IconCheck, IconChecks, IconChevronLeft, IconChevronRight, IconClock, IconDownload, IconSnowflake, IconX } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -12,7 +12,8 @@ import { GroupTag, type Mark, MarkIcon } from '../study';
 import { Card, Empty, Face, Head, Load, usePhone, useQuery } from '../ui';
 
 const NONE = { came: null, reason: '', grade: null, remark: '' };
-const inGroup = (e: Pupil, d: string) => e.from <= d && (!e.to || d <= e.to);
+const frozen = (e: Pupil, d: string) => e.pauses.some((p) => p.from <= d && d <= p.to);
+const inGroup = (e: Pupil, d: string) => e.from <= d && (!e.to || d <= e.to) && !frozen(e, d);
 const markOf = (j: Journal, e: Pupil, d: string): MarkRow => j.marks.find((m) => m.enroll_id === e.enroll_id && m.day === d) ?? { ...NONE, enroll_id: e.enroll_id, day: d };
 const describe = (m: Mark) => (!m.came ? 'Belgilanmagan' : m.came === Came.keldi ? 'Keldi' : m.came === Came.kechikdi ? 'Kechikib keldi' : m.reason ? `Sababli: ${m.reason}` : 'Sababsiz kelmadi');
 
@@ -131,7 +132,7 @@ function MonthMarks({ g }: { g: GroupRow }) {
                 <tr key={e.enroll_id}>
                   <td className="who"><Row gap="sm" wrap="nowrap"><Face name={e.name} size={30} />{can('oquvchilar') ? <Text component={Link} to={`/oquvchilar/${e.student_id}`} size="sm" fw={500} truncate>{e.name}</Text> : <Text size="sm" fw={500} truncate>{e.name}</Text>}</Row></td>
                   {j.days.map(({ day: d }) => {
-                    const cls = d === j.today ? 'now' : ''; if (!inGroup(e, d)) return <td key={d} className={cls}><Text ta="center" c="dimmed" title="Guruhda emas">–</Text></td>; if (d > j.today) return <td key={d} className={cls} />;
+                    const cls = d === j.today ? 'now' : ''; if (frozen(e, d)) return <td key={d} className={cls}><Text ta="center" c="cyan" title="Muzlatilgan"><IconSnowflake size={16} role="img" aria-label="Muzlatilgan" style={{ verticalAlign: -3 }} /></Text></td>; if (!inGroup(e, d)) return <td key={d} className={cls}><Text ta="center" c="dimmed" title="Guruhda emas">–</Text></td>; if (d > j.today) return <td key={d} className={cls} />;
                     const key = `${e.enroll_id} ${d}`; const m = markOf(j, e, d); const text = `${dayText(d)}: ${describe(m)}`; const save = (x: Mark) => book.mark(d, [{ enroll_id: e.enroll_id, ...x }]);
                     return (
                       <td key={d} className={cls}>

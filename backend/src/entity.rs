@@ -595,9 +595,57 @@ pub mod charge {
         /// Oydagi `of_lessons` darsdan nechtasi uchun to'laydi
         pub lessons: i32,
         pub of_lessons: i32,
+        /// Chegirma ayrilgani
         pub amount: i64,
+        /// Chegirma tufayli necha so'm kamaygani
+        pub discount: i64,
         /// Oxirgi to'lov kuni, ertasidan qarz
         pub due: Date,
+    }
+    no_relations!();
+}
+
+/// Oylik to'lovdan chegirma. Bitta o'quvchi va guruhda oylari ustma-ust tushmaydi.
+pub mod discount {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "discount")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub student_id: i64,
+        pub group_id: i64,
+        pub kind_id: i64,
+        /// Foizda, aks holda `value` so'mda
+        pub percent: bool,
+        pub value: i64,
+        /// Birinchi va oxirgi oyining birinchi kuni
+        pub from_month: Date,
+        pub to_month: Option<Date>,
+        pub note: String,
+        pub who: String,
+        pub at: DateTimeUtc,
+        /// Xato berilgan
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+
+/// O'qish vaqtincha to'xtagan kunlar: joyi saqlanadi, davomat va pul yozilmaydi.
+pub mod pause {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "pause")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub enroll_id: i64,
+        pub kind_id: i64,
+        pub from_day: Date,
+        /// Oxirgi kuni
+        pub to_day: Date,
+        pub who: String,
+        pub at: DateTimeUtc,
     }
     no_relations!();
 }

@@ -19,11 +19,12 @@ use crate::{
     auth::{Area, Me},
     clean,
     entity::{
-        charge, enroll, group_plan, holiday, list_item, receipt, setting, student, study_group,
+        charge, discount, enroll, group_plan, holiday, list_item, pause, receipt, setting, student,
+        study_group,
     },
     groups,
     panel::money,
-    students,
+    relief, students,
     timetable::{Class, Plan, day_text, today},
 };
 
@@ -36,7 +37,7 @@ fn share(price: i64, own: i64, of: i64) -> i64 {
         _ => ((price * own + 500 * of) / (1000 * of) * 1000).min(price),
     }
 }
-fn first(d: NaiveDate) -> NaiveDate {
+pub(crate) fn first(d: NaiveDate) -> NaiveDate {
     d - Days::new(u64::from(d.day0()))
 }
 /// Doimiy jadvaldagi dars kunlari: ko'chirish pulga ta'sir qilmaydi, bayramda dars yo'q. Oy o'rtasida
@@ -65,7 +66,7 @@ fn paid_days(e: &enroll::Model) -> Option<(NaiveDate, NaiveDate)> {
 pub enum Settle {
     /// Oy boshi: borlariga tegmaydi
     New,
-    /// Kirdi yoki chiqdi: darslari qayta sanaladi, oyning narxi va muddati qoladi
+    /// Kirdi, chiqdi, muzladi yoki chegirmasi o'zgardi: qayta sanaladi, oyning narxi va muddati qoladi
     Again,
     /// Guruhning yangi narxi shu oydan
     Reprice,
@@ -86,7 +87,8 @@ pub async fn settle(txn: &DatabaseTransaction, of: Condition, how: Settle) -> Re
         .await?
     {
         let spans = pairs.entry((e.group_id, e.student_id)).or_default();
-        spans.extend(paid_days(&e).filter(|(from, _)| *from <= end));
+        let days = paid_days(&e).filter(|(from, _)| *from <= end);
+        spans.extend(days.map(|(from, to)| (from, to, e.id)));
     }
     let ids: BTreeSet<i64> = pairs.keys().map(|k| k.0).collect();
     if ids.is_empty() {
@@ -137,6 +139,22 @@ pub async fn settle(txn: &DatabaseTransaction, of: Condition, how: Settle) -> Re
             (g, lesson_days(&class, &off, month))
         })
         .collect();
+    let mut ice: BTreeMap<i64, Vec<(NaiveDate, NaiveDate)>> = BTreeMap::new();
+    let rows = pause::Entity::find()
+        .filter(pause::Column::FromDay.lte(end))
+        .filter(pause::Column::ToDay.gte(month));
+    for p in rows.all(txn).await? {
+        ice.entry(p.enroll_id)
+            .or_default()
+            .push((p.from_day, p.to_day));
+    }
+    let cuts = discount::Entity::find().filter(relief::in_force(month));
+    let cuts: BTreeMap<(i64, i64), discount::Model> = cuts
+        .all(txn)
+        .await?
+        .into_iter()
+        .map(|d| ((d.group_id, d.student_id), d))
+        .collect();
     let pay_day = due_day(txn).await?;
     let mut new = vec![];
     for ((group, person), mut spans) in pairs {
@@ -151,22 +169,38 @@ pub async fn settle(txn: &DatabaseTransaction, of: Condition, how: Settle) -> Re
             continue;
         }
         let all = &days[&group];
-        let mine = |d: &&NaiveDate| spans.iter().any(|(a, b)| a <= *d && *d <= b);
-        let own = all.iter().filter(mine).count();
+        let frozen = |id: &i64, d: &NaiveDate| {
+            let mut own = ice.get(id).into_iter().flatten();
+            own.any(|(a, b)| a <= d && d <= b)
+        };
+        let mine = |d: &NaiveDate| {
+            let mut own = spans.iter();
+            own.any(|(a, b, id)| a <= d && d <= b && !frozen(id, d))
+        };
+        let own = all.iter().filter(|d| mine(d)).count();
         let price = match &old {
             Some(c) if how != Settle::Reprice => c.price,
             _ => prices[&group],
         };
-        let amount = share(price, own as i64, all.len() as i64);
+        let (part, of) = (own as i64, all.len() as i64);
+        let cut = cuts.get(&(group, person)).map_or(0, |d| d.cut(price));
+        let amount = share(price - cut, part, of);
+        let saved = share(price, part, of) - amount;
         if let Some(c) = old {
             let mut row: charge::ActiveModel = c.into();
             row.price = Set(price);
             row.lessons = Set(own as i32);
             row.of_lessons = Set(all.len() as i32);
             row.amount = Set(amount);
+            row.discount = Set(saved);
             charge::Entity::update(row).exec(txn).await?;
-        } else if let Some(from) = spans.iter().map(|s| s.0).min().filter(|_| own > 0) {
-            // To'lov kunidan keyin kelganning birinchi muddati keyingi oyda.
+        } else if let Some(from) = month
+            .iter_days()
+            .take_while(|d| *d <= end)
+            .find(mine)
+            .filter(|_| own > 0)
+        {
+            // To'lov kunidan keyin kelgan yoki muzlatishdan qaytganning birinchi muddati keyingi oyda.
             let due = month + Days::new(u64::from(pay_day) - 1);
             let due = if due < from {
                 due + Months::new(1)
@@ -181,6 +215,7 @@ pub async fn settle(txn: &DatabaseTransaction, of: Condition, how: Settle) -> Re
                 lessons: Set(own as i32),
                 of_lessons: Set(all.len() as i32),
                 amount: Set(amount),
+                discount: Set(saved),
                 due: Set(due),
                 ..Default::default()
             });
@@ -606,6 +641,8 @@ pub struct ChargeRow {
     pub lessons: i32,
     pub of_lessons: i32,
     pub amount: i64,
+    /// Chegirma tufayli kamaygani
+    pub discount: i64,
     pub due: NaiveDate,
 }
 #[derive(Serialize, ToSchema)]
@@ -684,6 +721,7 @@ pub async fn student_money(
                     lessons: c.lessons,
                     of_lessons: c.of_lessons,
                     amount: c.amount,
+                    discount: c.discount,
                     due: c.due,
                 })
                 .collect(),

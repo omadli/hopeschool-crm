@@ -10,20 +10,20 @@ import { addDays, addMonths, dayText, monthText, num, phoneText, today, useMine,
 import { Day, GroupTag } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, IconBtn, Line, Load, Pages, Search, Sheet, useQuery } from '../ui';
 
-const som = (n: number) => `${num(n)} so'm`;
+export const som = (n: number) => `${num(n)} so'm`;
 const until = (d: string) => `${dayText(d, d.slice(0, 4))}gacha`; // "10-yanvargacha", yilsiz
 function useMethods() {
   const all = useLists().data?.filter((x) => x.list === 'methods') ?? [];
   return { live: all.filter((x) => !x.archived), of: (id: number) => all.find((x) => x.id === id)?.name ?? '' };
 }
-type Who = { id: number; name: string };
+export type Who = { id: number; name: string };
 
 /** Qarz, muddati kelmagan qoldiq yoki ortiqcha pul: bir qarashda holati. */
 function State({ m }: { m: GroupMoney }) {
   if (m.debt) return <Badge color="red" variant="light" size="lg" tt="none">Qarz {som(m.debt)}</Badge>;
   if (m.left) return <Badge color="gray" variant="light" size="lg" tt="none">{m.due ? `${until(m.due)} ` : ''}{som(m.left)}</Badge>;
   if (m.credit) return <Badge color="brand" variant="light" size="lg" tt="none">Ortiqcha {som(m.credit)}</Badge>;
-  return m.charges.length || m.receipts.length ? <Badge color="green" variant="light" size="lg" tt="none">To'langan</Badge> : null;
+  return m.charges.some((c) => c.amount) || m.receipts.length ? <Badge color="green" variant="light" size="lg" tt="none">To'langan</Badge> : null;
 }
 
 /** O'quvchi tanlanmagan bo'lsa, avval uni qidiradi. */
@@ -35,12 +35,12 @@ export function PaySheet({ student, group, back = false, onClose }: { student?: 
     </Sheet>
   );
 }
-function Find({ onPick }: { onPick: (s: Who) => void }) {
+export function Find({ label = "Kim to'layapti?", onPick }: { label?: string; onPick: (s: Who) => void }) {
   const [text, setText] = useState(''); const [q] = useDebouncedValue(text.trim(), 300); const { of } = useMyGroups();
   const list = useStudents({ q: q || undefined }, { query: { placeholderData: keepPreviousData } });
   return (
     <Stack gap="xs">
-      <TextInput data-autofocus label="Kim to'layapti?" placeholder="O'quvchi ismi yoki telefoni" value={text} onChange={(e) => setText(e.currentTarget.value)} />
+      <TextInput data-autofocus label={label} placeholder="O'quvchi ismi yoki telefoni" value={text} onChange={(e) => setText(e.currentTarget.value)} />
       <Load of={list}>{(d) => (d.rows.length ? <div>{d.rows.slice(0, 8).map((s) => <button key={s.id} type="button" className="line pickline" onClick={() => onPick(s)}><Face name={s.name} size={36} /><span><Text size="sm" fw={600}>{s.name}</Text><Text size="xs" c="dimmed">{s.enrolls.filter((e) => !e.to).map((e) => of(e.group_id)?.name).filter(Boolean).join(', ') || "Guruhi yo'q"}</Text></span></button>)}</div> : <Empty>Topilmadi</Empty>)}</Load>
     </Stack>
   );
@@ -126,7 +126,7 @@ export function StudentMoney({ who }: { who: Who }) {
             <Collapse expanded={more}>
               <SimpleGrid cols={{ base: 1, sm: 2 }} mt="md">
                 <div><Text size="sm" fw={600}>Hisoblangan</Text>
-                  {m.charges.map((c) => <Line key={c.month} title={monthText(c.month.slice(0, 7))} sub={c.lessons === c.of_lessons ? `${until(c.due)} to'lanadi` : `${c.of_lessons} darsdan ${c.lessons} tasi uchun, ${until(c.due)}`} right={<Text size="sm" fw={600}>{num(c.amount)}</Text>} />)}
+                  {m.charges.map((c) => <Line key={c.month} title={monthText(c.month.slice(0, 7))} sub={<>{!c.amount ? "To'lov yo'q" : c.lessons === c.of_lessons ? `${until(c.due)} to'lanadi` : `${c.of_lessons} darsdan ${c.lessons} tasi uchun, ${until(c.due)}`}{c.discount > 0 && <><br />Chegirma −{som(c.discount)}</>}</>} right={<Text size="sm" fw={600}>{num(c.amount)}</Text>} />)}
                   {m.opening > 0 && <Line title="Daftardagi eski qarz" right={<Text size="sm" fw={600}>{num(m.opening)}</Text>} />}
                 </div>
                 <div><Text size="sm" fw={600}>To'langan</Text>{m.receipts.length ? m.receipts.map((r) => <Receipt key={r.id} r={r} onCancel={setAway} />) : <Text size="sm" c="dimmed" py={11}>Hali to'lov yo'q</Text>}</div>
@@ -157,7 +157,7 @@ export function MoneyNow() {
   );
 }
 
-function GroupFilter() {
+export function GroupFilter() {
   const { live } = useMyGroups(); const { get, put } = useQuery();
   return live.length > 1 && <Select flex="1 1 130px" maw={{ sm: 220 }} aria-label="Guruh" placeholder="Guruh" clearable searchable data={live.map((g) => ({ value: String(g.id), label: g.name }))} value={get('guruh') ?? null} onChange={(v) => put({ guruh: v, sahifa: null })} />;
 }

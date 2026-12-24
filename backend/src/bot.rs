@@ -44,7 +44,13 @@ impl Topic {
             "O'quvchi", "Guruh", "Dars", "Jurnal", "Bayram", "Kurs", "Xabar",
         ]) {
             STUDY
-        } else if starts(&["To'lov:", "To'lov qaytarildi", "To'lov bekor"]) {
+        } else if starts(&[
+            "To'lov:",
+            "To'lov qaytarildi",
+            "To'lov bekor",
+            "Chegirma:",
+            "Chegirma to'xtatildi",
+        ]) {
             MONEY
         } else {
             OFFICE
