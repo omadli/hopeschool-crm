@@ -632,6 +632,30 @@ pub mod discount {
 }
 
 /// O'qish vaqtincha to'xtagan kunlar: joyi saqlanadi, davomat va pul yozilmaydi.
+pub mod till_close {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "till_close")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub branch_id: i64,
+        pub day: Date,
+        pub opening: i64,
+        pub income: i64,
+        pub outgo: i64,
+        pub counted: i64,
+        pub handed: i64,
+        pub diff: i64,
+        pub note: String,
+        /// Shu raqamgacha bo'lgan to'lovlar hisobga olingan
+        pub receipt_upto: i64,
+        pub staff_id: i64,
+        pub who: String,
+        pub at: DateTimeUtc,
+    }
+    no_relations!();
+}
 pub mod pause {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]

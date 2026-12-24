@@ -4041,6 +4041,173 @@
         }
       }
     },
+    "/api/till-closes": {
+      "get": {
+        "operationId": "till_closes",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "wrong",
+            "in": "query",
+            "description": "Faqat farq chiqqanlari",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tills": {
+      "get": {
+        "operationId": "tills",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Till"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tills/{branch_id}/close": {
+      "post": {
+        "operationId": "close_till",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/todos": {
       "get": {
         "operationId": "todos",
@@ -4492,6 +4659,134 @@
           "price": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CloseForm": {
+        "type": "object",
+        "required": [
+          "must",
+          "counted",
+          "handed",
+          "note"
+        ],
+        "properties": {
+          "counted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "handed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rahbarga topshirilgani"
+          },
+          "last_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Ekranda ko'ringan `last_id` va `must`: shu orada o'zgargan bo'lsa, yopilmaydi"
+          },
+          "must": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string",
+            "description": "Farq bo'lsa majburiy"
+          }
+        }
+      },
+      "ClosePage": {
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "pages"
+        ],
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloseRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "CloseRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "branch_id",
+          "day",
+          "opening",
+          "income",
+          "outgo",
+          "counted",
+          "handed",
+          "diff",
+          "note",
+          "who",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "branch_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "counted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "diff": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sanalgani bo'lishi keragidan qancha farq qilgan"
+          },
+          "handed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "income": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "opening": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outgo": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "who": {
+            "type": "string"
           }
         }
       },
@@ -7492,6 +7787,55 @@
           "data": {
             "type": "string",
             "description": "Telegram bergan imzoli ma'lumot, o'zgartirilmagan"
+          }
+        }
+      },
+      "Till": {
+        "type": "object",
+        "required": [
+          "branch_id",
+          "opening",
+          "income",
+          "outgo",
+          "must"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "income": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "last_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Oxirgi yopilishi"
+          },
+          "must": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Hozir bo'lishi kerak. Kartaga to'langani naqd qaytarilsa, manfiy chiqishi mumkin"
+          },
+          "opening": {
+            "type": "integer",
+            "format": "int64",
+            "description": "O'shanda kassada qolgan pul"
+          },
+          "outgo": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

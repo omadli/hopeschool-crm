@@ -17,6 +17,7 @@ pub mod settings;
 pub mod staff;
 pub mod students;
 pub mod telegram;
+pub mod till;
 pub mod timetable;
 pub mod todo;
 
@@ -146,6 +147,9 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(relief::stop_discount))
         .routes(routes!(relief::create_pause))
         .routes(routes!(relief::end_pause))
+        .routes(routes!(till::tills))
+        .routes(routes!(till::close_till))
+        .routes(routes!(till::till_closes))
 }
 
 pub fn router(state: AppState) -> Router {

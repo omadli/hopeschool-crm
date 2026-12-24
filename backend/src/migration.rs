@@ -20,6 +20,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0009),
             Box::new(M0010),
             Box::new(M0011),
+            Box::new(M0012),
         ]
     }
 }
@@ -842,6 +843,49 @@ impl MigrationTrait for M0011 {
             "CREATE INDEX ix_discount_group ON discount (group_id)",
             "CREATE INDEX ix_pause_enroll ON pause (enroll_id)",
             "CREATE INDEX ix_pause_to ON pause (to_day)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0012;
+
+impl MigrationName for M0012 {
+    fn name(&self) -> &str {
+        "m0012_kassa"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0012 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("till_close")
+                .col(id())
+                .col(big_integer("branch_id"))
+                .col(date("day"))
+                .col(big_integer("opening"))
+                .col(big_integer("income"))
+                .col(big_integer("outgo"))
+                .col(big_integer("counted").check(Expr::col("counted").gte(0)))
+                .col(big_integer("handed").check(Expr::col("handed").gte(0)))
+                .col(big_integer("diff"))
+                .col(text("note"))
+                .col(big_integer("receipt_upto"))
+                .col(big_integer("staff_id"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .foreign_key(&mut link("branch_id", "branch"))
+                .foreign_key(&mut link("staff_id", "staff"))
+                .to_owned(),
+        )
+        .await?;
+        for sql in [
+            "CREATE INDEX ix_till_close_branch ON till_close (branch_id, id)",
+            "CREATE INDEX ix_receipt_branch ON receipt (branch_id, id)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }
