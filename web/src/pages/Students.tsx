@@ -5,10 +5,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { acceptTrial, addNote, archiveStudent, type Cabinet, createStudent, enrollStudent, type ImportCheck, importStudents, leaveGroup, lookup, openCabinet, Status, students, type StudentRow, type StudentsParams, updateStudent, useStudentMarks, useStudentOne, useStudents, useTeachers } from '../api.gen';
 import type { Row as FileRow } from '../excel';
-import { dayText, num, phoneText, share, today, useMine, useMyGroups, useSave, when } from '../lib';
+import { dayText, phoneText, share, today, useMine, useMyGroups, useSave, when } from '../lib';
 import { GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
 import { Ask, Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Phone, Search, Sheet, usePhone, useQuery } from '../ui';
 import { LetterSheet } from './Letters';
+import { StudentMoney } from './Money';
 
 const openIn = (s: StudentRow) => s.enrolls.filter((e) => !e.to);
 const InBot = () => <IconBrandTelegram size={14} color="var(--mantine-color-brand-5)" role="img" aria-label="Botga ulangan" style={{ verticalAlign: -2, marginLeft: 4 }} />;
@@ -247,8 +248,8 @@ export function StudentPage() {
                     </Row>}
                   </Row>
                   <Text size="sm" c="dimmed" mt={6}>{g.teacher}. {dayText(e.from)}dan{e.to ? ` ${dayText(e.to)}gacha` : ''}</Text>
-                  {!!e.opening_debt && <Text size="sm" mt={4}>Daftardagi eski qarz: {num(e.opening_debt)} so'm</Text>}
                 </Card>); })}
+              {can('tolovlar') && s.enrolls.length > 0 && <StudentMoney who={s} />}
               {can('davomat') && s.enrolls.length > 0 && <Marks id={s.id} />}
             </Stack></Grid.Col>
             <Grid.Col span={{ base: 12, md: 5, lg: 4 }}><Stack>

@@ -6,7 +6,7 @@ use chrono::{DateTime, Datelike, Days, FixedOffset, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::entity::{holiday, lesson_move};
+use crate::entity::{group_plan, holiday, lesson_move};
 
 /// Server UTC'da ishlaydi, markaz esa Toshkentda: yarim tundan 05:00 gacha sana farq qiladi.
 pub fn tashkent(at: DateTime<Utc>) -> (NaiveDate, String) {
@@ -75,8 +75,19 @@ pub struct Plan {
     pub end: String,
     pub room_id: i64,
 }
+impl From<group_plan::Model> for Plan {
+    fn from(p: group_plan::Model) -> Self {
+        Self {
+            from: p.from_day,
+            days: p.days,
+            start: p.start,
+            end: p.end,
+            room_id: p.room_id,
+        }
+    }
+}
 impl Plan {
-    fn on(&self, d: NaiveDate) -> bool {
+    pub fn on(&self, d: NaiveDate) -> bool {
         let n = d.weekday().number_from_monday().to_string();
         self.days.contains(&n)
     }

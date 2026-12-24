@@ -20,6 +20,7 @@ use crate::{
     clean,
     entity::{chat, enroll, student, student_note, study_group},
     groups::{self, Side, close_or_reopen},
+    money::{Settle, pair, settle},
     timetable::{day_text, today},
 };
 
@@ -681,6 +682,7 @@ async fn join(
     })
     .exec(txn)
     .await?;
+    settle(txn, pair(student, group), Settle::Again).await?;
     let how = if trial { ", sinov darsidan" } else { "" };
     Ok(format!("«{}» guruhiga qo'shildi{how}", g.name))
 }
@@ -748,6 +750,7 @@ pub async fn accept_trial(
     row.trial = Set(false);
     row.paid_from = Set(Some(today()));
     enroll::Entity::update(row).exec(&txn).await?;
+    settle(&txn, pair(person.id, g.id), Settle::Again).await?;
     let what = format!("O'quvchi: {}", person.name);
     let changes = vec![format!("«{}» guruhiga sinovdan qabul qilindi", g.name)];
     audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
@@ -791,6 +794,7 @@ pub async fn leave_group(
     row.to_day = Set(form.left.then(today));
     row.closed_by = Set(None);
     enroll::Entity::update(row).exec(&txn).await?;
+    settle(&txn, pair(person.id, g.id), Settle::Again).await?;
     let what = format!("O'quvchi: {}", person.name);
     let change = if form.left {
         format!("«{}» guruhidan chiqdi, {}", g.name, day_text(today()))

@@ -1,10 +1,11 @@
-import { Badge, SimpleGrid, Text, ThemeIcon } from '@mantine/core';
+import { Badge, Box, SimpleGrid, Text, ThemeIcon } from '@mantine/core';
 import { IconBell, IconCalendarEvent, IconCheck, IconChevronRight, IconPhoneCall, IconRocket } from '@tabler/icons-react';
 import { Link } from 'react-router';
 import { useBranches, useCenter, usePeople, useRisks, useSchedule, useStudents, useTodos } from '../api.gen';
 import { time, today, useMine, useMyGroups } from '../lib';
 import { Card, Empty, Face, Head, Line, Load } from '../ui';
 import { Streak } from '../study';
+import { MoneyNow } from './Money';
 import { Todo } from './Todos';
 
 /** Tizimni ishga tushirish: bajarilgani o'zi belgilanadi, hammasi bo'lsa ro'yxat yo'qoladi. */
@@ -63,6 +64,7 @@ export function Home() {
   return (
     <>
       <Head title={`Salom, ${me.name.split(' ')[0]}!`} hint={[me.role, branch?.name].filter(Boolean).join(', ')} />
+      {can('tolovlar') && <Box mb="md"><MoneyNow /></Box>}
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
         <Due />
         {settings && <Start />}

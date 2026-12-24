@@ -577,3 +577,59 @@ pub mod mark {
     }
     no_relations!();
 }
+
+/// O'quvchining bitta guruhdagi bir oylik puli. O'tgan oyniki o'zgarmaydi.
+pub mod charge {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "charge")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub student_id: i64,
+        pub group_id: i64,
+        /// Oyning birinchi kuni
+        pub month: Date,
+        /// O'sha paytdagi to'liq oy narxi
+        pub price: i64,
+        /// Oydagi `of_lessons` darsdan nechtasi uchun to'laydi
+        pub lessons: i32,
+        pub of_lessons: i32,
+        pub amount: i64,
+        /// Oxirgi to'lov kuni, ertasidan qarz
+        pub due: Date,
+    }
+    no_relations!();
+}
+
+/// Olingan yoki qaytarilgan pul. O'zgarmaydi va o'chirilmaydi: xatosi teskari yozuv bilan tuzatiladi.
+pub mod receipt {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "receipt")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub student_id: i64,
+        pub group_id: i64,
+        pub branch_id: i64,
+        /// list_item, `methods`
+        pub method_id: i64,
+        /// Doim musbat, yo'nalishi `back` da
+        pub amount: i64,
+        /// Pul markazdan chiqqan
+        pub back: bool,
+        /// Qaysi yozuvni bekor qiladi. Bittasi faqat bir marta bekor bo'ladi
+        #[sea_orm(unique)]
+        pub reverses_id: Option<i64>,
+        pub day: Date,
+        pub note: String,
+        /// Tugma ikki marta bosilsa ham bitta yozuv
+        #[sea_orm(unique)]
+        pub key: String,
+        pub staff_id: i64,
+        pub who: String,
+        pub at: DateTimeUtc,
+    }
+    no_relations!();
+}

@@ -104,6 +104,10 @@ export const Came = {
   kelmadi: 'kelmadi',
 } as const;
 
+export interface CancelForm {
+  reason: string;
+}
+
 export interface Center {
   channel?: string;
   /** blue | teal | violet | pink */
@@ -114,6 +118,16 @@ export interface Center {
   phone?: string;
   phone2?: string;
   site?: string;
+}
+
+export interface ChargeRow {
+  amount: number;
+  due: string;
+  /** Oydagi `of_lessons` darsdan nechtasi uchun */
+  lessons: number;
+  month: string;
+  of_lessons: number;
+  price: number;
 }
 
 export interface Coming {
@@ -174,6 +188,40 @@ export interface Credentials {
   device?: string | null;
   password: string;
   phone: string;
+}
+
+export interface Debtor {
+  archived: boolean;
+  debt: number;
+  group_id: number;
+  name: string;
+  parent_name: string;
+  /** @nullable */
+  parent_phone?: string | null;
+  /**
+     * Telefon ruxsati bo'lmasa bo'sh
+     * @nullable
+     */
+  phone?: string | null;
+  student_id: number;
+}
+
+export interface Debtors {
+  /** @minimum 0 */
+  pages: number;
+  /** @minimum 0 */
+  people: number;
+  /** Ko'p qarzi bor oldinda. O'quvchi ikki guruhdan qarz bo'lsa, ikki qator */
+  rows: Debtor[];
+  sum: number;
+}
+
+export interface DueForm {
+  /**
+     * 1 dan 28 gacha
+     * @minimum 0
+     */
+  due_day: number;
 }
 
 export interface EnrollForm {
@@ -314,7 +362,48 @@ export interface GroupForm {
   name: string;
   plan: PlanForm;
   price: number;
+  /** Yangi narx shu oydan. Aks holda keyingi oydan */
+  reprice?: boolean;
   teacher_id: number;
+}
+
+export interface ReceiptRow {
+  amount: number;
+  at: string;
+  /** Pul qaytarilgan yoki to'lov bekor qilingan */
+  back: boolean;
+  /** Keyin bekor qilingan */
+  cancelled: boolean;
+  day: string;
+  group_id: number;
+  id: number;
+  method_id: number;
+  name: string;
+  note: string;
+  /** Boshqa yozuvni bekor qiladi */
+  reversal: boolean;
+  student_id: number;
+  who: string;
+}
+
+export interface GroupMoney {
+  /** Yangisi oldinda */
+  charges: ChargeRow[];
+  /** Ortiqcha to'langani */
+  credit: number;
+  /** Muddati o'tgani */
+  debt: number;
+  /**
+     * Eng yaqin muddat, `left` bo'lsa
+     * @nullable
+     */
+  due?: string | null;
+  group_id: number;
+  /** Muddati kelmagani */
+  left: number;
+  /** Daftardan ko'chirilgani */
+  opening: number;
+  receipts: ReceiptRow[];
 }
 
 export interface PlanRow {
@@ -659,6 +748,21 @@ export interface MarksForm {
   items: MarkItem[];
 }
 
+export interface Money {
+  /** Shu oy hisoblangani */
+  charged: number;
+  debt: number;
+  /** @minimum 0 */
+  debtors: number;
+  /**
+     * Har oyning shu kunigacha to'lanadi
+     * @minimum 0
+     */
+  due_day: number;
+  /** Shu oy tushgani, qaytarilgani ayrilgan */
+  income: number;
+}
+
 export interface MoveCheck {
   /** @nullable */
   error?: string | null;
@@ -744,6 +848,30 @@ export interface Reach {
      * @minimum 0
      */
   people: number;
+}
+
+export interface ReceiptForm {
+  amount: number;
+  /** Ortiqcha to'langan pulni qaytarish */
+  back?: boolean;
+  /** Bugun yoki oxirgi 31 kun ichida */
+  day: string;
+  group_id: number;
+  /** Oyna ochilganda bir marta yaratiladi: tugma ikki marta bosilsa ham bitta to'lov */
+  key: string;
+  method_id: number;
+  note: string;
+  student_id: number;
+}
+
+export interface ReceiptPage {
+  /** @minimum 0 */
+  pages: number;
+  rows: ReceiptRow[];
+  /** Filtr bo'yicha tushgani, qaytarilgani ayrilgan */
+  sum: number;
+  /** @minimum 0 */
+  total: number;
 }
 
 export type Repeat = typeof Repeat[keyof typeof Repeat];
@@ -978,6 +1106,21 @@ export const ActionsKind = {
   restore: 'restore',
 } as const;
 
+export type DebtorsParams = {
+  /** @nullable */
+  group?: number | null;
+  /**
+   * O'quvchi ismi
+   * @nullable
+   */
+  q?: string | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  page?: number | null;
+};
+
 export type FreeDaysParams = {
   /** Ko'chadigan dars kuni */
   day: string;
@@ -1034,6 +1177,28 @@ export const LoginsState = {
   new: 'new',
   failed: 'failed',
 } as const;
+
+export type ReceiptsParams = {
+  /**
+   * Oyning istalgan kuni. Bo'sh: hammasi
+   * @nullable
+   */
+  month?: string | null;
+  /** @nullable */
+  method?: number | null;
+  /** @nullable */
+  group?: number | null;
+  /**
+   * O'quvchi ismi
+   * @nullable
+   */
+  q?: string | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  page?: number | null;
+};
 
 export type ScheduleParams = {
   from: string;
@@ -1994,6 +2159,115 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getArchiveCourseMutationOptions(options), queryClient);
     }
+
+export const getDebtorsUrl = (params?: DebtorsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/debtors?${stringifiedParams}` : `/api/debtors`
+}
+
+/**
+ * @summary ponytail: ro'yxat xotirada saralanadi, qarzdorlar minglab bo'lsa bazaga ko'chiring.
+ */
+export const debtors = async (params?: DebtorsParams, options?: Parameters<typeof http>[1]): Promise<Debtors> => {
+
+  return http<Debtors>(getDebtorsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDebtorsQueryKey = (params?: DebtorsParams,) => {
+    const queryKey = [
+    `/api/debtors`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof debtors>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getDebtorsQueryOptions = <TData = Awaited<ReturnType<typeof debtors>>, TError = ErrorType<ErrorBody>>(params?: DebtorsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof debtors>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDebtorsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof debtors>>> = ({ signal }) => debtors(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof debtors>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof debtors>>, TError> }
+}
+
+export type DebtorsQueryResult = NonNullable<Awaited<ReturnType<typeof debtors>>>
+export type DebtorsQueryError = ErrorType<ErrorBody>
+
+
+/** @summary ponytail: ro'yxat xotirada saralanadi, qarzdorlar minglab bo'lsa bazaga ko'chiring. */
+export function useDebtors<TData = Awaited<ReturnType<typeof debtors>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  DebtorsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof debtors>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof debtors>>,
+          TError,
+          Awaited<ReturnType<typeof debtors>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof debtors>>, TError> }
+/** @summary ponytail: ro'yxat xotirada saralanadi, qarzdorlar minglab bo'lsa bazaga ko'chiring. */
+export function useDebtors<TData = Awaited<ReturnType<typeof debtors>>, TError = ErrorType<ErrorBody>>(
+ params?: DebtorsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof debtors>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof debtors>>,
+          TError,
+          Awaited<ReturnType<typeof debtors>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof debtors>>, TError> }
+/** @summary ponytail: ro'yxat xotirada saralanadi, qarzdorlar minglab bo'lsa bazaga ko'chiring. */
+export function useDebtors<TData = Awaited<ReturnType<typeof debtors>>, TError = ErrorType<ErrorBody>>(
+ params?: DebtorsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof debtors>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof debtors>>, TError> }
+/** @summary ponytail: ro'yxat xotirada saralanadi, qarzdorlar minglab bo'lsa bazaga ko'chiring. */
+export function useDebtors<TData = Awaited<ReturnType<typeof debtors>>, TError = ErrorType<ErrorBody>>(
+ params?: DebtorsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof debtors>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof debtors>>, TError> } {
+
+  const queryOptions = getDebtorsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof debtors>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getAcceptTrialUrl = (id: number,) => {
 
@@ -5051,6 +5325,173 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getEndOthersMutationOptions(options), queryClient);
     }
 
+export const getOverviewUrl = () => {
+
+
+
+
+  return `/api/money`
+}
+
+export const overview = async ( options?: Parameters<typeof http>[1]): Promise<Money> => {
+
+  return http<Money>(getOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getOverviewQueryKey = () => {
+    const queryKey = [
+    `/api/money`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof overview>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getOverviewQueryOptions = <TData = Awaited<ReturnType<typeof overview>>, TError = ErrorType<ErrorBody>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof overview>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getOverviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof overview>>> = ({ signal }) => overview({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof overview>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof overview>>, TError> }
+}
+
+export type OverviewQueryResult = NonNullable<Awaited<ReturnType<typeof overview>>>
+export type OverviewQueryError = ErrorType<ErrorBody>
+
+
+export function useOverview<TData = Awaited<ReturnType<typeof overview>>, TError = ErrorType<ErrorBody>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof overview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof overview>>,
+          TError,
+          Awaited<ReturnType<typeof overview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof overview>>, TError> }
+export function useOverview<TData = Awaited<ReturnType<typeof overview>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof overview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof overview>>,
+          TError,
+          Awaited<ReturnType<typeof overview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof overview>>, TError> }
+export function useOverview<TData = Awaited<ReturnType<typeof overview>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof overview>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof overview>>, TError> }
+export function useOverview<TData = Awaited<ReturnType<typeof overview>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof overview>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof overview>>, TError> } {
+
+  const queryOptions = getOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof overview>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveDueDayUrl = () => {
+
+
+
+
+  return `/api/money`
+}
+
+/**
+ * @summary Yozilgan hisoblarning muddati o'zgarmaydi.
+ */
+export const saveDueDay = async (dueForm: DueForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getSaveDueDayUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(dueForm)
+  }
+);}
+
+
+
+
+
+export const getSaveDueDayMutationKey = () => ['saveDueDay'] as const;
+
+export const getSaveDueDayMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDueDay>>, TError,SaveDueDayMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveDueDay>>, TError,SaveDueDayMutationVariables, TContext> => {
+
+const mutationKey = getSaveDueDayMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveDueDay>>, SaveDueDayMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveDueDay(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveDueDayMutationResult = NonNullable<Awaited<ReturnType<typeof saveDueDay>>>
+    export type SaveDueDayMutationBody = DueForm
+    export type SaveDueDayMutationError = ErrorType<ErrorBody>
+    export type SaveDueDayMutationVariables = {data: DueForm}
+
+    /** @summary Yozilgan hisoblarning muddati o'zgarmaydi. */
+export const useSaveDueDay = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDueDay>>, TError,SaveDueDayMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveDueDay>>,
+        TError,
+        SaveDueDayMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveDueDayMutationOptions(options), queryClient);
+    }
+
 export const getUndoMoveUrl = (id: number,) => {
 
 
@@ -5287,6 +5728,249 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRemovePhotoMutationOptions(options), queryClient);
+    }
+
+export const getReceiptsUrl = (params?: ReceiptsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/receipts?${stringifiedParams}` : `/api/receipts`
+}
+
+export const receipts = async (params?: ReceiptsParams, options?: Parameters<typeof http>[1]): Promise<ReceiptPage> => {
+
+  return http<ReceiptPage>(getReceiptsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReceiptsQueryKey = (params?: ReceiptsParams,) => {
+    const queryKey = [
+    `/api/receipts`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof receipts>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getReceiptsQueryOptions = <TData = Awaited<ReturnType<typeof receipts>>, TError = ErrorType<ErrorBody>>(params?: ReceiptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof receipts>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReceiptsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof receipts>>> = ({ signal }) => receipts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof receipts>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof receipts>>, TError> }
+}
+
+export type ReceiptsQueryResult = NonNullable<Awaited<ReturnType<typeof receipts>>>
+export type ReceiptsQueryError = ErrorType<ErrorBody>
+
+
+export function useReceipts<TData = Awaited<ReturnType<typeof receipts>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  ReceiptsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof receipts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof receipts>>,
+          TError,
+          Awaited<ReturnType<typeof receipts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof receipts>>, TError> }
+export function useReceipts<TData = Awaited<ReturnType<typeof receipts>>, TError = ErrorType<ErrorBody>>(
+ params?: ReceiptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof receipts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof receipts>>,
+          TError,
+          Awaited<ReturnType<typeof receipts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof receipts>>, TError> }
+export function useReceipts<TData = Awaited<ReturnType<typeof receipts>>, TError = ErrorType<ErrorBody>>(
+ params?: ReceiptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof receipts>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof receipts>>, TError> }
+export function useReceipts<TData = Awaited<ReturnType<typeof receipts>>, TError = ErrorType<ErrorBody>>(
+ params?: ReceiptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof receipts>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof receipts>>, TError> } {
+
+  const queryOptions = getReceiptsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof receipts>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateReceiptUrl = () => {
+
+
+
+
+  return `/api/receipts`
+}
+
+export const createReceipt = async (receiptForm: ReceiptForm, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getCreateReceiptUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(receiptForm)
+  }
+);}
+
+
+
+
+
+export const getCreateReceiptMutationKey = () => ['createReceipt'] as const;
+
+export const getCreateReceiptMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createReceipt>>, TError,CreateReceiptMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof createReceipt>>, TError,CreateReceiptMutationVariables, TContext> => {
+
+const mutationKey = getCreateReceiptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createReceipt>>, CreateReceiptMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createReceipt(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateReceiptMutationResult = NonNullable<Awaited<ReturnType<typeof createReceipt>>>
+    export type CreateReceiptMutationBody = ReceiptForm
+    export type CreateReceiptMutationError = ErrorType<ErrorBody>
+    export type CreateReceiptMutationVariables = {data: ReceiptForm}
+
+    export const useCreateReceipt = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createReceipt>>, TError,CreateReceiptMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createReceipt>>,
+        TError,
+        CreateReceiptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateReceiptMutationOptions(options), queryClient);
+    }
+
+export const getCancelReceiptUrl = (id: number,) => {
+
+
+
+
+  return `/api/receipts/${id}/cancel`
+}
+
+/**
+ * @summary Yozuv joyida qoladi, yoniga bugungi sana bilan teskarisi yoziladi.
+ */
+export const cancelReceipt = async (id: number,
+    cancelForm: CancelForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getCancelReceiptUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(cancelForm)
+  }
+);}
+
+
+
+
+
+export const getCancelReceiptMutationKey = () => ['cancelReceipt'] as const;
+
+export const getCancelReceiptMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelReceipt>>, TError,CancelReceiptMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelReceipt>>, TError,CancelReceiptMutationVariables, TContext> => {
+
+const mutationKey = getCancelReceiptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelReceipt>>, CancelReceiptMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  cancelReceipt(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelReceiptMutationResult = NonNullable<Awaited<ReturnType<typeof cancelReceipt>>>
+    export type CancelReceiptMutationBody = CancelForm
+    export type CancelReceiptMutationError = ErrorType<ErrorBody>
+    export type CancelReceiptMutationVariables = {id: number;data: CancelForm}
+
+    /** @summary Yozuv joyida qoladi, yoniga bugungi sana bilan teskarisi yoziladi. */
+export const useCancelReceipt = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelReceipt>>, TError,CancelReceiptMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelReceipt>>,
+        TError,
+        CancelReceiptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelReceiptMutationOptions(options), queryClient);
     }
 
 export const getRisksUrl = () => {
@@ -7013,6 +7697,101 @@ export function useStudentMarks<TData = Awaited<ReturnType<typeof studentMarks>>
   const queryOptions = getStudentMarksQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof studentMarks>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStudentMoneyUrl = (id: number,) => {
+
+
+
+
+  return `/api/students/${id}/money`
+}
+
+export const studentMoney = async (id: number, options?: Parameters<typeof http>[1]): Promise<GroupMoney[]> => {
+
+  return http<GroupMoney[]>(getStudentMoneyUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getStudentMoneyQueryKey = (id: number,) => {
+    const queryKey = [
+    `/api/students/${id}/money`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof studentMoney>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getStudentMoneyQueryOptions = <TData = Awaited<ReturnType<typeof studentMoney>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof studentMoney>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getStudentMoneyQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof studentMoney>>> = ({ signal }) => studentMoney(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof studentMoney>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof studentMoney>>, TError> }
+}
+
+export type StudentMoneyQueryResult = NonNullable<Awaited<ReturnType<typeof studentMoney>>>
+export type StudentMoneyQueryError = ErrorType<ErrorBody>
+
+
+export function useStudentMoney<TData = Awaited<ReturnType<typeof studentMoney>>, TError = ErrorType<ErrorBody>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof studentMoney>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof studentMoney>>,
+          TError,
+          Awaited<ReturnType<typeof studentMoney>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof studentMoney>>, TError> }
+export function useStudentMoney<TData = Awaited<ReturnType<typeof studentMoney>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof studentMoney>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof studentMoney>>,
+          TError,
+          Awaited<ReturnType<typeof studentMoney>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof studentMoney>>, TError> }
+export function useStudentMoney<TData = Awaited<ReturnType<typeof studentMoney>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof studentMoney>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof studentMoney>>, TError> }
+export function useStudentMoney<TData = Awaited<ReturnType<typeof studentMoney>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof studentMoney>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof studentMoney>>, TError> } {
+
+  const queryOptions = getStudentMoneyQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof studentMoney>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

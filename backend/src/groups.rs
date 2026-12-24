@@ -24,6 +24,7 @@ use crate::{
         setting, staff, student, study_group,
     },
     letter,
+    money::{Settle, settle},
     timetable::{
         Busy, Class, Held, MoveError, Plan, Slot, Table, WEEK, day_text, plus, tashkent, today,
         valid_time,
@@ -147,13 +148,7 @@ pub async fn load_since<C: ConnectionTrait>(
         .filter(group_plan::Column::GroupId.in_subquery(ids()))
         .order_by_asc(group_plan::Column::FromDay);
     for p in rows.all(db).await? {
-        plans.entry(p.group_id).or_default().push(Plan {
-            from: p.from_day,
-            days: p.days,
-            start: p.start,
-            end: p.end,
-            room_id: p.room_id,
-        });
+        plans.entry(p.group_id).or_default().push(p.into());
     }
     let mut rooms: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
     let rows = room::Entity::find()
@@ -480,6 +475,9 @@ pub struct GroupForm {
     pub price: i64,
     pub capacity: i32,
     pub plan: PlanForm,
+    /// Yangi narx shu oydan. Aks holda keyingi oydan
+    #[serde(default)]
+    pub reprice: bool,
 }
 const COLORS: [&str; 7] = [
     "#2257b3", "#0b7285", "#6741d9", "#a34700", "#1d7a4f", "#a61e4d", "#495057",
@@ -671,6 +669,9 @@ pub async fn update_group(
             return Err(ApiError::Refused(busy_text(&me, b)));
         }
     }
+    if form.reprice {
+        changes.push("Narxi shu oy hisobiga ham qo'yildi".into());
+    }
     if changes.is_empty() {
         return Ok(());
     }
@@ -682,6 +683,10 @@ pub async fn update_group(
     row.price = Set(form.price);
     row.capacity = Set(form.capacity);
     study_group::Entity::update(row).exec(&txn).await?;
+    if form.reprice {
+        let all = Condition::all().add(enroll::Column::GroupId.eq(id));
+        settle(&txn, all, Settle::Reprice).await?;
+    }
     audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
     Ok(txn.commit().await?)
 }
@@ -844,6 +849,7 @@ pub async fn close_or_reopen(
         Side::Group(id) => (enroll::Column::GroupId.eq(id), "group"),
         Side::Student(id) => (enroll::Column::StudentId.eq(id), "student"),
     };
+    let all = Condition::all().add(mine.clone());
     if close {
         let n = enroll::Entity::update_many()
             .col_expr(enroll::Column::ToDay, Expr::value(now))
@@ -852,6 +858,7 @@ pub async fn close_or_reopen(
             .filter(enroll::Column::ToDay.is_null())
             .exec(txn)
             .await?;
+        settle(txn, all, Settle::Again).await?;
         return Ok(n.rows_affected as usize);
     }
     let closed = enroll::Entity::find()
@@ -904,6 +911,7 @@ pub async fn close_or_reopen(
         }
         n += usize::from(back);
     }
+    settle(txn, all, Settle::Again).await?;
     Ok(n)
 }
 
