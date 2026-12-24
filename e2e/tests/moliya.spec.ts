@@ -21,6 +21,11 @@ test('kassadan xarajat yoziladi, kassa kamayadi, bekor qilinsa qaytadi', async (
   await expect(page.getByText('Zarar')).toBeVisible();
   expect(await till()).toBe(-45_000);
   await fits(page);
+  await page.goto(`/kassa?filial=${s.branch}`);
+  const box = page.locator(`[data-till="${s.branch}"]`);
+  await expect(box).toContainText('Kassadan xarajat−45 000');
+  await expect(box).toContainText("−45 000 so'm");
+  await page.goto(`/moliya?filial=${s.branch}`);
 
   await row.getByRole('button', { name: /bekor qilish/ }).click();
   await sheet.getByLabel('Sababi').fill('Adashildi');
