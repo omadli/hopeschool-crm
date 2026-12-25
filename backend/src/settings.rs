@@ -65,7 +65,7 @@ pub async fn center(State(s): State<AppState>) -> Result<Json<Center>, ApiError>
 }
 
 /// Havola bosiladi, shuning uchun `javascript:` kabi manzil o'tmasin.
-fn link(text: &str) -> Result<String, ApiError> {
+pub(crate) fn link(text: &str) -> Result<String, ApiError> {
     let text = text.trim();
     if text.is_empty() || (text.starts_with("https://") && text.len() <= 300) {
         return Ok(text.into());

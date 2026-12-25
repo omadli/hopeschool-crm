@@ -107,6 +107,8 @@ function Info({ card, people, onOpen, ask }: { card: Full; people: TodoPerson[];
         {!card.groups.length && <Text size="sm" c="dimmed">Hozir guruhda emas</Text>}
         <Stack gap={8}>{card.groups.map((g) => { const x = of(g.group_id); return x && <Row key={g.group_id} justify="space-between"><GroupTag g={x} />{g.trial && <Badge variant="light" tt="none" color="violet">Sinov</Badge>}</Row>; })}</Stack>
       </section>}
+      {card.forms.map((f, i) => <section key={i}><Text fw={700}>«{f.title}» javoblari</Text><Text size="xs" c="dimmed" mb={6}>{when(f.at)}{f.ad && `, reklama: ${f.ad}`}</Text>
+        <Stack gap={8}>{f.answers.map((a) => <div key={a.id}><Text size="xs" c="dimmed">{a.label}</Text><Text size="sm" fw={500} style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{a.kind === 'phone' ? phoneText(a.text) : a.kind === 'rate' ? `${a.text} / 5` : a.text}</Text></div>)}</Stack></section>)}
       <section><Row justify="space-between" mb={6}><Text fw={700}>Ma'lumoti</Text>{edits && <Button size="xs" variant="default" leftSection={<IconEdit size={15} />} onClick={() => ask({ kind: 'edit', lead: l })}>Tahrirlash</Button>}</Row>
         <Stack gap={8}>{facts.map(([k, v]) => <div key={k}><Text size="xs" c="dimmed">{k}</Text><Text size="sm" fw={500} style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{v}</Text></div>)}</Stack></section>
       {task && <TodoSheet lead={l.id} start={`Qo'ng'iroq qilish: ${l.name}`} people={todos.data?.people ?? []} onClose={() => setTask(false)} />}

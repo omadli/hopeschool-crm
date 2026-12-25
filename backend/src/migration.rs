@@ -25,6 +25,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0014),
             Box::new(M0015),
             Box::new(M0016),
+            Box::new(M0017),
         ]
     }
 }
@@ -935,6 +936,53 @@ impl MigrationTrait for M0013 {
             "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
             "CREATE INDEX ix_expense_day ON expense (day)",
             "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0017;
+
+impl MigrationName for M0017 {
+    fn name(&self) -> &str {
+        "m0017_formalar"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0017 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let form = Table::create()
+            .table("form")
+            .col(id())
+            .col(string("slug").unique_key())
+            .col(text("body"))
+            .col(big_integer_null("branch_id"))
+            .col(big_integer("author_id"))
+            .col(big_integer("views"))
+            .col(timestamp_with_time_zone("created_at"))
+            .col(timestamp_with_time_zone_null("archived_at"))
+            .foreign_key(&mut link("branch_id", "branch"))
+            .foreign_key(&mut link("author_id", "staff"))
+            .to_owned();
+        let sent = Table::create()
+            .table("form_sent")
+            .col(id())
+            .col(big_integer("form_id"))
+            .col(big_integer("lead_id"))
+            .col(string("ad"))
+            .col(text("answers"))
+            .col(timestamp_with_time_zone("at"))
+            .foreign_key(&mut link("form_id", "form"))
+            .foreign_key(&mut link("lead_id", "lead"))
+            .to_owned();
+        m.create_table(form).await?;
+        m.create_table(sent).await?;
+        for sql in [
+            "CREATE INDEX ix_form_sent_form ON form_sent (form_id)",
+            "CREATE INDEX ix_form_sent_lead ON form_sent (lead_id)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

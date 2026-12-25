@@ -29,6 +29,27 @@ export interface Archive {
   archived: boolean;
 }
 
+export type Ask = typeof Ask[keyof typeof Ask];
+
+
+export const Ask = {
+  text: 'text',
+  area: 'area',
+  number: 'number',
+  phone: 'phone',
+  email: 'email',
+  date: 'date',
+  time: 'time',
+  radio: 'radio',
+  select: 'select',
+  checks: 'checks',
+  yesno: 'yesno',
+  rate: 'rate',
+  agree: 'agree',
+  info: 'info',
+  step: 'step',
+} as const;
+
 export type Kind = typeof Kind[keyof typeof Kind];
 
 
@@ -130,6 +151,12 @@ export interface ChargeRow {
   month: string;
   of_lessons: number;
   price: number;
+}
+
+export interface Choice {
+  /** Nomi o'zgarsa ham raqami o'zgarmaydi: shart buzilmaydi */
+  id: string;
+  name: string;
 }
 
 export interface CloseForm {
@@ -298,6 +325,14 @@ export interface Discounts {
   sum: number;
   /** @minimum 0 */
   total: number;
+}
+
+export interface Done {
+  /** Markazning Telegram kanali tugmasi */
+  channel: boolean;
+  text: string;
+  title: string;
+  url: string;
 }
 
 /**
@@ -507,6 +542,126 @@ export interface Finance {
   months: MonthMoney[];
   /** Filial tanlanganda: o'sha oydagi umumiy xarajat, hisobga kirmagan */
   shared: number;
+}
+
+/**
+ * Javobi lidning o'z maydoniga tushadigan savol.
+ */
+export type Std = typeof Std[keyof typeof Std];
+
+
+export const Std = {
+  name: 'name',
+  phone: 'phone',
+  parent_name: 'parent_name',
+  parent_phone: 'parent_phone',
+  course: 'course',
+  branch: 'branch',
+  source: 'source',
+  note: 'note',
+} as const;
+
+export interface When {
+  /** Shu variantlardan biri tanlansa */
+  any: string[];
+  /** Tepadagi qaysi savolga */
+  id: string;
+}
+
+export interface Question {
+  hint: string;
+  id: string;
+  kind: Ask;
+  label: string;
+  /** @nullable */
+  max?: number | null;
+  /**
+     * Sonning qiymati, matnning uzunligi yoki tanlanganlar soni
+     * @nullable
+     */
+  min?: number | null;
+  /** Kurs yoki filialning faqat shulari */
+  only: number[];
+  opts: Choice[];
+  /** «Boshqa», o'zi yozadi */
+  other: boolean;
+  /** Bo'sh maydonda turadigan namuna */
+  place: string;
+  req: boolean;
+  std?: Std | null;
+  when?: When | null;
+}
+
+export interface Rule {
+  /** Yopilganda chiqadigan yozuv */
+  closed: string;
+  /** @nullable */
+  from?: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  limit?: number | null;
+  /** Shu raqamda ochiq lid bo'lsa, o'shanga qo'shiladi */
+  merge: boolean;
+  /** Necha daqiqadan keyin eslatiladi */
+  mins: number;
+  /** @nullable */
+  staff_id?: number | null;
+  /**
+     * Bo'sh: «Yangi»
+     * @nullable
+     */
+  stage_id?: number | null;
+  /** @nullable */
+  till?: string | null;
+}
+
+export interface FormDef {
+  /** @nullable */
+  branch_id?: number | null;
+  button: string;
+  /** Bo'sh: markaz rangi */
+  color: string;
+  /**
+     * Belgilansa, formada so'ralmaydi
+     * @nullable
+     */
+  course_id?: number | null;
+  done: Done;
+  logo: boolean;
+  on: boolean;
+  qs: Question[];
+  rule: Rule;
+  /** Bo'sh: sarlavhadan olinadi */
+  slug: string;
+  text: string;
+  title: string;
+}
+
+export interface FormRow {
+  archived: boolean;
+  def: FormDef;
+  id: number;
+  /** @minimum 0 */
+  sent: number;
+  /**
+     * Hozir ariza olmasa, sababi
+     * @nullable
+     */
+  shut?: string | null;
+  views: number;
+}
+
+export interface TodoPerson {
+  id: number;
+  name: string;
+}
+
+export interface FormPage {
+  forms: FormRow[];
+  /** Lidga mas'ul bo'la oladiganlar */
+  people: TodoPerson[];
 }
 
 export interface Found {
@@ -840,6 +995,23 @@ export interface LeadEvent {
   who: string;
 }
 
+/**
+ * Lid kartasida turadigan javob. Savol keyin o'zgarsa ham o'zgarmaydi.
+ */
+export interface Told {
+  id: string;
+  kind: Ask;
+  label: string;
+  text: string;
+}
+
+export interface Sent {
+  ad: string;
+  answers: Told[];
+  at: string;
+  title: string;
+}
+
 export interface LeadGroup {
   group_id: number;
   trial: boolean;
@@ -901,6 +1073,8 @@ export interface Twin {
 export interface LeadCard {
   /** Yangisi oldinda */
   events: LeadEvent[];
+  /** To'ldirgan formalari */
+  forms: Sent[];
   /** Hozir o'qiyotgan guruhlari */
   groups: LeadGroup[];
   lead: LeadRow;
@@ -945,11 +1119,6 @@ export interface StageCount {
   /** @minimum 0 */
   n: number;
   stage_id: number;
-}
-
-export interface TodoPerson {
-  id: number;
-  name: string;
 }
 
 export interface LeadPage {
@@ -1276,6 +1445,21 @@ export interface NoteRow {
   who: string;
 }
 
+export interface OpenForm {
+  button: string;
+  /**
+     * Ariza olinmasa, o'rniga shu yozuv chiqadi
+     * @nullable
+     */
+  closed?: string | null;
+  color: string;
+  done: Done;
+  logo: boolean;
+  qs: Question[];
+  text: string;
+  title: string;
+}
+
 export interface OpenSession {
   agent: string;
   at: string;
@@ -1403,6 +1587,14 @@ export const Repeat = {
   oy: 'oy',
 } as const;
 
+export interface Reply {
+  id: string;
+  /** «Boshqa» tanlansa, o'zi yozgani */
+  other?: string;
+  /** Tanlovda variant raqamlari, qolganida bitta matn */
+  values: string[];
+}
+
 export interface Risk {
   contact?: Contact | null;
   enroll_id: number;
@@ -1466,6 +1658,18 @@ export interface Schedule {
   lessons: Lesson[];
   /** Toshkent vaqti bo'yicha */
   today: string;
+}
+
+export interface SendForm {
+  /** Havoladagi reklama nomi */
+  ad?: string;
+  replies: Reply[];
+  slug: string;
+  /**
+     * Havoladagi manba
+     * @nullable
+     */
+  source?: number | null;
 }
 
 export interface StaffForm {
@@ -1842,6 +2046,11 @@ export type LeadsParams = {
   staff?: number | null;
   /** @nullable */
   tag?: number | null;
+  /**
+   * Shu formani to'ldirganlar
+   * @nullable
+   */
+  form?: number | null;
   state?: LeadsState;
   /** @nullable */
   archived?: boolean | null;
@@ -1891,6 +2100,11 @@ export type LeadStatsParams = {
   staff?: number | null;
   /** @nullable */
   tag?: number | null;
+  /**
+   * Shu formani to'ldirganlar
+   * @nullable
+   */
+  form?: number | null;
   state?: LeadStatsState;
   /** @nullable */
   archived?: boolean | null;
@@ -4135,6 +4349,307 @@ export function useFinance<TData = Awaited<ReturnType<typeof finance>>, TError =
 
 
 
+
+export const getFormsUrl = () => {
+
+
+
+
+  return `/api/forms`
+}
+
+export const forms = async ( options?: Parameters<typeof http>[1]): Promise<FormPage> => {
+
+  return http<FormPage>(getFormsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getFormsQueryKey = () => {
+    const queryKey = [
+    `/api/forms`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof forms>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getFormsQueryOptions = <TData = Awaited<ReturnType<typeof forms>>, TError = ErrorType<ErrorBody>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof forms>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFormsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof forms>>> = ({ signal }) => forms({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof forms>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forms>>, TError> }
+}
+
+export type FormsQueryResult = NonNullable<Awaited<ReturnType<typeof forms>>>
+export type FormsQueryError = ErrorType<ErrorBody>
+
+
+export function useForms<TData = Awaited<ReturnType<typeof forms>>, TError = ErrorType<ErrorBody>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof forms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof forms>>,
+          TError,
+          Awaited<ReturnType<typeof forms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forms>>, TError> }
+export function useForms<TData = Awaited<ReturnType<typeof forms>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof forms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof forms>>,
+          TError,
+          Awaited<ReturnType<typeof forms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forms>>, TError> }
+export function useForms<TData = Awaited<ReturnType<typeof forms>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof forms>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forms>>, TError> }
+export function useForms<TData = Awaited<ReturnType<typeof forms>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof forms>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forms>>, TError> } {
+
+  const queryOptions = getFormsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forms>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateFormUrl = () => {
+
+
+
+
+  return `/api/forms`
+}
+
+export const createForm = async (formDef: FormDef, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getCreateFormUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(formDef)
+  }
+);}
+
+
+
+
+
+export const getCreateFormMutationKey = () => ['createForm'] as const;
+
+export const getCreateFormMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createForm>>, TError,CreateFormMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof createForm>>, TError,CreateFormMutationVariables, TContext> => {
+
+const mutationKey = getCreateFormMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createForm>>, CreateFormMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createForm(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateFormMutationResult = NonNullable<Awaited<ReturnType<typeof createForm>>>
+    export type CreateFormMutationBody = FormDef
+    export type CreateFormMutationError = ErrorType<ErrorBody>
+    export type CreateFormMutationVariables = {data: FormDef}
+
+    export const useCreateForm = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createForm>>, TError,CreateFormMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createForm>>,
+        TError,
+        CreateFormMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateFormMutationOptions(options), queryClient);
+    }
+
+export const getUpdateFormUrl = (id: number,) => {
+
+
+
+
+  return `/api/forms/${id}`
+}
+
+export const updateForm = async (id: number,
+    formDef: FormDef, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getUpdateFormUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(formDef)
+  }
+);}
+
+
+
+
+
+export const getUpdateFormMutationKey = () => ['updateForm'] as const;
+
+export const getUpdateFormMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateForm>>, TError,UpdateFormMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateForm>>, TError,UpdateFormMutationVariables, TContext> => {
+
+const mutationKey = getUpdateFormMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateForm>>, UpdateFormMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateForm(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateFormMutationResult = NonNullable<Awaited<ReturnType<typeof updateForm>>>
+    export type UpdateFormMutationBody = FormDef
+    export type UpdateFormMutationError = ErrorType<ErrorBody>
+    export type UpdateFormMutationVariables = {id: number;data: FormDef}
+
+    export const useUpdateForm = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateForm>>, TError,UpdateFormMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateForm>>,
+        TError,
+        UpdateFormMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateFormMutationOptions(options), queryClient);
+    }
+
+export const getArchiveFormUrl = (id: number,) => {
+
+
+
+
+  return `/api/forms/${id}/archive`
+}
+
+export const archiveForm = async (id: number,
+    archive: Archive, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getArchiveFormUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(archive)
+  }
+);}
+
+
+
+
+
+export const getArchiveFormMutationKey = () => ['archiveForm'] as const;
+
+export const getArchiveFormMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveForm>>, TError,ArchiveFormMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveForm>>, TError,ArchiveFormMutationVariables, TContext> => {
+
+const mutationKey = getArchiveFormMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveForm>>, ArchiveFormMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  archiveForm(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveFormMutationResult = NonNullable<Awaited<ReturnType<typeof archiveForm>>>
+    export type ArchiveFormMutationBody = Archive
+    export type ArchiveFormMutationError = ErrorType<ErrorBody>
+    export type ArchiveFormMutationVariables = {id: number;data: Archive}
+
+    export const useArchiveForm = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveForm>>, TError,ArchiveFormMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof archiveForm>>,
+        TError,
+        ArchiveFormMutationVariables,
+        TContext
+      > => {
+      return useMutation(getArchiveFormMutationOptions(options), queryClient);
+    }
 
 export const getGroupsUrl = () => {
 
@@ -8101,6 +8616,169 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUndoMoveMutationOptions(options), queryClient);
     }
+
+export const getSendFormUrl = () => {
+
+
+
+
+  return `/api/open/forms`
+}
+
+export const sendForm = async (sendFormBody: SendForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getSendFormUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(sendFormBody)
+  }
+);}
+
+
+
+
+
+export const getSendFormMutationKey = () => ['sendForm'] as const;
+
+export const getSendFormMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendForm>>, TError,SendFormMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendForm>>, TError,SendFormMutationVariables, TContext> => {
+
+const mutationKey = getSendFormMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendForm>>, SendFormMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendForm(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendFormMutationResult = NonNullable<Awaited<ReturnType<typeof sendForm>>>
+    export type SendFormMutationBody = SendForm
+    export type SendFormMutationError = ErrorType<ErrorBody>
+    export type SendFormMutationVariables = {data: SendForm}
+
+    export const useSendForm = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendForm>>, TError,SendFormMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendForm>>,
+        TError,
+        SendFormMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendFormMutationOptions(options), queryClient);
+    }
+
+export const getOpenFormUrl = (slug: string,) => {
+
+
+
+
+  return `/api/open/forms/${slug}`
+}
+
+export const openForm = async (slug: string, options?: Parameters<typeof http>[1]): Promise<OpenForm> => {
+
+  return http<OpenForm>(getOpenFormUrl(slug),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getOpenFormQueryKey = (slug: string,) => {
+    const queryKey = [
+    `/api/open/forms/${slug}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof openForm>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getOpenFormQueryOptions = <TData = Awaited<ReturnType<typeof openForm>>, TError = ErrorType<ErrorBody>>(slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof openForm>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getOpenFormQueryKey(slug);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof openForm>>> = ({ signal }) => openForm(slug, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: slug !== null && slug !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof openForm>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof openForm>>, TError> }
+}
+
+export type OpenFormQueryResult = NonNullable<Awaited<ReturnType<typeof openForm>>>
+export type OpenFormQueryError = ErrorType<ErrorBody>
+
+
+export function useOpenForm<TData = Awaited<ReturnType<typeof openForm>>, TError = ErrorType<ErrorBody>>(
+ slug: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof openForm>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof openForm>>,
+          TError,
+          Awaited<ReturnType<typeof openForm>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof openForm>>, TError> }
+export function useOpenForm<TData = Awaited<ReturnType<typeof openForm>>, TError = ErrorType<ErrorBody>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof openForm>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof openForm>>,
+          TError,
+          Awaited<ReturnType<typeof openForm>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof openForm>>, TError> }
+export function useOpenForm<TData = Awaited<ReturnType<typeof openForm>>, TError = ErrorType<ErrorBody>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof openForm>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof openForm>>, TError> }
+export function useOpenForm<TData = Awaited<ReturnType<typeof openForm>>, TError = ErrorType<ErrorBody>>(
+ slug: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof openForm>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof openForm>>, TError> } {
+
+  const queryOptions = getOpenFormQueryOptions(slug,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof openForm>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getEndPauseUrl = (id: number,) => {
 
