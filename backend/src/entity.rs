@@ -190,6 +190,8 @@ pub mod course {
         pub name: String,
         pub note: String,
         pub price: Option<i64>,
+        /// hopeschool.uz saytida ko'rinadi
+        pub on_site: bool,
         pub archived_at: Option<DateTimeUtc>,
     }
     no_relations!();

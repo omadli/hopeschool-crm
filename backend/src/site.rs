@@ -1,17 +1,18 @@
-//! hopeschool.uz saytidagi arizalar. Sayt har so'rovni umumiy kalit bilan imzolaydi va javob olmasa qayta yuboradi.
-use axum::{body::Bytes, extract::State, http::HeaderMap};
+//! hopeschool.uz bilan aloqa: arizalar saytdan keladi, kurs va aloqa ma'lumotini sayt shu yerdan oladi.
+//! Sayt har so'rovni umumiy kalit bilan imzolaydi va javob olmasa qayta yuboradi.
+use axum::{Json, body::Bytes, extract::State, http::HeaderMap};
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
-use sea_orm::{ActiveValue::Set, entity::prelude::*};
-use serde::Deserialize;
+use sea_orm::{ActiveValue::Set, QueryOrder, entity::prelude::*};
+use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppState, ErrorBody,
     auth::parse_phone,
-    entity::{course, site_lead},
-    groups, lead,
+    entity::{branch, course, site_lead},
+    groups, lead, settings,
     telegram::same,
 };
 
@@ -53,6 +54,14 @@ fn signed(key: &str, given: &str, body: &[u8], now: i64) -> bool {
     let own: String = own.iter().map(|b| format!("{b:02x}")).collect();
     same(sign.as_bytes(), own.as_bytes())
 }
+fn check(s: &AppState, headers: &HeaderMap, body: &[u8]) -> Result<(), ApiError> {
+    let given = headers.get("x-imzo").and_then(|v| v.to_str().ok());
+    let now = Utc::now().timestamp();
+    match s.site_key.as_deref().zip(given) {
+        Some((key, given)) if signed(key, given, body, now) => Ok(()),
+        _ => Err(ApiError::Forbidden),
+    }
+}
 fn cut(text: &str, max: usize) -> String {
     text.trim().chars().take(max).collect()
 }
@@ -69,12 +78,7 @@ pub async fn from_site(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<(), ApiError> {
-    let given = headers.get("x-imzo").and_then(|v| v.to_str().ok());
-    let now = Utc::now().timestamp();
-    let ok = s.site_key.as_deref().zip(given);
-    if !ok.is_some_and(|(key, given)| signed(key, given, &body, now)) {
-        return Err(ApiError::Forbidden);
-    }
+    check(&s, &headers, &body)?;
     let f: SiteLead =
         serde_json::from_slice(&body).map_err(|_| ApiError::Invalid("Ariza tushunarsiz"))?;
     let phone = parse_phone(&f.phone)?;
@@ -144,4 +148,68 @@ pub async fn from_site(
     .exec(&txn)
     .await?;
     Ok(txn.commit().await?)
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SiteCourse {
+    pub id: i64,
+    pub name: String,
+    pub price: Option<i64>,
+    /// Arxivdagi yoki saytdan olingan kurs ham boradi: sayt uni yashirishi kerak
+    pub shown: bool,
+}
+#[derive(Serialize, ToSchema)]
+pub struct SiteBranch {
+    pub id: i64,
+    pub name: String,
+    pub address: String,
+    pub map_url: String,
+}
+/// Saytda ko'rinadigan ma'lumot. Ichki izohlar va xonalar bu yerga qo'shilmaydi.
+#[derive(Serialize, ToSchema)]
+pub struct SiteInfo {
+    pub phone: String,
+    pub phone2: String,
+    pub hours: String,
+    pub channel: String,
+    pub group: String,
+    pub courses: Vec<SiteCourse>,
+    pub branches: Vec<SiteBranch>,
+}
+#[utoipa::path(get, path = "/api/open/site", responses((status = 200, description = "Bajarildi", body = SiteInfo), (status = 403, description = "Imzo noto'g'ri", body = ErrorBody)))]
+pub async fn for_site(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<SiteInfo>, ApiError> {
+    check(&s, &headers, b"")?;
+    let c = settings::load_center(&s.db).await?;
+    let courses = course::Entity::find().order_by_asc(course::Column::Id);
+    let courses = courses.all(&s.db).await?.into_iter();
+    let branches = branch::Entity::find()
+        .filter(branch::Column::ArchivedAt.is_null())
+        .order_by_asc(branch::Column::Id);
+    let branches = branches.all(&s.db).await?.into_iter();
+    Ok(Json(SiteInfo {
+        phone: c.phone,
+        phone2: c.phone2,
+        hours: c.hours,
+        channel: c.channel,
+        group: c.group,
+        courses: courses
+            .map(|c| SiteCourse {
+                shown: c.on_site && c.archived_at.is_none(),
+                id: c.id,
+                name: c.name,
+                price: c.price,
+            })
+            .collect(),
+        branches: branches
+            .map(|b| SiteBranch {
+                id: b.id,
+                name: b.name,
+                address: b.address,
+                map_url: b.map_url,
+            })
+            .collect(),
+    }))
 }

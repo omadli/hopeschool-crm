@@ -170,6 +170,8 @@ async fn closed_by_default(app: &Router) {
         ("get", "/api/center"),
         ("post", "/api/open/forms"),
         ("post", "/api/open/site"),
+        // Kirish o'rniga imzo so'raydi: `site` sinovi
+        ("get", "/api/open/site"),
         ("get", "/api/open/forms/{slug}"),
         ("post", "/api/login"),
         ("post", "/api/login/telegram"),
@@ -4741,6 +4743,49 @@ async fn site(apps: &[Router; 2], owner: &mut Browser) {
         text.contains("hopeschool.uz") && text.contains("Reklama: qish"),
         "{text}"
     );
+
+    // Sayt kurs va aloqa ma'lumotini oladi: imzosiz berilmaydi, ichki izoh chiqmaydi.
+    let info = async |app: &Router, key: &str| {
+        let at = chrono::Utc::now().timestamp().to_string();
+        let mac = Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).unwrap();
+        let sum = mac.chain_update(format!("{at}.")).finalize().into_bytes();
+        let sum: String = sum.iter().map(|b| format!("{b:02x}")).collect();
+        let req = Request::builder()
+            .uri("/api/open/site")
+            .header("x-imzo", format!("{at}.{sum}"))
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let body = axum::body::to_bytes(res.into_body(), 1 << 20).await;
+        let body = body.unwrap();
+        (status, serde_json::from_slice::<Value>(&body).unwrap())
+    };
+    assert_eq!(info(&apps[0], "boshqa-kalit").await.0, NO);
+    let bare = guest.raw("GET", "/api/open/site", vec![]).await;
+    assert_eq!(bare.0, NO, "imzosiz");
+    let new = json!({"name": "Saytdagi kurs", "note": "ichki gap", "price": 310_000});
+    let (_, id) = owner.send("POST", "/api/courses", new).await;
+    let shown = async |app: &Router| {
+        let (status, got) = info(app, SITE_KEY).await;
+        assert_eq!(status, OK);
+        assert!(!got.to_string().contains("ichki gap"), "{got}");
+        let all = got["courses"].as_array().unwrap().clone();
+        all.into_iter().find(|c| c["id"] == id).unwrap()
+    };
+    let want = json!({"id": id, "name": "Saytdagi kurs", "price": 310_000, "shown": true});
+    assert_eq!(shown(&apps[1]).await, want);
+    let uri = format!("/api/courses/{id}");
+    let hide = json!({"name": "Saytdagi kurs", "note": "", "price": 310_000, "on_site": false});
+    assert_eq!(owner.send("PUT", &uri, hide.clone()).await.0, OK);
+    assert_eq!(shown(&apps[0]).await["shown"], false);
+    let mut show = hide;
+    show["on_site"] = json!(true);
+    assert_eq!(owner.send("PUT", &uri, show).await.0, OK);
+    let shut = json!({"archived": true});
+    let uri = format!("{uri}/archive");
+    assert_eq!(owner.send("POST", &uri, shut).await.0, OK);
+    assert_eq!(shown(&apps[0]).await["shown"], false, "arxivdagi kurs");
 
     // Boshqa ariza, shu raqam: bitta lid. Notanish kurs va manba yo'qolmaydi, bor izoh almashmaydi.
     let two = ask(

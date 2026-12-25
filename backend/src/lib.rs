@@ -76,7 +76,7 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(settings::center))
         .routes(routes!(form::open_form))
         .routes(routes!(form::send_form))
-        .routes(routes!(site::from_site))
+        .routes(routes!(site::from_site, site::for_site))
 }
 
 /// Kirgan har kim: xodim, ota-ona, o'quvchi. Bu yerga faqat o'zi yoki farzandi haqidagi manzil qo'shiladi.

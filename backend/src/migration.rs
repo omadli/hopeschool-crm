@@ -27,6 +27,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0016),
             Box::new(M0017),
             Box::new(M0018),
+            Box::new(M0019),
         ]
     }
 }
@@ -940,6 +941,24 @@ impl MigrationTrait for M0013 {
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }
+        Ok(())
+    }
+}
+
+struct M0019;
+
+impl MigrationName for M0019 {
+    fn name(&self) -> &str {
+        "m0019_saytdagi_kurs"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0019 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        // Yangilanish paytida eski nusxa ham kurs qo'shadi: unga bazaning o'zi qiymat beradi.
+        let sql = "ALTER TABLE course ADD COLUMN on_site BOOLEAN NOT NULL DEFAULT TRUE";
+        m.get_connection().execute_unprepared(sql).await?;
         Ok(())
     }
 }
