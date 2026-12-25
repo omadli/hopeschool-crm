@@ -1,4 +1,4 @@
-import { ActionIcon, Box, Button, Group as Row, Menu, NumberInput, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
+import { ActionIcon, Box, Button, Group as Row, Menu, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, Textarea, TextInput } from '@mantine/core';
 import { IconArchive, IconArrowDown, IconArrowUp, IconBook, IconBuilding, IconConfetti, IconEdit, IconArrowsSort, IconList, IconLock, IconMapPin, IconPlus, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { archiveBranch, archiveCourse, archiveHoliday, archiveItem, type BranchRow, type Center, type CourseRow, createBranch, createCourse, createHoliday, createItem, type ItemRow, List, orderItems, type RoomRow, saveCenter, updateBranch, updateCourse, updateItem, useBranches, useCenter, useCourses, useHolidays, useLists } from '../api.gen';
@@ -126,13 +126,14 @@ function Lists() {
 }
 
 function CourseForm({ c, onClose }: { c?: CourseRow; onClose: () => void }) {
-  const save = useSave(); const [v, setV] = useState({ name: c?.name ?? '', note: c?.note ?? '' }); const [price, setPrice] = useState<number | string>(c?.price ?? '');
+  const save = useSave(); const [v, setV] = useState({ name: c?.name ?? '', note: c?.note ?? '', on_site: c?.on_site ?? true }); const [price, setPrice] = useState<number | string>(c?.price ?? '');
   const form = { ...v, price: price === '' ? null : Number(price) };
   return (
     <Form save={save} submit={() => (v.name.trim() ? save.run(() => (c ? updateCourse(c.id, form) : createCourse(form)), 'Saqlandi', onClose) : save.setError('Kurs nomini yozing'))}>
       <TextInput label="Nomi" placeholder="Ingliz tili" data-autofocus withAsterisk value={v.name} onChange={(e) => setV({ ...v, name: e.currentTarget.value })} />
       <NumberInput label="Oylik narxi" description="Yangi guruh ochilganda shu narx o'zi chiqadi" placeholder="300 000" min={0} step={10_000} allowDecimal={false} thousandSeparator=" " suffix=" so'm" value={price} onChange={setPrice} />
       <Textarea label="Izoh" placeholder="Kimlar uchun, necha oy" autosize minRows={2} maxLength={500} value={v.note} onChange={(e) => setV({ ...v, note: e.currentTarget.value })} />
+      <Switch label="hopeschool.uz saytida ko'rinsin" description="Nomi va narxi saytga bir necha daqiqada chiqadi. Izoh chiqmaydi" checked={v.on_site} onChange={(e) => setV({ ...v, on_site: e.currentTarget.checked })} />
     </Form>
   );
 }
@@ -141,7 +142,7 @@ function Courses() {
   return (
     <Card title="Kurslar" hint="Markazda o'qitiladigan fanlar" right={<Button size="xs" leftSection={<IconPlus size={16} />} onClick={() => setEdit('new')}>Qo'shish</Button>}>
       <Fail text={save.error} />
-      <Load of={list}>{(all) => { const live = all.filter((c) => !c.archived); return live.length ? <div className="rows">{live.map((c) => <Line key={c.id} title={c.name} sub={<>{c.price != null ? `${num(c.price)} so'm oyiga` : 'Narxi yozilmagan'}{c.note && <><br />{c.note}</>}</>} right={<Row gap={6} wrap="nowrap"><IconBtn label={`${c.name}: tahrirlash`} icon={IconEdit} onClick={() => setEdit(c)} /><IconBtn label={`${c.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveCourse(c.id, { archived: true }), `${c.name} arxivga solindi`)} /></Row>} />)}</div> : <Empty>Hali kurs yo'q</Empty>; }}</Load>
+      <Load of={list}>{(all) => { const live = all.filter((c) => !c.archived); return live.length ? <div className="rows">{live.map((c) => <Line key={c.id} title={c.name} sub={<>{c.price != null ? `${num(c.price)} so'm oyiga` : 'Narxi yozilmagan'}{!c.on_site && ', saytda yo\'q'}{c.note && <><br />{c.note}</>}</>} right={<Row gap={6} wrap="nowrap"><IconBtn label={`${c.name}: tahrirlash`} icon={IconEdit} onClick={() => setEdit(c)} /><IconBtn label={`${c.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveCourse(c.id, { archived: true }), `${c.name} arxivga solindi`)} /></Row>} />)}</div> : <Empty>Hali kurs yo'q</Empty>; }}</Load>
       {edit && <Sheet opened onClose={() => setEdit(undefined)} title={edit === 'new' ? "Kurs qo'shish" : edit.name}><CourseForm c={edit === 'new' ? undefined : edit} onClose={() => setEdit(undefined)} /></Sheet>}
     </Card>
   );

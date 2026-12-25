@@ -4106,6 +4106,31 @@
       }
     },
     "/api/open/site": {
+      "get": {
+        "operationId": "for_site",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteInfo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Imzo noto'g'ri",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "from_site",
         "requestBody": {
@@ -6906,6 +6931,10 @@
           "note": {
             "type": "string"
           },
+          "on_site": {
+            "type": "boolean",
+            "description": "hopeschool.uz saytida ko'rinsin"
+          },
           "price": {
             "type": [
               "integer",
@@ -6922,6 +6951,7 @@
           "id",
           "name",
           "note",
+          "on_site",
           "archived"
         ],
         "properties": {
@@ -6937,6 +6967,9 @@
           },
           "note": {
             "type": "string"
+          },
+          "on_site": {
+            "type": "boolean"
           },
           "price": {
             "type": [
@@ -10844,6 +10877,100 @@
           "oquvchi",
           "ikkalasi"
         ]
+      },
+      "SiteBranch": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "address",
+          "map_url"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "map_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteCourse": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "shown"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "shown": {
+            "type": "boolean",
+            "description": "Arxivdagi yoki saytdan olingan kurs ham boradi: sayt uni yashirishi kerak"
+          }
+        }
+      },
+      "SiteInfo": {
+        "type": "object",
+        "description": "Saytda ko'rinadigan ma'lumot. Ichki izohlar va xonalar bu yerga qo'shilmaydi.",
+        "required": [
+          "phone",
+          "phone2",
+          "hours",
+          "channel",
+          "group",
+          "courses",
+          "branches"
+        ],
+        "properties": {
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteBranch"
+            }
+          },
+          "channel": {
+            "type": "string"
+          },
+          "courses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCourse"
+            }
+          },
+          "group": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "phone2": {
+            "type": "string"
+          }
+        }
       },
       "SiteLead": {
         "type": "object",

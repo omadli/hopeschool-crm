@@ -1397,6 +1397,7 @@ pub struct CourseRow {
     pub name: String,
     pub note: String,
     pub price: Option<i64>,
+    pub on_site: bool,
     pub archived: bool,
 }
 #[utoipa::path(get, path = "/api/courses", responses((status = 200, description = "Bajarildi", body = [CourseRow])))]
@@ -1411,6 +1412,7 @@ pub async fn courses(State(s): State<AppState>, _: Me) -> Result<Json<Vec<Course
             name: c.name,
             note: c.note,
             price: c.price,
+            on_site: c.on_site,
             archived: c.archived_at.is_some(),
         });
     Ok(Json(rows.collect()))
@@ -1421,6 +1423,12 @@ pub struct CourseForm {
     pub note: String,
     /// Oyiga, yangi guruhga taklif qilinadi
     pub price: Option<i64>,
+    /// hopeschool.uz saytida ko'rinsin
+    #[serde(default = "yes")]
+    pub on_site: bool,
+}
+fn yes() -> bool {
+    true
 }
 async fn free_course(txn: &DatabaseTransaction, name: &str, id: i64) -> Result<(), ApiError> {
     let taken = course::Entity::find()
@@ -1455,6 +1463,7 @@ pub async fn create_course(
         name: Set(name.clone()),
         note: Set(note),
         price: Set(form.price),
+        on_site: Set(form.on_site),
         ..Default::default()
     })
     .exec(&txn)
@@ -1484,10 +1493,12 @@ pub async fn update_course(
     let old = find_course(&txn, id).await?;
     free_course(&txn, &name, id).await?;
     let money = |p: Option<i64>| p.map_or(String::new(), |p| p.to_string());
+    let seen = |on: bool| String::from(if on { "ko'rinadi" } else { "ko'rinmaydi" });
     let changes = diff([
         ("Nomi", &old.name, &name),
         ("Izohi", &old.note, &note),
         ("Narxi", &money(old.price), &money(form.price)),
+        ("Saytda", &seen(old.on_site), &seen(form.on_site)),
     ]);
     if changes.is_empty() {
         return Ok(());
@@ -1498,6 +1509,7 @@ pub async fn update_course(
     row.name = Set(name);
     row.note = Set(note);
     row.price = Set(form.price);
+    row.on_site = Set(form.on_site);
     course::Entity::update(row).exec(&txn).await?;
     Ok(txn.commit().await?)
 }

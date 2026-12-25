@@ -232,6 +232,8 @@ export interface Counts {
 export interface CourseForm {
   name: string;
   note: string;
+  /** hopeschool.uz saytida ko'rinsin */
+  on_site?: boolean;
   /**
      * Oyiga, yangi guruhga taklif qilinadi
      * @nullable
@@ -244,6 +246,7 @@ export interface CourseRow {
   id: number;
   name: string;
   note: string;
+  on_site: boolean;
   /** @nullable */
   price?: number | null;
 }
@@ -1670,6 +1673,35 @@ export interface SendForm {
      * @nullable
      */
   source?: number | null;
+}
+
+export interface SiteBranch {
+  address: string;
+  id: number;
+  map_url: string;
+  name: string;
+}
+
+export interface SiteCourse {
+  id: number;
+  name: string;
+  /** @nullable */
+  price?: number | null;
+  /** Arxivdagi yoki saytdan olingan kurs ham boradi: sayt uni yashirishi kerak */
+  shown: boolean;
+}
+
+/**
+ * Saytda ko'rinadigan ma'lumot. Ichki izohlar va xonalar bu yerga qo'shilmaydi.
+ */
+export interface SiteInfo {
+  branches: SiteBranch[];
+  channel: string;
+  courses: SiteCourse[];
+  group: string;
+  hours: string;
+  phone: string;
+  phone2: string;
 }
 
 export interface SiteLead {
@@ -8788,6 +8820,101 @@ export function useOpenForm<TData = Awaited<ReturnType<typeof openForm>>, TError
   const queryOptions = getOpenFormQueryOptions(slug,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof openForm>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getForSiteUrl = () => {
+
+
+
+
+  return `/api/open/site`
+}
+
+export const forSite = async ( options?: Parameters<typeof http>[1]): Promise<SiteInfo> => {
+
+  return http<SiteInfo>(getForSiteUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getForSiteQueryKey = () => {
+    const queryKey = [
+    `/api/open/site`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof forSite>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getForSiteQueryOptions = <TData = Awaited<ReturnType<typeof forSite>>, TError = ErrorType<ErrorBody>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof forSite>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getForSiteQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof forSite>>> = ({ signal }) => forSite({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof forSite>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forSite>>, TError> }
+}
+
+export type ForSiteQueryResult = NonNullable<Awaited<ReturnType<typeof forSite>>>
+export type ForSiteQueryError = ErrorType<ErrorBody>
+
+
+export function useForSite<TData = Awaited<ReturnType<typeof forSite>>, TError = ErrorType<ErrorBody>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof forSite>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof forSite>>,
+          TError,
+          Awaited<ReturnType<typeof forSite>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forSite>>, TError> }
+export function useForSite<TData = Awaited<ReturnType<typeof forSite>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof forSite>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof forSite>>,
+          TError,
+          Awaited<ReturnType<typeof forSite>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forSite>>, TError> }
+export function useForSite<TData = Awaited<ReturnType<typeof forSite>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof forSite>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forSite>>, TError> }
+export function useForSite<TData = Awaited<ReturnType<typeof forSite>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof forSite>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forSite>>, TError> } {
+
+  const queryOptions = getForSiteQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof forSite>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
