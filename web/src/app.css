@@ -210,3 +210,17 @@ button.grade-add { display: none; font-weight: 500; font-size: 13px; min-height:
 .path button:disabled { cursor: default; }
 .ev { display: flex; gap: 11px; padding: 7px 0; }
 .ev-dot { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: color-mix(in srgb, currentColor 13%, transparent); }
+
+/* Formalar */
+.open { display: grid; justify-items: center; padding: clamp(12px, 5vw, 48px) 12px; }
+.public { width: 100%; max-width: 520px; padding: clamp(18px, 5vw, 30px); border: 1px solid var(--line); border-radius: 18px; background: var(--mantine-color-body); }
+.opt { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 11px; }
+.opt[data-checked] { border-color: var(--mantine-primary-color-filled); }
+.pickbox { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 9px 13px; border: 1px solid var(--line); border-radius: 11px; } .pickbox:hover { border-color: var(--mantine-color-brand-5); }
+.fact { padding: 9px 11px; border-radius: 11px; background: var(--page); color: inherit; font-size: 12.5px; text-decoration: none; } .fact b { display: block; font-size: 18px; } a.fact:hover { outline: 1px solid var(--mantine-color-brand-5); }
+.builder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 430px); gap: 26px; align-items: start; }
+@media (max-width: 62em) { .builder { grid-template-columns: minmax(0, 1fr); } }
+.look { position: sticky; top: 84px; max-height: calc(100dvh - 100px); overflow-y: auto; }
+.qcard { padding: 9px 12px; border: 1px solid var(--line); border-radius: 13px; background: var(--mantine-color-body); } .qcard[data-open] { border-color: var(--mantine-color-brand-5); }
+.qname { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.grip { display: grid; color: var(--mantine-color-dimmed); cursor: grab; }

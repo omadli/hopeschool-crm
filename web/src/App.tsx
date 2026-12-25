@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconArchive, IconArrowsExchange, IconBell, IconCalendarWeek, IconCashRegister, IconChecklist, IconDiscount2, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMessage2, IconMoon, IconReceipt, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserDollar, IconUserOff, IconUserSearch, IconUsers, IconWallet, type Icon } from '@tabler/icons-react';
+import { IconArchive, IconArrowsExchange, IconBell, IconCalendarWeek, IconCashRegister, IconChecklist, IconDiscount2, IconForms, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMessage2, IconMoon, IconReceipt, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserDollar, IconUserOff, IconUserSearch, IconUsers, IconWallet, type Icon } from '@tabler/icons-react';
 import { type ReactNode, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
@@ -10,6 +10,8 @@ import logo from './logo.png';
 import Archive from './pages/Archive';
 import { FamilyAttendance, FamilyGrades, FamilyHome } from './pages/Family';
 import { Finance } from './pages/Finance';
+import Forms, { FormPage } from './pages/Forms';
+import { FormOpen } from './pages/FormView';
 import Groups, { GroupPage } from './pages/Groups';
 import History from './pages/History';
 import { Home } from './pages/Home';
@@ -43,7 +45,7 @@ function useMenu(): { title?: string; items: Item[] }[] {
   ] }];
   return [
     { items: [{ to: '/', label: 'Bosh sahifa', icon: IconHome, page: <Home />, tab: true, show: true }, { to: '/eslatmalar', label: 'Eslatmalar', icon: IconBell, page: <Todos />, show: true }] },
-    { title: 'Qabul', items: [{ to: '/lidlar', label: 'Lidlar', icon: IconUserSearch, page: <Leads />, show: can('lidlar') }] },
+    { title: 'Qabul', items: [{ to: '/lidlar', label: 'Lidlar', icon: IconUserSearch, page: <Leads />, show: can('lidlar') }, { to: '/formalar', label: 'Formalar', icon: IconForms, page: <Forms />, one: <FormPage />, show: can('marketing') }] },
     {
       title: "O'quv",
       items: [
@@ -149,7 +151,9 @@ function Shell() {
   );
 }
 
-export function App() {
+/** Forma havolasi kirmagan odamga ham ochiladi. */
+export const App = () => <Routes><Route path="/f/:slug" element={<FormOpen />} /><Route path="*" element={<Inside />} /></Routes>;
+function Inside() {
   const { data, error, refetch } = useMe(); const center = useCenter().data;
   useEffect(() => { if (center) document.title = `${center.name} CRM`; }, [center]);
   if (error instanceof HttpError && error.status === 401) return <Login />;

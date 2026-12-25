@@ -5,7 +5,7 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Timelike, Utc};
 use sea_orm::{
     ActiveValue::Set, Condition, DatabaseTransaction, PaginatorTrait, QueryOrder, QuerySelect,
     QueryTrait, entity::prelude::*,
@@ -19,9 +19,10 @@ use crate::{
     auth::{Area, Me, parse_can, parse_phone},
     clean,
     entity::{
-        branch, course, enroll, lead, lead_event, list_item, mark, role, staff, student, todo,
+        branch, course, enroll, form_sent, lead, lead_event, list_item, mark, role, staff, student,
+        todo,
     },
-    groups,
+    form, groups,
     students::{self, StudentForm},
     timetable::tashkent,
     todo::{Repeat, TodoForm, TodoPerson},
@@ -71,7 +72,10 @@ async fn live(txn: &DatabaseTransaction, me: &Me, id: i64) -> Result<lead::Model
     }
     Ok(l)
 }
-async fn items<C: ConnectionTrait>(db: &C, list: &str) -> Result<Vec<list_item::Model>, DbErr> {
+pub(crate) async fn items<C: ConnectionTrait>(
+    db: &C,
+    list: &str,
+) -> Result<Vec<list_item::Model>, DbErr> {
     list_item::Entity::find()
         .filter(list_item::Column::List.eq(list))
         .order_by_asc(list_item::Column::Position)
@@ -129,6 +133,14 @@ impl Entry {
     }
 }
 async fn log(txn: &DatabaseTransaction, me: &Me, lead_id: i64, e: Entry) -> Result<(), DbErr> {
+    log_as(txn, (me.staff_id, &me.name), lead_id, e).await
+}
+async fn log_as(
+    txn: &DatabaseTransaction,
+    (staff_id, who): (i64, &str),
+    lead_id: i64,
+    e: Entry,
+) -> Result<(), DbErr> {
     lead_event::Entity::insert(lead_event::ActiveModel {
         lead_id: Set(lead_id),
         kind: Set(e.kind),
@@ -136,8 +148,8 @@ async fn log(txn: &DatabaseTransaction, me: &Me, lead_id: i64, e: Entry) -> Resu
         from_stage: Set(e.stages.map(|s| s.0)),
         to_stage: Set(e.stages.map(|s| s.1)),
         result_id: Set(e.result),
-        staff_id: Set(me.staff_id),
-        who: Set(me.name.clone()),
+        staff_id: Set(staff_id),
+        who: Set(who.into()),
         at: Set(Utc::now()),
         ..Default::default()
     })
@@ -273,6 +285,8 @@ pub struct LeadFilter {
     /// Mas'ul. 0: belgilanmagan
     pub staff: Option<i64>,
     pub tag: Option<i64>,
+    /// Shu formani to'ldirganlar
+    pub form: Option<i64>,
     #[param(inline)]
     pub state: Option<LeadState>,
     pub archived: Option<bool>,
@@ -401,7 +415,10 @@ async fn rows_of<C: ConnectionTrait>(
     Ok(list.into_iter().map(row).collect())
 }
 /// Lidlarni o'zgartira oladigan xodimlar. Filial xodimiga o'z filialidagilar va umumiylar.
-async fn people<C: ConnectionTrait>(db: &C, me: &Me) -> Result<Vec<staff::Model>, DbErr> {
+pub(crate) async fn people<C: ConnectionTrait>(
+    db: &C,
+    me: &Me,
+) -> Result<Vec<staff::Model>, DbErr> {
     let roles = role::Entity::find().all(db).await?;
     let able = |r: &&role::Model| {
         let owner = r.key.as_deref() == Some("owner");
@@ -469,6 +486,13 @@ fn narrow(me: &Me, f: &LeadFilter, stages: &[list_item::Model]) -> Condition {
     }
     if let Some(x) = f.tag {
         only = only.add(lead::Column::Tags.contains(format!(",{x},")));
+    }
+    if let Some(x) = f.form {
+        let sent = form_sent::Entity::find()
+            .select_only()
+            .column(form_sent::Column::LeadId)
+            .filter(form_sent::Column::FormId.eq(x));
+        only = only.add(lead::Column::Id.in_subquery(sent.into_query()));
     }
     if let Some(d) = f.from {
         only = only.add(lead::Column::CreatedAt.gte(midnight(d)));
@@ -871,6 +895,8 @@ pub struct LeadCard {
     pub twins: Vec<Twin>,
     /// Hozir o'qiyotgan guruhlari
     pub groups: Vec<LeadGroup>,
+    /// To'ldirgan formalari
+    pub forms: Vec<form::Sent>,
 }
 async fn twins<C: ConnectionTrait>(
     db: &C,
@@ -912,7 +938,8 @@ pub async fn lead_one(
         .into_iter()
         .map(|l| (l.id, l.name))
         .collect();
-    let all = merged.keys().copied().chain([id]);
+    let all: Vec<i64> = merged.keys().copied().chain([id]).collect();
+    let forms = form::sent_by(&s.db, &me, all.clone()).await?;
     let events = lead_event::Entity::find()
         .filter(lead_event::Column::LeadId.is_in(all))
         .order_by_desc(lead_event::Column::Id)
@@ -955,6 +982,7 @@ pub async fn lead_one(
     Ok(Json(LeadCard {
         lead: row.ok_or(ApiError::NotFound)?,
         events: events.into_iter().map(event).collect(),
+        forms,
         twins,
         groups: study
             .iter()
@@ -1434,6 +1462,173 @@ pub async fn merge_leads(
     let changes = vec![format!("«{name}» lidi qo'shildi")];
     audit::write(&txn, Some(&me), Kind::Edit, format!("Lid: {main}"), changes).await?;
     Ok(txn.commit().await?)
+}
+
+// --- formadan kelgan ariza ---
+/// Tekshirilgan ariza. Yuborgan odam kirmagan: `Me` yo'q.
+pub(crate) struct Came {
+    pub title: String,
+    pub name: String,
+    pub phone: String,
+    pub parent_name: String,
+    pub parent_phone: Option<String>,
+    pub note: String,
+    pub course_id: Option<i64>,
+    pub branch_id: Option<i64>,
+    /// Havoladagi manba, bo'lmasa odamning o'zi aytgani
+    pub source_id: Option<i64>,
+    pub said_source: Option<i64>,
+    pub stage_id: Option<i64>,
+    pub staff_id: Option<i64>,
+    pub mins: i64,
+    pub merge: bool,
+    pub author_id: i64,
+}
+/// Ariza tushadigan bosqich: ishlatilayotgan, o'zi savol so'ramaydigan.
+fn takes(s: &list_item::Model) -> bool {
+    s.archived_at.is_none() && !closed(s) && s.key.as_deref() != Some("trial")
+}
+pub(crate) async fn check_rule(
+    txn: &DatabaseTransaction,
+    me: &Me,
+    stage: Option<i64>,
+    staff: Option<i64>,
+) -> Result<(), ApiError> {
+    if let Some(id) = stage {
+        let all = items(txn, "stages").await?;
+        if !all.iter().any(|s| s.id == id && takes(s)) {
+            return Err(ApiError::Invalid("Bosqichni tanlang"));
+        }
+    }
+    if let Some(id) = staff
+        && !people(txn, me).await?.iter().any(|p| p.id == id)
+    {
+        return Err(ApiError::Invalid("Mas'ulni tanlang"));
+    }
+    Ok(())
+}
+/// Tunda kelgan arizani ertalab 9 da eslatadi.
+fn call_at(now: DateTime<Utc>, mins: i64) -> DateTime<Utc> {
+    let at = now + Duration::minutes(mins);
+    let local = at.naive_utc() + Duration::hours(5);
+    let nine = local.date().and_hms_opt(9, 0, 0).unwrap_or(local);
+    match local.hour() {
+        0..=8 => nine.and_utc() - Duration::hours(5),
+        21.. => nine.and_utc() + Duration::hours(19),
+        _ => at,
+    }
+}
+/// Yangi lid ochadi yoki shu raqamdagi ochiq lidga qo'shadi. Raqamni istalgan odam yozishi mumkin:
+/// bor ma'lumot almashmaydi, faqat bo'shi to'ladi.
+pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, ApiError> {
+    let stages = items(txn, "stages").await?;
+    let open = stages.iter().filter(|s| !closed(s)).map(|s| s.id);
+    let old = lead::Entity::find()
+        .filter(lead::Column::Phone.eq(&c.phone))
+        .filter(lead::Column::ArchivedAt.is_null())
+        .filter(lead::Column::StageId.is_in(open))
+        .order_by_desc(lead::Column::Id);
+    let old = if c.merge { old.one(txn).await? } else { None };
+    // Forma egasi ketgan bo'lsa, ariza rahbarga boradi.
+    let mut to = None;
+    if let Some(id) = c.staff_id {
+        let p = staff::Entity::find_by_id(id).filter(staff::Column::ArchivedAt.is_null());
+        to = match p.one(txn).await? {
+            Some(p) => Some(p.id),
+            None => owner(txn).await?,
+        };
+    }
+    let now = Utc::now();
+    let author = (c.author_id, "Forma");
+    let (id, name, task) = match old {
+        Some(l) => {
+            let mut text = format!("Yana ariza qoldirdi: «{}»", c.title);
+            if l.name != c.name {
+                text += &format!("\nIsmi: {}", c.name);
+            }
+            let task = to.map(|x| l.staff_id.unwrap_or(x));
+            let keep = |old: String, new: String| if old.is_empty() { new } else { old };
+            let row = lead::ActiveModel {
+                id: Set(l.id),
+                parent_name: Set(keep(l.parent_name, c.parent_name)),
+                parent_phone: Set(l.parent_phone.or(c.parent_phone)),
+                note: Set(keep(l.note, c.note)),
+                course_id: Set(l.course_id.or(c.course_id)),
+                branch_id: Set(l.branch_id.or(c.branch_id)),
+                staff_id: Set(l.staff_id.or(to)),
+                ..Default::default()
+            };
+            lead::Entity::update(row).exec(txn).await?;
+            log_as(txn, author, l.id, Entry::new(What::Ariza, text)).await?;
+            (l.id, l.name, task)
+        }
+        None => {
+            let sources = items(txn, "sources").await?;
+            let live = |id: &i64| {
+                sources
+                    .iter()
+                    .any(|s| s.id == *id && s.archived_at.is_none())
+            };
+            let site = || sources.iter().find(|s| s.key.as_deref() == Some("site"));
+            let source = c.source_id.filter(live).or(c.said_source.filter(live));
+            let source = source.or_else(|| site().map(|s| s.id));
+            let source = source.ok_or(ApiError::Invalid("Manbani tanlang"))?;
+            let stage = stages.iter().find(|s| Some(s.id) == c.stage_id && takes(s));
+            let stage = match stage {
+                Some(s) => s.id,
+                None => stage_by_key(txn, "new").await?,
+            };
+            let row = lead::ActiveModel {
+                name: Set(c.name.clone()),
+                phone: Set(c.phone),
+                parent_name: Set(c.parent_name),
+                parent_phone: Set(c.parent_phone),
+                course_id: Set(c.course_id),
+                branch_id: Set(c.branch_id),
+                source_id: Set(source),
+                stage_id: Set(stage),
+                staff_id: Set(to),
+                tags: Set(String::new()),
+                note: Set(c.note),
+                stage_at: Set(now),
+                created_at: Set(now),
+                ..Default::default()
+            };
+            let id = lead::Entity::insert(row).exec(txn).await?.last_insert_id;
+            let text = format!("«{}» formasidan ariza keldi", c.title);
+            log_as(txn, author, id, Entry::new(What::Ariza, text)).await?;
+            (id, c.name, to)
+        }
+    };
+    if let Some(staff_id) = task {
+        let at = call_at(now, c.mins);
+        todo::Entity::insert(todo::ActiveModel {
+            staff_id: Set(staff_id),
+            author_id: Set(staff_id),
+            lead_id: Set(Some(id)),
+            text: Set(format!("Arizaga qo'ng'iroq qiling: {name}")),
+            repeat: Set(Repeat::Bir),
+            start_at: Set(at),
+            next_at: Set(Some(at)),
+            ..Default::default()
+        })
+        .exec(txn)
+        .await?;
+    }
+    let facts = vec![format!("Forma: {}", c.title)];
+    audit::write(txn, None, Kind::Add, format!("Lid: {name}"), facts).await?;
+    Ok(id)
+}
+async fn owner(txn: &DatabaseTransaction) -> Result<Option<i64>, DbErr> {
+    let role = role::Entity::find()
+        .filter(role::Column::Key.eq("owner"))
+        .one(txn)
+        .await?;
+    let boss = staff::Entity::find()
+        .filter(staff::Column::RoleId.eq(role.map_or(0, |r| r.id)))
+        .filter(staff::Column::ArchivedAt.is_null())
+        .order_by_asc(staff::Column::Id);
+    Ok(boss.one(txn).await?.map(|s| s.id))
 }
 
 // --- sinov tugashi ---

@@ -4,6 +4,7 @@ pub mod bot;
 mod dump;
 pub mod entity;
 pub mod family;
+pub mod form;
 pub mod groups;
 pub mod journal;
 pub mod lead;
@@ -70,6 +71,8 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::sign_in))
         .routes(routes!(auth::telegram_in))
         .routes(routes!(settings::center))
+        .routes(routes!(form::open_form))
+        .routes(routes!(form::send_form))
 }
 
 /// Kirgan har kim: xodim, ota-ona, o'quvchi. Bu yerga faqat o'zi yoki farzandi haqidagi manzil qo'shiladi.
@@ -145,6 +148,9 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(lead::lead_stats))
         .routes(routes!(lead::many_leads))
         .routes(routes!(lead::edit_event))
+        .routes(routes!(form::forms, form::create_form))
+        .routes(routes!(form::update_form))
+        .routes(routes!(form::archive_form))
         .routes(routes!(lead::merge_leads))
         .routes(routes!(lead::lead_one, lead::update_lead))
         .routes(routes!(lead::archive_lead))

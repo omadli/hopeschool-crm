@@ -1270,6 +1270,181 @@
         }
       }
     },
+    "/api/forms": {
+      "get": {
+        "operationId": "forms",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_form",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormDef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forms/{id}": {
+      "put": {
+        "operationId": "update_form",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormDef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forms/{id}/archive": {
+      "post": {
+        "operationId": "archive_form",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/groups": {
       "get": {
         "operationId": "groups",
@@ -2274,6 +2449,19 @@
             }
           },
           {
+            "name": "form",
+            "in": "query",
+            "description": "Shu formani to'ldirganlar",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
             "name": "state",
             "in": "query",
             "required": false,
@@ -2643,6 +2831,19 @@
           {
             "name": "tag",
             "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "form",
+            "in": "query",
+            "description": "Shu formani to'ldirganlar",
             "required": false,
             "schema": {
               "type": [
@@ -3815,6 +4016,83 @@
             }
           },
           "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/open/forms": {
+      "post": {
+        "operationId": "send_form",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/open/forms/{slug}": {
+      "get": {
+        "operationId": "open_form",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenForm"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -6048,6 +6326,26 @@
           }
         }
       },
+      "Ask": {
+        "type": "string",
+        "enum": [
+          "text",
+          "area",
+          "number",
+          "phone",
+          "email",
+          "date",
+          "time",
+          "radio",
+          "select",
+          "checks",
+          "yesno",
+          "rate",
+          "agree",
+          "info",
+          "step"
+        ]
+      },
       "AuditPage": {
         "type": "object",
         "required": [
@@ -6306,6 +6604,22 @@
           "price": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Choice": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Nomi o'zgarsa ham raqami o'zgarmaydi: shart buzilmaydi"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -6835,6 +7149,30 @@
           }
         }
       },
+      "Done": {
+        "type": "object",
+        "required": [
+          "title",
+          "text",
+          "url",
+          "channel"
+        ],
+        "properties": {
+          "channel": {
+            "type": "boolean",
+            "description": "Markazning Telegram kanali tugmasi"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "Due": {
         "type": "object",
         "description": "Ota-onaga ko'rinadigani: bitta guruhga to'lanishi kerak bo'lgan pul.",
@@ -7289,6 +7627,133 @@
             "type": "integer",
             "format": "int64",
             "description": "Filial tanlanganda: o'sha oydagi umumiy xarajat, hisobga kirmagan"
+          }
+        }
+      },
+      "FormDef": {
+        "type": "object",
+        "required": [
+          "title",
+          "text",
+          "slug",
+          "button",
+          "color",
+          "logo",
+          "on",
+          "qs",
+          "done",
+          "rule"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "button": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "Bo'sh: markaz rangi"
+          },
+          "course_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Belgilansa, formada so'ralmaydi"
+          },
+          "done": {
+            "$ref": "#/components/schemas/Done"
+          },
+          "logo": {
+            "type": "boolean"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "qs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            }
+          },
+          "rule": {
+            "$ref": "#/components/schemas/Rule"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Bo'sh: sarlavhadan olinadi"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "FormPage": {
+        "type": "object",
+        "required": [
+          "forms",
+          "people"
+        ],
+        "properties": {
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormRow"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TodoPerson"
+            },
+            "description": "Lidga mas'ul bo'la oladiganlar"
+          }
+        }
+      },
+      "FormRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "def",
+          "views",
+          "sent",
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "def": {
+            "$ref": "#/components/schemas/FormDef"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "shut": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hozir ariza olmasa, sababi"
+          },
+          "views": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -7959,7 +8424,8 @@
           "lead",
           "events",
           "twins",
-          "groups"
+          "groups",
+          "forms"
         ],
         "properties": {
           "events": {
@@ -7968,6 +8434,13 @@
               "$ref": "#/components/schemas/LeadEvent"
             },
             "description": "Yangisi oldinda"
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sent"
+            },
+            "description": "To'ldirgan formalari"
           },
           "groups": {
             "type": "array",
@@ -9163,6 +9636,51 @@
           }
         }
       },
+      "OpenForm": {
+        "type": "object",
+        "required": [
+          "title",
+          "text",
+          "button",
+          "color",
+          "logo",
+          "qs",
+          "done"
+        ],
+        "properties": {
+          "button": {
+            "type": "string"
+          },
+          "closed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ariza olinmasa, o'rniga shu yozuv chiqadi"
+          },
+          "color": {
+            "type": "string"
+          },
+          "done": {
+            "$ref": "#/components/schemas/Done"
+          },
+          "logo": {
+            "type": "boolean"
+          },
+          "qs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            }
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "OpenSession": {
         "type": "object",
         "required": [
@@ -9552,6 +10070,94 @@
           }
         }
       },
+      "Question": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "hint",
+          "place",
+          "req",
+          "opts",
+          "other",
+          "only"
+        ],
+        "properties": {
+          "hint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Ask"
+          },
+          "label": {
+            "type": "string"
+          },
+          "max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Sonning qiymati, matnning uzunligi yoki tanlanganlar soni"
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Kurs yoki filialning faqat shulari"
+          },
+          "opts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            }
+          },
+          "other": {
+            "type": "boolean",
+            "description": "«Boshqa», o'zi yozadi"
+          },
+          "place": {
+            "type": "string",
+            "description": "Bo'sh maydonda turadigan namuna"
+          },
+          "req": {
+            "type": "boolean"
+          },
+          "std": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Std"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "when": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/When"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "RateForm": {
         "type": "object",
         "required": [
@@ -9782,6 +10388,29 @@
           "oy"
         ]
       },
+      "Reply": {
+        "type": "object",
+        "required": [
+          "id",
+          "values"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "other": {
+            "type": "string",
+            "description": "«Boshqa» tanlansa, o'zi yozgani"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tanlovda variant raqamlari, qolganida bitta matn"
+          }
+        }
+      },
       "Risk": {
         "type": "object",
         "required": [
@@ -10009,6 +10638,66 @@
           }
         }
       },
+      "Rule": {
+        "type": "object",
+        "required": [
+          "mins",
+          "merge",
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "string",
+            "description": "Yopilganda chiqadigan yozuv"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "merge": {
+            "type": "boolean",
+            "description": "Shu raqamda ochiq lid bo'lsa, o'shanga qo'shiladi"
+          },
+          "mins": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Necha daqiqadan keyin eslatiladi"
+          },
+          "staff_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "stage_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bo'sh: «Yangi»"
+          },
+          "till": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "Schedule": {
         "type": "object",
         "required": [
@@ -10050,6 +10739,63 @@
           "guruhlar",
           "oquvchilar"
         ]
+      },
+      "SendForm": {
+        "type": "object",
+        "required": [
+          "slug",
+          "replies"
+        ],
+        "properties": {
+          "ad": {
+            "type": "string",
+            "description": "Havoladagi reklama nomi"
+          },
+          "replies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reply"
+            }
+          },
+          "slug": {
+            "type": "string"
+          },
+          "source": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Havoladagi manba"
+          }
+        }
+      },
+      "Sent": {
+        "type": "object",
+        "required": [
+          "title",
+          "ad",
+          "at",
+          "answers"
+        ],
+        "properties": {
+          "ad": {
+            "type": "string"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Told"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "Side": {
         "type": "string",
@@ -10293,6 +11039,20 @@
           "ketgan",
           "guruhsiz",
           "hozir"
+        ]
+      },
+      "Std": {
+        "type": "string",
+        "description": "Javobi lidning o'z maydoniga tushadigan savol.",
+        "enum": [
+          "name",
+          "phone",
+          "parent_name",
+          "parent_phone",
+          "course",
+          "branch",
+          "source",
+          "note"
         ]
       },
       "StopForm": {
@@ -10794,6 +11554,30 @@
           }
         }
       },
+      "Told": {
+        "type": "object",
+        "description": "Lid kartasida turadigan javob. Savol keyin o'zgarsa ham o'zgarmaydi.",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Ask"
+          },
+          "label": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "Twin": {
         "type": "object",
         "required": [
@@ -11036,6 +11820,26 @@
           "qongiroq",
           "tahrir"
         ]
+      },
+      "When": {
+        "type": "object",
+        "required": [
+          "id",
+          "any"
+        ],
+        "properties": {
+          "any": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Shu variantlardan biri tanlansa"
+          },
+          "id": {
+            "type": "string",
+            "description": "Tepadagi qaysi savolga"
+          }
+        }
       }
     }
   }

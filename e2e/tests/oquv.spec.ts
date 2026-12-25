@@ -1,5 +1,5 @@
 import writeXlsx from 'write-excel-file/node';
-import { call, expect, firstSignIn, must, person, school, test, today } from './umumiy';
+import { call, expect, firstSignIn, fits, must, person, school, test, today } from './umumiy';
 
 test("o'quvchini guruhga yozish va arxivlash", async ({ page }) => {
   const s = await school(page); const name = `Nodira ${s.t}`;
@@ -87,4 +87,20 @@ test("cheklangan rol faqat o'ziga ochilganini ko'radi", async ({ page, browser }
   await expect(v.getByRole('button', { name: 'Kabinetga kirish' })).toHaveCount(0);
   for (const url of ['/xodimlar', '/sozlamalar', '/tarix', '/davomat']) { await v.goto(url); await expect(v).toHaveURL(/\/$/); }
   await done();
+});
+
+test("o'qituvchi o'z guruhiga o'quvchi qo'shadi, begona guruhga qo'sha olmaydi", async ({ page, browser }) => {
+  const s = await school(page); const other = await school(page); const one = await person(browser, 360, true); const p = one.page;
+  await firstSignIn(p, s.teacher.phone);
+  await p.goto('/guruhlar'); await p.getByText(s.group.name).first().click();
+  await p.getByRole('button', { name: "O'quvchi qo'shish" }).click(); const box = p.getByRole('dialog');
+  // Boshqa guruhdagi bola raqamidan topiladi
+  await box.getByLabel('Telefon raqami').fill(other.pupils[0].phone); await expect(box.getByText(other.pupils[0].name)).toBeVisible();
+  await box.getByRole('button', { name: "Guruhga qo'shish" }).click(); await expect(box).toBeHidden(); await expect(p.getByRole('link', { name: other.pupils[0].name })).toBeVisible();
+  // Yangi bola: raqam va ism yetadi
+  await p.getByRole('button', { name: "O'quvchi qo'shish" }).click(); await box.getByLabel('Telefon raqami').fill(`91${s.t}5`); await box.getByLabel('Ism-familiya').fill(`Yangi ${s.t}`);
+  await box.getByRole('button', { name: "Qo'shish", exact: true }).click(); await expect(p.getByRole('link', { name: `Yangi ${s.t}` })).toBeVisible(); await fits(p);
+  const add = (group_id: number | null) => p.evaluate(async (body) => (await fetch('/api/students', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status, JSON.stringify({ name: 'Begona', phone: `91${s.t}6`, parent_name: '', parent_phone: '', group_id, trial: false }));
+  expect(await add(other.group.id)).toBe(422); expect(await add(null)).toBe(422);
+  await one.done();
 });

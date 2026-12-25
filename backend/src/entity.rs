@@ -494,6 +494,41 @@ pub mod lead {
     }
     no_relations!();
 }
+/// Ariza formasi. Savollari va qoidalari `body` ichida, JSON (`form::FormDef`).
+pub mod form {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "form")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub slug: String,
+        pub body: String,
+        pub branch_id: Option<i64>,
+        pub author_id: i64,
+        pub views: i64,
+        pub created_at: DateTimeUtc,
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+/// Bitta to'ldirilgan forma. Javoblari JSON (`form::Told`).
+pub mod form_sent {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "form_sent")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub form_id: i64,
+        pub lead_id: i64,
+        /// Havoladagi reklama nomi
+        pub ad: String,
+        pub answers: String,
+        pub at: DateTimeUtc,
+    }
+    no_relations!();
+}
 /// Lid tarixi. Yozuv o'chmaydi, izohning oldingi matni ham saqlanadi.
 pub mod lead_event {
     use sea_orm::entity::prelude::*;
