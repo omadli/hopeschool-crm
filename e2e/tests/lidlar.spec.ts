@@ -66,6 +66,27 @@ test('lid: qo\'shish, qo\'ng\'iroq, sinov, qabul', async ({ page, browser }) => 
   await p.done();
 });
 
+test('lid kartasi: izoh tahriri, birlashtirish, Telegram', async ({ page }) => {
+  const s = await school(page); const lists = await must(page, 'GET', '/api/lists'); const source = lists.find((x: any) => x.list === 'sources' && !x.archived);
+  const add = (n: string) => must(page, 'POST', '/api/leads', { name: `Egiz${n} ${s.t}`, phone: `88${s.t}7`, parent_name: '', parent_phone: '', course_id: null, branch_id: s.branch, source_id: source.id, staff_id: null, tags: [], note: '' });
+  const id = await add('A'); const two = await add('B'); await must(page, 'POST', `/api/leads/${two}/notes`, { text: 'Ikkinchidan kelgan', result_id: null, next: null });
+  await page.goto(`/lidlar?lid=${id}`); const box = page.getByRole('dialog', { name: `EgizA ${s.t}` });
+  await box.getByRole('textbox', { name: 'Izoh', exact: true }).fill('Xato izoh'); await box.getByRole('button', { name: "Izoh qo'shish" }).click();
+  const act = async (name: string) => { await box.locator('.ev', { hasText: /Xato izoh|To'g'ri izoh/ }).first().getByLabel('Yozuv amallari').click(); await page.getByRole('menuitem', { name }).click(); };
+  await act('Tahrirlash'); await box.getByLabel('Izohni tahrirlash').fill("To'g'ri izoh"); await box.getByRole('button', { name: 'Saqlash' }).click();
+  await box.getByRole('button', { name: 'tahrirlangan' }).click(); await expect(box.getByText('Oldin: Xato izoh')).toBeVisible();
+  await act('Tepaga qadash'); await expect(box.getByLabel('Qadalgan')).toBeVisible();
+  await act('Arxivga solish'); await expect(box.getByText('Izoh arxivlangan')).toBeVisible();
+  await box.getByRole('button', { name: 'Birlashtirish' }).click(); await page.getByRole('dialog', { name: /birlashtirilsinmi/ }).getByRole('button', { name: 'Birlashtirish' }).click();
+  await expect(box.locator('.ev', { hasText: 'Ikkinchidan kelgan' })).toContainText(`«EgizB ${s.t}» lidida`);
+  // Tashqi sayt testda ochilmaydi, faqat manzili tekshiriladi
+  await page.evaluate(() => { (window as any).open = (u: string) => { (window as any).opened = u; }; });
+  await box.getByText('Telegram', { exact: true }).click(); await box.getByRole('button', { name: 'Tayyor javobni tanlash' }).click(); await page.getByRole('menuitem').first().click();
+  await expect(box.getByLabel('Telegram xabari')).not.toHaveValue(/[{}]/); await box.getByRole('button', { name: "Telegram'da ochish" }).click();
+  await expect(box.locator('.ev', { hasText: 'Telegram xabari ochildi' })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).opened)).toContain(`https://t.me/+99888${s.t}7?text=`);
+});
+
 test("lidlar: ko'piga birdan, Excel, tahlil", async ({ page }) => {
   const s = await school(page); const lists = await must(page, 'GET', '/api/lists'); const one = (list: string) => lists.find((x: any) => x.list === list && !x.key && !x.archived);
   const source = one('sources') ?? lists.find((x: any) => x.list === 'sources' && !x.archived);

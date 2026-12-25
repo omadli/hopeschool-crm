@@ -2424,6 +2424,68 @@
         }
       }
     },
+    "/api/leads/events/{id}": {
+      "put": {
+        "summary": "Izoh va qo'ng'iroq yozuvi. Yozgan odam yoki rahbar o'zgartiradi, oldingi matni saqlanadi.",
+        "operationId": "edit_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/leads/lookup": {
       "post": {
         "summary": "Yangi lid yozilayotganda: shu raqam oldin ham yozganmi.",
@@ -2901,6 +2963,57 @@
             }
           },
           "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/leads/{id}/merge": {
+      "post": {
+        "operationId": "merge_leads",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -6856,6 +6969,30 @@
           }
         }
       },
+      "EventForm": {
+        "type": "object",
+        "description": "Bo'sh maydon o'zgarmaydi.",
+        "properties": {
+          "archived": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pinned": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ExpenseForm": {
         "type": "object",
         "required": [
@@ -7858,9 +7995,16 @@
           "kind",
           "text",
           "who",
-          "at"
+          "at",
+          "pinned",
+          "was",
+          "archived",
+          "mine"
         ],
         "properties": {
+          "archived": {
+            "type": "boolean"
+          },
           "at": {
             "type": "string",
             "format": "date-time"
@@ -7879,6 +8023,20 @@
           "kind": {
             "$ref": "#/components/schemas/What"
           },
+          "mine": {
+            "type": "boolean",
+            "description": "O'zi yozgan yoki rahbar: tahrirlay oladi"
+          },
+          "other": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Birlashtirilgan lidniki bo'lsa, o'shaning ismi"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
           "result_id": {
             "type": [
               "integer",
@@ -7896,6 +8054,13 @@
               "null"
             ],
             "format": "int64"
+          },
+          "was": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tahrirdan oldingi matnlari"
           },
           "who": {
             "type": "string"
@@ -8715,6 +8880,19 @@
             "items": {
               "$ref": "#/components/schemas/MarkItem"
             }
+          }
+        }
+      },
+      "MergeForm": {
+        "type": "object",
+        "required": [
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shu lid arxivga ketadi, tarixi va vazifalari asosiysida qoladi"
           }
         }
       },

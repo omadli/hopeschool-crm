@@ -18,7 +18,9 @@ use crate::{
     audit::{self, Kind, PAGE, diff, has},
     auth::{Area, Me, parse_can, parse_phone},
     clean,
-    entity::{branch, course, enroll, lead, lead_event, list_item, role, staff, student, todo},
+    entity::{
+        branch, course, enroll, lead, lead_event, list_item, mark, role, staff, student, todo,
+    },
     groups,
     students::{self, StudentForm},
     timetable::tashkent,
@@ -648,7 +650,7 @@ pub async fn lead_stats(
         let did = team.entry(e.staff_id).or_default();
         match e.kind {
             What::Qongiroq => did.calls += 1,
-            What::Izoh => did.notes += 1,
+            What::Izoh => did.notes += u64::from(e.archived_at.is_none()),
             What::Bosqich => did.moves += 1,
             What::Ariza | What::Tahrir => {}
         }
@@ -840,6 +842,14 @@ pub struct LeadEvent {
     pub result_id: Option<i64>,
     pub who: String,
     pub at: DateTime<Utc>,
+    pub pinned: bool,
+    /// Tahrirdan oldingi matnlari
+    pub was: Vec<String>,
+    pub archived: bool,
+    /// O'zi yozgan yoki rahbar: tahrirlay oladi
+    pub mine: bool,
+    /// Birlashtirilgan lidniki bo'lsa, o'shaning ismi
+    pub other: Option<String>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct Twin {
@@ -895,20 +905,39 @@ pub async fn lead_one(
 ) -> Result<Json<LeadCard>, ApiError> {
     me.need(Area::Lidlar, 1)?;
     let l = find(&s.db, &me, id).await?;
+    let merged = lead::Entity::find().filter(lead::Column::MergedTo.eq(id));
+    let merged: BTreeMap<i64, String> = merged
+        .all(&s.db)
+        .await?
+        .into_iter()
+        .map(|l| (l.id, l.name))
+        .collect();
+    let all = merged.keys().copied().chain([id]);
     let events = lead_event::Entity::find()
-        .filter(lead_event::Column::LeadId.eq(id))
+        .filter(lead_event::Column::LeadId.is_in(all))
         .order_by_desc(lead_event::Column::Id)
         .all(&s.db)
         .await?;
-    let event = |e: lead_event::Model| LeadEvent {
-        id: e.id,
-        kind: e.kind,
-        text: e.text,
-        from_stage: e.from_stage,
-        to_stage: e.to_stage,
-        result_id: e.result_id,
-        who: e.who,
-        at: e.at,
+    let event = |e: lead_event::Model| {
+        let mine = me.is_owner() || e.staff_id == me.staff_id;
+        // Arxivlangan izoh matnini faqat egasi va rahbar ko'radi.
+        let hidden = e.archived_at.is_some() && !mine;
+        let was = serde_json::from_str(&e.was).unwrap_or_default();
+        LeadEvent {
+            id: e.id,
+            kind: e.kind,
+            text: if hidden { String::new() } else { e.text },
+            was: if hidden { vec![] } else { was },
+            pinned: e.pinned,
+            archived: e.archived_at.is_some(),
+            mine: mine && matches!(e.kind, What::Izoh | What::Qongiroq),
+            other: merged.get(&e.lead_id).cloned(),
+            from_stage: e.from_stage,
+            to_stage: e.to_stage,
+            result_id: e.result_id,
+            who: e.who,
+            at: e.at,
+        }
     };
     let study = match l.student_id {
         Some(x) => {
@@ -1180,6 +1209,8 @@ pub async fn archive_lead(
     let what = format!("Lid: {}", old.name);
     let mut row: lead::ActiveModel = old.into();
     row.archived_at = Set(a.archived.then(Utc::now));
+    // Birlashtirilgani arxivdan qaytsa, yana alohida lid.
+    row.merged_to = Set(None);
     lead::Entity::update(row).exec(&txn).await?;
     if a.archived {
         hush(&txn, id).await?;
@@ -1254,6 +1285,223 @@ pub async fn note_lead(
         todo::Entity::insert(row).exec(&txn).await?;
     }
     Ok(txn.commit().await?)
+}
+
+/// Bo'sh maydon o'zgarmaydi.
+#[derive(Deserialize, ToSchema)]
+pub struct EventForm {
+    pub text: Option<String>,
+    pub pinned: Option<bool>,
+    pub archived: Option<bool>,
+}
+/// Izoh va qo'ng'iroq yozuvi. Yozgan odam yoki rahbar o'zgartiradi, oldingi matni saqlanadi.
+#[utoipa::path(put, path = "/api/leads/events/{id}", params(("id" = i64, Path)), request_body = EventForm, responses((status = 200, description = "Bajarildi"), (status = 403, description = "Xato", body = ErrorBody), (status = 404, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn edit_event(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(f): Json<EventForm>,
+) -> Result<(), ApiError> {
+    me.need(Area::Lidlar, 2)?;
+    let txn = groups::lock(&s.db).await?;
+    let e = lead_event::Entity::find_by_id(id).one(&txn).await?;
+    let e = e.ok_or(ApiError::NotFound)?;
+    let l = find(&txn, &me, e.lead_id).await?;
+    // Birlashtirilgan lidning izohi asosiy kartada ko'rinadi.
+    live(&txn, &me, l.merged_to.unwrap_or(l.id)).await?;
+    let own = me.is_owner() || e.staff_id == me.staff_id;
+    if !own || !matches!(e.kind, What::Izoh | What::Qongiroq) {
+        return Err(ApiError::Forbidden);
+    }
+    let call = e.kind == What::Qongiroq;
+    let (old, mut was) = (
+        e.text.clone(),
+        serde_json::from_str::<Vec<String>>(&e.was).unwrap_or_default(),
+    );
+    let mut row: lead_event::ActiveModel = e.into();
+    if let Some(t) = f.text {
+        let text = match t.trim() {
+            "" if call => String::new(),
+            t => clean(t, 1000, "Izohni yozing")?,
+        };
+        if text != old {
+            if !old.is_empty() {
+                was.push(old);
+            }
+            row.was = Set(serde_json::to_string(&was).expect("matnlar JSON bo'ladi"));
+            row.text = Set(text);
+        }
+    }
+    if let Some(x) = f.pinned {
+        row.pinned = Set(x);
+    }
+    if let Some(x) = f.archived {
+        row.archived_at = Set(x.then(Utc::now));
+        if x {
+            row.pinned = Set(false);
+        }
+    }
+    if row.is_changed() {
+        lead_event::Entity::update(row).exec(&txn).await?;
+    }
+    Ok(txn.commit().await?)
+}
+
+// --- birlashtirish ---
+#[derive(Deserialize, ToSchema)]
+pub struct MergeForm {
+    /// Shu lid arxivga ketadi, tarixi va vazifalari asosiysida qoladi
+    pub from: i64,
+}
+#[utoipa::path(post, path = "/api/leads/{id}/merge", params(("id" = i64, Path)), request_body = MergeForm, responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody)))]
+pub async fn merge_leads(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(f): Json<MergeForm>,
+) -> Result<(), ApiError> {
+    me.need(Area::Lidlar, 2)?;
+    me.need(Area::Arxiv, 1)?;
+    let txn = groups::lock(&s.db).await?;
+    let l = live(&txn, &me, id).await?;
+    let other = live(&txn, &me, f.from).await?;
+    let phones = |x: &lead::Model| [Some(x.phone.clone()), x.parent_phone.clone()];
+    let same = phones(&l)
+        .iter()
+        .flatten()
+        .any(|p| phones(&other).contains(&Some(p.clone())));
+    if id == f.from || !same {
+        return Err(ApiError::Conflict(
+            "Faqat bir xil raqamli lidlar birlashtiriladi",
+        ));
+    }
+    if other.student_id.is_some() && other.student_id != l.student_id {
+        return Err(ApiError::Conflict(
+            "Uning o'quvchi kartasi bor. O'sha lidni ochib, shunisini unga qo'shing",
+        ));
+    }
+    // Yopilgan kartaga qo'shilsa, yangi ariza ko'rinmay qoladi va vazifasi yopiq lidni eslatadi.
+    let stages = items(&txn, "stages").await?;
+    let shut = |x: &lead::Model| stages.iter().any(|s| s.id == x.stage_id && closed(s));
+    if shut(&l) && !shut(&other) {
+        return Err(ApiError::Conflict(
+            "Bu lid yopilgan. Ochiq lidni ochib, shunisini unga qo'shing",
+        ));
+    }
+    let name = other.name.clone();
+    let mut tags = tags_of(&l.tags);
+    tags.extend(tags_of(&other.tags));
+    tags.sort_unstable();
+    tags.dedup();
+    let note = [l.note.as_str(), other.note.as_str()];
+    let note: Vec<&str> = note.into_iter().filter(|x| !x.is_empty()).collect();
+    let note: String = note.join("\n").chars().take(1000).collect();
+    let (parent, main) = (l.parent_name.clone(), l.name.clone());
+    let row = lead::ActiveModel {
+        id: Set(id),
+        tags: Set(tags_text(&tags)),
+        note: Set(note),
+        // Asosiysida bo'shlari to'ldiriladi, bori o'zgarmaydi.
+        course_id: Set(l.course_id.or(other.course_id)),
+        branch_id: Set(l.branch_id.or(other.branch_id)),
+        staff_id: Set(l.staff_id.or(other.staff_id)),
+        parent_phone: Set(l.parent_phone.or(other.parent_phone.clone())),
+        parent_name: Set(if parent.is_empty() {
+            other.parent_name.clone()
+        } else {
+            parent
+        }),
+        ..Default::default()
+    };
+    lead::Entity::update(row).exec(&txn).await?;
+    todo::Entity::update_many()
+        .col_expr(todo::Column::LeadId, Expr::value(id))
+        .filter(todo::Column::LeadId.eq(f.from))
+        .exec(&txn)
+        .await?;
+    // Oldin unga qo'shilganlari ham shu yerga o'tadi.
+    lead::Entity::update_many()
+        .col_expr(lead::Column::MergedTo, Expr::value(id))
+        .filter(lead::Column::MergedTo.eq(f.from))
+        .exec(&txn)
+        .await?;
+    let mut row: lead::ActiveModel = other.into();
+    row.archived_at = Set(Some(Utc::now()));
+    row.merged_to = Set(Some(id));
+    lead::Entity::update(row).exec(&txn).await?;
+    let e = Entry::new(What::Tahrir, format!("«{name}» lidi shunga qo'shildi"));
+    log(&txn, &me, id, e).await?;
+    let changes = vec![format!("«{name}» lidi qo'shildi")];
+    audit::write(&txn, Some(&me), Kind::Edit, format!("Lid: {main}"), changes).await?;
+    Ok(txn.commit().await?)
+}
+
+// --- sinov tugashi ---
+/// Shuncha darsga kelgach, mas'ulga «qabul qilasizmi» eslatmasi tushadi.
+// ponytail: markazda birinchi 3 dars bepul, boshqacha bo'lsa sozlamaga chiqadi.
+const TRIAL: u64 = 3;
+/// Davomat belgilangandan keyin, shu tranzaksiyada.
+pub(crate) async fn tried(txn: &DatabaseTransaction, enrolls: &[i64]) -> Result<(), DbErr> {
+    let tries = enroll::Entity::find()
+        .filter(enroll::Column::Id.is_in(enrolls.iter().copied()))
+        .filter(enroll::Column::Trial.eq(true))
+        .filter(enroll::Column::ToDay.is_null());
+    // Odatdagi davomatda sinovdagi bola yo'q: boshqa hech narsa so'ralmaydi.
+    let tries = tries.all(txn).await?;
+    if tries.is_empty() {
+        return Ok(());
+    }
+    let trial = stage_by_key(txn, "trial").await?;
+    for e in tries {
+        let came = mark::Entity::find()
+            .filter(mark::Column::EnrollId.eq(e.id))
+            .filter(mark::Column::Came.is_in([mark::Came::Keldi, mark::Came::Kechikdi]));
+        if came.count(txn).await? < TRIAL {
+            continue;
+        }
+        let own = lead::Entity::find()
+            .filter(lead::Column::StudentId.eq(e.student_id))
+            .filter(lead::Column::StageId.eq(trial))
+            .filter(lead::Column::ArchivedAt.is_null());
+        let Some(l) = own.one(txn).await? else {
+            continue;
+        };
+        let text = format!("Sinov darslari tugadi: {}. Qabul qilasizmi?", l.name);
+        let told = todo::Entity::find()
+            .filter(todo::Column::LeadId.eq(l.id))
+            .filter(todo::Column::Text.starts_with("Sinov darslari tugadi"))
+            .filter(todo::Column::StartAt.gte(l.stage_at));
+        if told.count(txn).await? > 0 {
+            continue;
+        }
+        let moved = lead_event::Entity::find()
+            .filter(lead_event::Column::LeadId.eq(l.id))
+            .filter(lead_event::Column::ToStage.eq(trial))
+            .order_by_desc(lead_event::Column::Id);
+        let moved = moved.one(txn).await?.map(|e| e.staff_id);
+        // Mas'uli bo'lmasa yoki ketgan bo'lsa, sinovga yozgan xodimga.
+        for id in [l.staff_id, moved].into_iter().flatten() {
+            let to = staff::Entity::find_by_id(id).filter(staff::Column::ArchivedAt.is_null());
+            if to.count(txn).await? == 0 {
+                continue;
+            }
+            let now = Utc::now();
+            todo::Entity::insert(todo::ActiveModel {
+                staff_id: Set(id),
+                author_id: Set(id),
+                lead_id: Set(Some(l.id)),
+                text: Set(text),
+                repeat: Set(Repeat::Bir),
+                start_at: Set(now),
+                next_at: Set(Some(now)),
+                ..Default::default()
+            })
+            .exec(txn)
+            .await?;
+            break;
+        }
+    }
+    Ok(())
 }
 
 // --- bosqich ---

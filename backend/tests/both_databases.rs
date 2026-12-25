@@ -4660,6 +4660,153 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
         assert_eq!(owner.send("POST", &shut, body).await.0, OK);
     }
 
+    // Izoh: yozgani va rahbar tahrirlaydi, oldingi matni qoladi, arxivlangani begonaga ko'rinmaydi.
+    let olis = format!("{uri}/{far}");
+    let body = json!({"text": "Birinchi", "result_id": null, "next": null});
+    let write = format!("{olis}/notes");
+    assert_eq!(clerk.send("POST", &write, body).await.0, OK);
+    let note = clerk.get(&olis).await.1["events"][0].clone();
+    assert_eq!(note["mine"], true, "{note}");
+    let edit = format!("{uri}/events/{}", note["id"]);
+    let set_text = |t: &str| json!({"text": t, "pinned": true});
+    assert_eq!(clerk.send("PUT", &edit, set_text(" ")).await.0, BAD);
+    for _ in 0..2 {
+        // Ikkinchisida hech narsa o'zgarmaydi: xato ham, ortiqcha yozuv ham yo'q.
+        assert_eq!(clerk.send("PUT", &edit, set_text("Ikkinchi")).await.0, OK);
+    }
+    let can = json!({"lidlar": 2, "arxiv": 2});
+    let mut peer = hire(owner, "Hamkasb", "971119996", can, &Value::Null).await;
+    assert_eq!(peer.send("PUT", &edit, set_text("begona")).await.0, NO);
+    let note = peer.get(&olis).await.1["events"][0].clone();
+    assert_eq!(
+        (&note["text"], &note["was"], &note["pinned"], &note["mine"]),
+        (
+            &json!("Ikkinchi"),
+            &json!(["Birinchi"]),
+            &json!(true),
+            &json!(false)
+        )
+    );
+    let hide = json!({"archived": true});
+    assert_eq!(owner.send("PUT", &edit, hide).await.0, OK);
+    let gone = peer.get(&olis).await.1["events"][0].clone();
+    assert_eq!(
+        (
+            &gone["text"],
+            &gone["was"],
+            &gone["archived"],
+            &gone["pinned"]
+        ),
+        (&json!(""), &json!([]), &json!(true), &json!(false))
+    );
+    assert_eq!(clerk.get(&olis).await.1["events"][0]["text"], "Ikkinchi");
+    // Bosqich yozuvini hech kim o'zgartirmaydi.
+    let (_, card) = owner.get(&olis).await;
+    let mut steps = card["events"].as_array().unwrap().iter();
+    let step = steps.find(|e| e["kind"] == "bosqich").unwrap();
+    let step = format!("{uri}/events/{}", step["id"]);
+    assert_eq!(owner.send("PUT", &step, set_text("x")).await.0, NO);
+
+    // Birlashtirish: raqami bir xil bo'lishi shart, tarixi va vazifasi asosiysiga o'tadi.
+    let mut pair = vec![];
+    for (name, phone) in [
+        ("Egiz Bir", "981112001"),
+        ("Egiz Ikki", "981112001"),
+        ("Boshqa", "981112002"),
+    ] {
+        pair.push(
+            clerk
+                .send("POST", uri, form(name, phone, &Value::Null))
+                .await
+                .1,
+        );
+    }
+    let day = crm::timetable::today() + Days::new(1);
+    let body =
+        json!({"text": "Egizniki", "result_id": call, "next": {"day": day, "time": "10:00"}});
+    let write = format!("{uri}/{}/notes", pair[1]);
+    assert_eq!(clerk.send("POST", &write, body).await.0, OK);
+    let merge = format!("{uri}/{}/merge", pair[0]);
+    let from = |id: &Value| json!({"from": id});
+    assert_eq!(
+        clerk.send("POST", &merge, from(&pair[1])).await.0,
+        NO,
+        "arxiv ruxsati kerak"
+    );
+    assert_eq!(peer.send("POST", &merge, from(&pair[2])).await.0, CONFLICT);
+    assert_eq!(peer.send("POST", &merge, from(&pair[0])).await.0, CONFLICT);
+    // Yopilgan lidga ochig'i qo'shilmaydi.
+    let stage = format!("{uri}/{}/stage", pair[0]);
+    let body = to(&lost, &why);
+    assert_eq!(clerk.send("POST", &stage, body).await.0, OK);
+    let (status, _) = peer.send("POST", &merge, from(&pair[1])).await;
+    assert_eq!(status, CONFLICT);
+    let body = to(&new, &none);
+    assert_eq!(clerk.send("POST", &stage, body).await.0, OK);
+    let (status, got) = peer.send("POST", &merge, from(&pair[1])).await;
+    assert_eq!(status, OK, "{got}");
+    let (_, card) = clerk.get(&format!("{uri}/{}", pair[0])).await;
+    let mut seen = card["events"].as_array().unwrap().iter();
+    let moved = seen.find(|e| e["text"] == "Egizniki").unwrap();
+    assert_eq!(moved["other"], "Egiz Ikki");
+    assert_eq!(card["lead"]["todos"].as_array().unwrap().len(), 1);
+    assert_eq!(card["twins"], json!([]));
+    let shut = format!("{uri}/{}/archive", pair[1]);
+    let body = json!({"archived": false});
+    assert_eq!(peer.send("POST", &shut, body).await.0, OK);
+    let (_, card) = clerk.get(&format!("{uri}/{}", pair[0])).await;
+    assert!(!card["events"].to_string().contains("Egizniki"), "{card}");
+
+    // Uchinchi darsga kelgach mas'ulga bitta eslatma tushadi, belgi qayta bosilsa ham bitta.
+    let join = format!("{uri}/{}/join", pair[2]);
+    let body = json!({"group_id": g, "trial": true});
+    let (status, kid) = clerk.send("POST", &join, body).await;
+    assert_eq!(status, OK, "{kid}");
+    let (_, student) = owner.get(&format!("/api/students/{kid}")).await;
+    let enroll = student["enrolls"][0]["id"].clone();
+    let marks = format!("/api/groups/{g}/marks");
+    let today = crm::timetable::today();
+    let came =
+        |x: &str| json!({"day": today, "items": [{"enroll_id": enroll, "came": x, "reason": ""}]});
+    let tasks = async |b: &mut Browser| {
+        let (_, card) = b.get(&format!("{uri}/{}", pair[2])).await;
+        card["lead"]["todos"].as_array().unwrap().clone()
+    };
+    let (status, got) = owner.send("PUT", &marks, came("keldi")).await;
+    assert_eq!(status, OK, "{got}");
+    assert!(tasks(&mut clerk).await.is_empty());
+    for n in 1..=2 {
+        let day = today - Days::new(n);
+        let sql = format!(
+            "INSERT INTO lesson (group_id, day, start, \"end\", room_id, teacher_id, homework) SELECT group_id, '{day}', start, \"end\", room_id, teacher_id, '' FROM lesson WHERE group_id = {g} AND day = '{today}'"
+        );
+        db.execute_unprepared(&sql).await.unwrap();
+        let sql = format!(
+            "INSERT INTO mark (lesson_id, enroll_id, day, came, reason, remark, who, at) SELECT l.id, {enroll}, l.day, 'keldi', '', '', 'x', '2026-01-01 00:00:00+00:00' FROM lesson l WHERE l.group_id = {g} AND l.day = '{day}'"
+        );
+        db.execute_unprepared(&sql).await.unwrap();
+    }
+    for x in ["kechikdi", "keldi"] {
+        assert_eq!(owner.send("PUT", &marks, came(x)).await.0, OK);
+        let own = tasks(&mut clerk).await;
+        assert_eq!(own.len(), 1, "{own:?}");
+        assert_eq!(
+            own[0]["text"],
+            "Sinov darslari tugadi: Boshqa. Qabul qilasizmi?"
+        );
+        assert_eq!(
+            (&own[0]["who"], &own[0]["mine"]),
+            (&json!("Qabulchi"), &json!(true))
+        );
+    }
+    for x in &pair {
+        let shut = format!("{uri}/{x}/archive");
+        assert_eq!(
+            owner.send("POST", &shut, json!({"archived": true})).await.0,
+            OK
+        );
+    }
+
     // Filial xodimi o'zinikini ko'radi, raqamsiz xodim raqamni ko'rmaydi va o'chirib yubormaydi.
     let can = json!({"lidlar": 2});
     let mut lola = hire(owner, "Lola", "971119999", can, &s.here).await;

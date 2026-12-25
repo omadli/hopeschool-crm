@@ -364,6 +364,18 @@ export interface ErrorBody {
   message: string;
 }
 
+/**
+ * Bo'sh maydon o'zgarmaydi.
+ */
+export interface EventForm {
+  /** @nullable */
+  archived?: boolean | null;
+  /** @nullable */
+  pinned?: boolean | null;
+  /** @nullable */
+  text?: string | null;
+}
+
 export interface ExpenseForm {
   amount: number;
   /**
@@ -801,11 +813,20 @@ export const What = {
 } as const;
 
 export interface LeadEvent {
+  archived: boolean;
   at: string;
   /** @nullable */
   from_stage?: number | null;
   id: number;
   kind: What;
+  /** O'zi yozgan yoki rahbar: tahrirlay oladi */
+  mine: boolean;
+  /**
+     * Birlashtirilgan lidniki bo'lsa, o'shaning ismi
+     * @nullable
+     */
+  other?: string | null;
+  pinned: boolean;
   /**
      * Qo'ng'iroq natijasi
      * @nullable
@@ -814,6 +835,8 @@ export interface LeadEvent {
   text: string;
   /** @nullable */
   to_stage?: number | null;
+  /** Tahrirdan oldingi matnlari */
+  was: string[];
   who: string;
 }
 
@@ -1184,6 +1207,11 @@ export interface MarkItem {
 export interface MarksForm {
   day: string;
   items: MarkItem[];
+}
+
+export interface MergeForm {
+  /** Shu lid arxivga ketadi, tarixi va vazifalari asosiysida qoladi */
+  from: number;
 }
 
 export interface Money {
@@ -5757,6 +5785,79 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getCreateLeadMutationOptions(options), queryClient);
     }
 
+export const getEditEventUrl = (id: number,) => {
+
+
+
+
+  return `/api/leads/events/${id}`
+}
+
+/**
+ * @summary Izoh va qo'ng'iroq yozuvi. Yozgan odam yoki rahbar o'zgartiradi, oldingi matni saqlanadi.
+ */
+export const editEvent = async (id: number,
+    eventForm: EventForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getEditEventUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(eventForm)
+  }
+);}
+
+
+
+
+
+export const getEditEventMutationKey = () => ['editEvent'] as const;
+
+export const getEditEventMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError,EditEventMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError,EditEventMutationVariables, TContext> => {
+
+const mutationKey = getEditEventMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editEvent>>, EditEventMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  editEvent(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditEventMutationResult = NonNullable<Awaited<ReturnType<typeof editEvent>>>
+    export type EditEventMutationBody = EventForm
+    export type EditEventMutationError = ErrorType<ErrorBody>
+    export type EditEventMutationVariables = {id: number;data: EventForm}
+
+    /** @summary Izoh va qo'ng'iroq yozuvi. Yozgan odam yoki rahbar o'zgartiradi, oldingi matni saqlanadi. */
+export const useEditEvent = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError,EditEventMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editEvent>>,
+        TError,
+        EditEventMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditEventMutationOptions(options), queryClient);
+    }
+
 export const getLeadLookupUrl = () => {
 
 
@@ -6310,6 +6411,75 @@ export const useJoinLead = <TError = ErrorType<ErrorBody>,
         TContext
       > => {
       return useMutation(getJoinLeadMutationOptions(options), queryClient);
+    }
+
+export const getMergeLeadsUrl = (id: number,) => {
+
+
+
+
+  return `/api/leads/${id}/merge`
+}
+
+export const mergeLeads = async (id: number,
+    mergeForm: MergeForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getMergeLeadsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(mergeForm)
+  }
+);}
+
+
+
+
+
+export const getMergeLeadsMutationKey = () => ['mergeLeads'] as const;
+
+export const getMergeLeadsMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof mergeLeads>>, TError,MergeLeadsMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof mergeLeads>>, TError,MergeLeadsMutationVariables, TContext> => {
+
+const mutationKey = getMergeLeadsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof mergeLeads>>, MergeLeadsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  mergeLeads(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MergeLeadsMutationResult = NonNullable<Awaited<ReturnType<typeof mergeLeads>>>
+    export type MergeLeadsMutationBody = MergeForm
+    export type MergeLeadsMutationError = ErrorType<ErrorBody>
+    export type MergeLeadsMutationVariables = {id: number;data: MergeForm}
+
+    export const useMergeLeads = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof mergeLeads>>, TError,MergeLeadsMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof mergeLeads>>,
+        TError,
+        MergeLeadsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMergeLeadsMutationOptions(options), queryClient);
     }
 
 export const getNoteLeadUrl = (id: number,) => {

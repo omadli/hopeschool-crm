@@ -24,6 +24,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0013),
             Box::new(M0014),
             Box::new(M0015),
+            Box::new(M0016),
         ]
     }
 }
@@ -934,6 +935,30 @@ impl MigrationTrait for M0013 {
             "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
             "CREATE INDEX ix_expense_day ON expense (day)",
             "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0016;
+
+impl MigrationName for M0016 {
+    fn name(&self) -> &str {
+        "m0016_lid_izoh"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0016 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        for sql in [
+            "ALTER TABLE lead_event ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE lead_event ADD COLUMN was TEXT NOT NULL DEFAULT '[]'",
+            "ALTER TABLE lead_event ADD COLUMN archived_at TIMESTAMP WITH TIME ZONE",
+            "ALTER TABLE lead ADD COLUMN merged_to BIGINT",
+            "CREATE INDEX ix_lead_merged ON lead (merged_to)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }
