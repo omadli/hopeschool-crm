@@ -304,7 +304,8 @@ impl Bot {
             let group = study_group::Entity::find_by_id(a.group_id).one(db).await?;
             let group = group.map(|g| g.name).unwrap_or_default();
             let place = format!("{group}, {}", a.day.format("%d.%m.%Y"));
-            caption = crate::shot::caption(&place, "", &a.who);
+            caption = crate::shot::caption(&place, "");
+            caption += &format!("\n👤 O'qituvchi: {}", a.who);
         }
         let form = Form::new()
             .text("caption", html(&caption))
@@ -495,10 +496,11 @@ impl Bot {
                     _ => "Telefon raqam va parol bilan",
                 };
                 let one = format!(
-                    "{BOLD}{sign}\n👤 {name}\n🔐 {how}\n💻 {}\n🌐 IP {}\n⏰ {}",
+                    "{BOLD}{sign}\n👤 {name}\n🔐 {how}\n💻 {}\n🌐 IP {}\n⏰ {}\n{}",
                     device(&l.agent),
                     l.ip,
-                    clock(l.at)
+                    clock(l.at),
+                    quote(&l.agent)
                 );
                 if !text.add(&one) {
                     last = previous;

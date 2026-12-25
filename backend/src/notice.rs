@@ -3,7 +3,7 @@
 //! o'qituvchi shu orada tuzatsa, to'g'risi boradi. Yuborilgandan keyin tuzatsa, "Tuzatildi" deb qayta boradi.
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
-use chrono::{DateTime, Datelike, Timelike, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use reqwest::multipart::Form;
 use sea_orm::{
     ActiveValue::Set,
@@ -16,13 +16,13 @@ use serde_json::{Value, json};
 use crate::{
     bot::{self, Bot, Fail},
     entity::{
-        account, branch, chat, enroll, lesson, mark, mark::Came, message, pause, photo, reminder,
-        staff, student, study_group,
+        account, branch, chat, enroll, lesson, mark, mark::Came, message, photo, reminder, staff,
+        student, study_group,
     },
     groups, journal, letter,
     look::{BOLD, html, quote},
     nudge, settings, telegram,
-    timetable::{Slot, long_day, tashkent, today},
+    timetable::{day_text, long_day, tashkent, today},
 };
 
 /// Kechiktiriladigan vaqt, millisekund.
@@ -114,86 +114,6 @@ fn reads(kid: &student::Model, c: &chat::Model, kind: Kind) -> bool {
     is_parent(kid, c) || (kind == Kind::Dars && kid.phone.as_ref() == Some(&c.phone))
 }
 
-/// Xabardagi dars: guruh, o'qituvchi, vaqt va joy.
-struct Places {
-    staff: BTreeMap<i64, String>,
-    rooms: BTreeMap<i64, String>,
-    branches: BTreeMap<i64, branch::Model>,
-}
-impl Places {
-    async fn load(db: &DatabaseConnection) -> Result<Self, DbErr> {
-        let staff = staff::Entity::find().all(db).await?;
-        let branches = branch::Entity::find().all(db).await?;
-        Ok(Self {
-            staff: staff.into_iter().map(|s| (s.id, s.name)).collect(),
-            rooms: groups::room_names(db).await?,
-            branches: branches.into_iter().map(|b| (b.id, b)).collect(),
-        })
-    }
-    /// Manzil faqat darsga kelishdan oldin kerak.
-    fn card(&self, group: &str, teacher: i64, branch: i64, s: &Slot, address: bool) -> String {
-        let teacher = self.staff.get(&teacher).map_or("", String::as_str);
-        let room = self.rooms.get(&s.room_id).map_or("", String::as_str);
-        let branch = self.branches.get(&branch).map(|b| {
-            let address = Some(&b.address).filter(|a| address && !a.is_empty());
-            address.map_or(b.name.clone(), |a| format!("{}, {a}", b.name))
-        });
-        format!(
-            "📚 {group}\n👤 O'qituvchi: {teacher}\n📆 {}\n⏰ {}–{}\n📍 {room}, {}",
-            long_day(s.day),
-            s.start,
-            s.end,
-            branch.unwrap_or_default()
-        )
-    }
-}
-/// Shu darsdan keyingi, hali boshlanmagan dars. O'quvchi guruhdan chiqqan bo'lsa, yo'q.
-async fn next_lesson(
-    db: &DatabaseConnection,
-    l: &lesson::Model,
-    e: &enroll::Model,
-    now: DateTime<Utc>,
-) -> Result<Option<String>, DbErr> {
-    let (day, time) = tashkent(now);
-    let t = groups::load_since(db, l.day, Some(l.group_id)).await?;
-    let Some(class) = t.class(l.group_id) else {
-        return Ok(None);
-    };
-    let away = pause::Entity::find().filter(pause::Column::EnrollId.eq(e.id));
-    let away = away.all(db).await?;
-    let days = l.day.iter_days().skip(1).take(21);
-    let mut coming = days
-        .filter(|d| crate::family::inside(e, *d))
-        .filter(|d| !away.iter().any(|p| (p.from_day..=p.to_day).contains(d)))
-        .filter_map(|d| t.lesson(class, d))
-        .filter(|s| (s.day, &s.start) > (day, &time));
-    let next = coming.next();
-    Ok(next.map(|s| format!("📌 Keyingi dars: {}, soat {}", long_day(s.day), s.start)))
-}
-/// Shu oydagi davomati, bir qator.
-async fn this_month(
-    db: &DatabaseConnection,
-    l: &lesson::Model,
-    e: &enroll::Model,
-) -> Result<String, DbErr> {
-    let first = l.day.with_day(1).unwrap_or(l.day);
-    let marks = mark::Entity::find()
-        .filter(mark::Column::EnrollId.eq(e.id))
-        .filter(mark::Column::Day.between(first, l.day))
-        .filter(mark::Column::Came.is_not_null())
-        .all(db)
-        .await?;
-    let count = |c| marks.iter().filter(|m| m.came == Some(c)).count();
-    let mut text = format!("📊 Shu oyda: {} marta keldi", count(Came::Keldi));
-    for (came, word) in [(Came::Kechikdi, "kechikdi"), (Came::Kelmadi, "kelmadi")] {
-        let n = count(came);
-        if n > 0 {
-            text += &format!(", {n} marta {word}");
-        }
-    }
-    Ok(text)
-}
-
 enum Letter {
     /// Aytadigan gap qolmagan
     Nothing,
@@ -201,8 +121,6 @@ enum Letter {
     Later,
     Ready {
         text: String,
-        /// Vaqt o'tishi bilan o'zgaradigan qatorlar: shular uchun "Tuzatildi" yuborilmaydi
-        extra: String,
         photos: Vec<String>,
     },
 }
@@ -213,7 +131,6 @@ fn taken_back(m: &message::Model, text: String) -> Letter {
     }
     Letter::Ready {
         text,
-        extra: String::new(),
         photos: vec![],
     }
 }
@@ -247,15 +164,7 @@ async fn compose(
     let Some(group) = group else {
         return Ok(Letter::Nothing);
     };
-    let slot = Slot {
-        day: l.day,
-        start: l.start.clone(),
-        end: l.end.clone(),
-        room_id: l.room_id,
-    };
-    let places = Places::load(db).await?;
-    let place = places.card(&group.name, l.teacher_id, group.branch_id, &slot, false);
-    let next = next_lesson(db, &l, &e, now).await?;
+    let place = format!("📚 {}, {}", group.name, day_text(l.day));
     let mark = mark::Entity::find()
         .filter(mark::Column::LessonId.eq(l.id))
         .filter(mark::Column::EnrollId.eq(e.id))
@@ -266,7 +175,7 @@ async fn compose(
             return Ok(taken_back(
                 m,
                 format!(
-                    "{BOLD}🔄 {}: oldingi davomat xabari bekor qilindi\n\n{place}",
+                    "{BOLD}🔄 {}: oldingi davomat xabarini hisobga olmang\n{place}",
                     kid.name
                 ),
             ));
@@ -276,23 +185,20 @@ async fn compose(
             Came::Kechikdi => format!("⏰ {} darsga kechikib keldi", kid.name),
             Came::Kelmadi => format!("❌ {} darsga kelmadi", kid.name),
         };
-        head += &format!("\n\n{place}");
-        if came == Came::Kelmadi && reason.is_empty() {
+        head += &format!("\n{place}");
+        if came != Came::Kelmadi {
+            head += &format!(", soat {}", l.start);
+        } else if !reason.is_empty() {
+            head += &format!("\n💬 Sababi: {reason}");
+        } else {
             let phone = settings::load_center(db).await?.phone;
-            head += "\n\n❗️ Sababi bizga noma'lum. Iltimos, markazga aytib qo'ying";
+            head += "\n❗️ Sababini markazga aytib qo'ying";
             if !phone.is_empty() {
                 head += &format!(": +998{phone}");
             }
-        } else if came == Came::Kelmadi {
-            head += &format!("\n\n💬 Sababi: {reason}");
-        }
-        let mut extra = format!("\n\n{}", this_month(db, &l, &e).await?);
-        if let Some(next) = next {
-            extra += &format!("\n{next}");
         }
         return Ok(Letter::Ready {
             text: format!("{BOLD}{head}"),
-            extra,
             photos: vec![],
         });
     }
@@ -341,22 +247,13 @@ async fn compose(
         return Ok(taken_back(
             m,
             format!(
-                "{BOLD}🔄 {}: oldin yuborilgan baho va vazifa bekor qilindi\n\n{place}",
+                "{BOLD}🔄 {}: oldingi baho va vazifani hisobga olmang\n{place}",
                 kid.name
             ),
         ));
     }
-    let graded = parts[0].starts_with('⭐');
-    let head = if graded {
-        format!("🎓 {}: darsdagi bahosi", kid.name)
-    } else if l.homework.is_empty() && total == 0 {
-        format!("💬 {}: o'qituvchi izohi", kid.name)
-    } else {
-        format!("📝 {}: uyga vazifa", kid.name)
-    };
     Ok(Letter::Ready {
-        text: format!("{BOLD}{head}\n\n{place}\n\n{}", parts.join("\n\n")),
-        extra: next.map_or(String::new(), |n| format!("\n\n{n}")),
+        text: format!("{BOLD}🎓 {}\n{place}\n\n{}", kid.name, parts.join("\n\n")),
         photos,
     })
 }
@@ -478,12 +375,8 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
             .add(message::Column::Due.eq(m.due));
         let row = || message::Entity::update_many().filter(own.clone());
         let done = row().col_expr(message::Column::SentAt, Expr::value(Utc::now()));
-        let (text, extra, photos) = match compose(db, &m, now).await? {
-            Letter::Ready {
-                text,
-                extra,
-                photos,
-            } => (text, extra, photos),
+        let (text, photos) = match compose(db, &m, now).await? {
+            Letter::Ready { text, photos } => (text, photos),
             Letter::Nothing => {
                 done.exec(db).await?;
                 continue;
@@ -503,9 +396,9 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
             continue;
         }
         let text = if m.last.is_empty() {
-            text + &extra
+            text
         } else {
-            format!("✏️ Tuzatildi\n\n{text}{extra}")
+            format!("✏️ Tuzatildi\n{text}")
         };
         let open = kid_page(db, bot, m.enroll_id).await?;
         match send(bot, m.telegram_id, &text, &photos, open, now).await {
@@ -578,7 +471,8 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
         .filter(reminder::Column::GroupId.is_in(ids()))
         .all(db)
         .await?;
-    let places = Places::load(db).await?;
+    let rooms = groups::room_names(db).await?;
+    let branches = branch::Entity::find().all(db).await?;
     for (class, slot) in &soon {
         // Bajarish kerak bo'lgan vazifa: oxirgi o'tilgan darsniki.
         let last = lesson::Entity::find()
@@ -611,14 +505,17 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
                 start: Set(slot.start.clone()),
                 ..Default::default()
             };
+            let branch = branches.iter().find(|b| b.id == class.branch_id);
             let mut text = format!(
-                "{BOLD}🔔 Bugun soat {} da dars bor\n\n🎓 {}\n{}",
+                "{BOLD}🔔 Bugun soat {} da dars bor\n🎓 {}\n📚 {}\n📍 {}, {}",
                 slot.start,
                 names.join(", "),
-                places.card(&class.name, class.teacher_id, class.branch_id, slot, true)
+                class.name,
+                branch.map_or("", |b| &b.name),
+                rooms.get(&slot.room_id).map_or("", String::as_str),
             );
             if !task.is_empty() {
-                text += &format!("\n\n📝 Uyga vazifani unutmang:\n{}", quote(&task));
+                text += &format!("\n\n📝 Uyga vazifa:\n{}", quote(&task));
             }
             once(db, bot, c.telegram_id, row, &text, None, now).await?;
         }

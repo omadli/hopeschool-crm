@@ -7,7 +7,7 @@ import { Came, type GroupRow, type MarkRow, type PlanForm, Status, type StudentR
 import { dayText, DAYS } from './lib';
 
 type Field = { value: string; onChange: (v: string) => void; label?: ReactNode; 'aria-label'?: string; error?: ReactNode; description?: ReactNode };
-export const Day = ({ value, onChange, min, max, ...p }: Field & { min?: string; max?: string; clearable?: boolean; withAsterisk?: boolean; size?: MantineSize }) => <DatePickerInput {...p} placeholder="Kunni tanlang" leftSection={<IconCalendar size={17} />} value={value || null} onChange={(v) => onChange(v ?? '')} minDate={min} maxDate={max} valueFormatter={({ date }) => (typeof date === 'string' ? dayText(date) : '')} />;
+export const Day = ({ value, onChange, min, max, ...p }: Field & { min?: string; max?: string; clearable?: boolean; withAsterisk?: boolean; size?: MantineSize; placeholder?: string }) => <DatePickerInput placeholder="Kunni tanlang" {...p} leftSection={<IconCalendar size={17} />} value={value || null} onChange={(v) => onChange(v ?? '')} minDate={min} maxDate={max} valueFormatter={({ date }) => (typeof date === 'string' ? dayText(date) : '')} />;
 const own = { 'data-mantine-stop-propagation': 'true' } as const; // Escape faqat vaqt ro'yxatini yopadi, oynani emas
 export const Time = (p: Field) => <TimePicker {...p} format="24h" withDropdown minutesStep={5} hoursInputLabel="Soat" minutesInputLabel="Daqiqa" hoursInputProps={own} minutesInputProps={own} />;
 

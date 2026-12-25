@@ -395,22 +395,19 @@ fn letter_text(center: &str, l: &letter::Model, t: &letter_to::Model) -> String 
             let lines: Vec<_> = lines
                 .lines()
                 .map(|x| match x.split_once(" o'rniga ") {
-                    Some((old, new)) => format!("\n❌ Eski vaqti: {old}\n✅ Yangi vaqti: {new}"),
+                    Some((old, new)) => format!("❌ Eski vaqti: {old}\n✅ Yangi vaqti: {new}"),
                     None => format!("⏰ {x}"),
                 })
                 .collect();
-            format!(
-                "{BOLD}{sign} {}\n\n📚 {group}\n{}",
+            return format!(
+                "{BOLD}{sign} {}\n📚 {group}\n{}",
                 head.trim_end_matches(':'),
                 lines.join("\n")
-            )
+            );
         }
         _ => format!("{BOLD}📣 {center}\n\n{text}"),
     };
-    format!(
-        "{body}\n\n👤 {}\n💬 Savolingiz bo'lsa, shu yerga yozing, xodimga yetkazamiz",
-        l.who
-    )
+    format!("{body}\n\n👤 {}\n💬 Javobingizni shu yerga yozing", l.who)
 }
 /// Navbatdagilarni yuboradi. Bitta odamga ketmasa, qolganlari kutib qolmaydi.
 pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
@@ -441,11 +438,8 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
                 video: x.video,
                 file_id: x.file_id.unwrap_or_default(),
             });
-            // Ota-onaga yuborgan xodim emas, lavhani olgan o'qituvchi ko'rinadi.
-            let a = album::Entity::find_by_id(id).one(db).await?;
-            let who = a.map_or(l.who, |a| a.who);
             let place = l.title.trim_start_matches("Lavhalar: ");
-            let text = crate::shot::caption(place, &l.text, &who);
+            let text = crate::shot::caption(place, &l.text);
             let media: Vec<_> = media.collect();
             notice::show(bot, || notice::plain(t.telegram_id, now), &media, &text).await
         } else {

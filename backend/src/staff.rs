@@ -5,10 +5,10 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sea_orm::{
-    ActiveValue::Set, Condition, DatabaseTransaction, QueryOrder, QuerySelect, QueryTrait,
-    TransactionTrait, entity::prelude::*,
+    ActiveValue::Set, Condition, DatabaseTransaction, ExprTrait, QueryOrder, QuerySelect,
+    QueryTrait, TransactionTrait, entity::prelude::*,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -626,11 +626,29 @@ pub enum LoginState {
     New,
     Failed,
 }
+#[derive(Clone, Copy, PartialEq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum LoginHow {
+    Password,
+    Telegram,
+}
+#[derive(Clone, Copy, PartialEq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Gadget {
+    Phone,
+    Computer,
+}
 #[derive(Deserialize, IntoParams)]
 pub struct LoginFilter {
     pub q: Option<String>,
     #[param(inline)]
     pub state: Option<LoginState>,
+    #[param(inline)]
+    pub how: Option<LoginHow>,
+    #[param(inline)]
+    pub gadget: Option<Gadget>,
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
     pub page: Option<u64>,
 }
 #[derive(Serialize, ToSchema)]
@@ -684,6 +702,26 @@ pub async fn logins(
                 ),
             ),
         })
+        .apply_if(f.how, |q, v| {
+            let telegram = login::Column::How.eq(crate::auth::TELEGRAM);
+            q.filter(if v == LoginHow::Telegram {
+                telegram
+            } else {
+                telegram.not()
+            })
+        })
+        .apply_if(f.gadget, |q, v| {
+            let phone = ["iPhone", "iPad", "Android"].iter();
+            let phone = phone.fold(Condition::any(), |c, x| {
+                c.add(login::Column::Agent.contains(*x))
+            });
+            q.filter(if v == Gadget::Phone {
+                phone
+            } else {
+                phone.not()
+            })
+        })
+        .filter(audit::between(login::Column::At, f.from, f.to))
         .apply_if(text, |q, v| {
             // Xodim akkauntini ismidan, urinishni raqamidan topadi.
             let named = staff::Entity::find()
@@ -694,6 +732,7 @@ pub async fn logins(
             let mut any = Condition::any()
                 .add(login::Column::AccountId.in_subquery(named))
                 .add(audit::has(login::Column::Ip, v))
+                .add(audit::has(login::Column::Agent, v))
                 .add(audit::has(login::Column::Device, v));
             let digits: String = v.chars().filter(char::is_ascii_digit).collect();
             if digits.len() >= 4 && me.can(Area::Telefon, 1) {
