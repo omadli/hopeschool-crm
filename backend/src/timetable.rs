@@ -29,6 +29,20 @@ const MONTHS: [&str; 12] = [
 pub fn day_text(d: NaiveDate) -> String {
     d.format("%d.%m.%Y").to_string()
 }
+/// "05.01.2026, dushanba"
+pub fn long_day(d: NaiveDate) -> String {
+    const DAYS: [&str; 7] = [
+        "dushanba",
+        "seshanba",
+        "chorshanba",
+        "payshanba",
+        "juma",
+        "shanba",
+        "yakshanba",
+    ];
+    let name = DAYS[d.weekday().num_days_from_monday() as usize];
+    format!("{}, {name}", day_text(d))
+}
 /// "yanvar 2026"
 pub fn month_text(d: NaiveDate) -> String {
     format!("{} {}", MONTHS[d.month0() as usize], d.year())

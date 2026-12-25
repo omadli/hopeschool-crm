@@ -1635,7 +1635,32 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
         .exec(txn)
         .await?;
     }
-    let facts = vec![format!("Forma: {}", c.title)];
+    let mut facts = vec![format!("Forma: {}", c.title)];
+    // Telefon raqami tarixga va guruhga chiqmaydi.
+    if let Some(l) = lead::Entity::find_by_id(id).one(txn).await? {
+        if let Some(x) = l.course_id {
+            let course = course::Entity::find_by_id(x).one(txn).await?;
+            facts.extend(course.map(|c| format!("Kursi: {}", c.name)));
+        }
+        // Saytdagi nomi CRM'da topilmagan bo'lsa, o'zi yozgani. Raqam aralashgan gap olinmaydi.
+        let safe = |x: &&String| x.chars().filter(char::is_ascii_digit).count() < 7;
+        for line in c.told.iter().filter(safe) {
+            let course = line.starts_with("Kursi: ") && l.course_id.is_none();
+            if course || line.starts_with("Reklama: ") {
+                facts.push(line.clone());
+            }
+        }
+        if let Some(x) = l.branch_id {
+            let branch = branch::Entity::find_by_id(x).one(txn).await?;
+            facts.extend(branch.map(|b| format!("Filiali: {}", b.name)));
+        }
+        let source = list_item::Entity::find_by_id(l.source_id).one(txn).await?;
+        facts.extend(source.map(|s| format!("Manbasi: {}", s.name)));
+        if let Some(x) = l.staff_id {
+            let staff = staff::Entity::find_by_id(x).one(txn).await?;
+            facts.extend(staff.map(|p| format!("Mas'ul: {}", p.name)));
+        }
+    }
     audit::write(txn, None, Kind::Add, format!("Lid: {name}"), facts).await?;
     Ok(id)
 }

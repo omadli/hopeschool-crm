@@ -25,9 +25,10 @@ use crate::{
     },
     letter,
     money::{Settle, settle},
+    panel::money,
     timetable::{
-        Busy, Class, Held, MoveError, Plan, Slot, Table, WEEK, day_text, plus, tashkent, today,
-        valid_time,
+        Busy, Class, Held, MoveError, Plan, Slot, Table, WEEK, day_text, long_day, plus, tashkent,
+        today, valid_time,
     },
 };
 
@@ -606,7 +607,7 @@ pub async fn create_group(
     let changes = vec![
         format!("O'qituvchi: {}", c.teacher),
         format!("Jadval: {}", plan_text(&c.plan, &room_names(&txn).await?)),
-        format!("Narxi: {}", form.price),
+        format!("Narxi: {} so'm", money(form.price)),
     ];
     let what = format!("Guruh: {}", c.name);
     audit::write(&txn, Some(&me), Kind::Add, what, changes).await?;
@@ -646,7 +647,7 @@ pub async fn update_group(
             old_course.as_ref().map_or("", |x| &x.name),
             &c.course,
         ),
-        ("Narxi", &old.price.to_string(), &form.price.to_string()),
+        ("Narxi", &money(old.price), &money(form.price)),
         (
             "O'rinlar",
             &old.capacity.to_string(),
@@ -1112,11 +1113,14 @@ pub async fn move_lessons(
                 format!("{} {}, {room}", day_text(s.day), s.start)
             };
             changes.push(format!("Dars: {} → {}", text(&was), text(to)));
+            let room = rooms.get(&to.room_id).map_or("", String::as_str);
             news.push(format!(
-                "{} {} o'rniga {}",
+                "{} {} o'rniga {}, soat {}–{}, {room}",
                 day_text(was.day),
                 was.start,
-                text(to)
+                long_day(to.day),
+                to.start,
+                to.end
             ));
             apply(&txn, &me, &mut t, &c, item, &reason, form.dry).await?;
         }
@@ -1219,7 +1223,7 @@ pub async fn undo_move(
         day_text(m.from_day)
     );
     let start = class.plan_on(m.from_day).map_or("", |p| p.start.as_str());
-    let news = format!("{} {start} da bo'ladi", day_text(m.from_day));
+    let news = format!("{}, soat {start} da bo'ladi", long_day(m.from_day));
     let title = format!("Dars o'z vaqtiga qaytdi: {}", g.name);
     letter::announce(&txn, &me, (g.id, g.teacher_id), title, vec![news]).await?;
     let what = format!("Dars ko'chirildi: {}", g.name);
@@ -1492,12 +1496,12 @@ pub async fn update_course(
     let txn = s.db.begin().await?;
     let old = find_course(&txn, id).await?;
     free_course(&txn, &name, id).await?;
-    let money = |p: Option<i64>| p.map_or(String::new(), |p| p.to_string());
+    let price = |p: Option<i64>| p.map_or(String::new(), money);
     let seen = |on: bool| String::from(if on { "ko'rinadi" } else { "ko'rinmaydi" });
     let changes = diff([
         ("Nomi", &old.name, &name),
         ("Izohi", &old.note, &note),
-        ("Narxi", &money(old.price), &money(form.price)),
+        ("Narxi", &price(old.price), &price(form.price)),
         ("Saytda", &seen(old.on_site), &seen(form.on_site)),
     ]);
     if changes.is_empty() {

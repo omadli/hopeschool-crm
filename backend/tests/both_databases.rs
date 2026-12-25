@@ -2432,8 +2432,8 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         after.split("\r\n\r\n").nth(1).unwrap()[..3].to_owned()
     };
     let topics: std::collections::BTreeSet<_> = [
-        find("O'quvchi: Guruhga Xabar"),
-        find("Rol: Xabarchi"),
+        find("Yangi o'quvchi</b>\n<b>Guruhga Xabar</b>"),
+        find("Yangi rol</b>\n<b>Xabarchi</b>"),
         find("Ali"),
     ]
     .iter()
@@ -2461,7 +2461,10 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let paid = fake.take("sendMessage");
     assert!(
-        paid.len() == 1 && paid[0].contains("To'lov: Pul Ikki"),
+        paid.len() == 1
+            && paid[0].contains("To'lov qabul qilindi</b>\n<b>Pul Ikki</b>")
+            && paid[0].contains("5 000 so'm")
+            && (paid[0].contains("Qolgan to'lovi: ") || paid[0].contains("qarzi qolmadi")),
         "{paid:?}"
     );
     let row = crm::entity::bot_state::Entity::find_by_id("topic:-100:pul");
@@ -2482,7 +2485,9 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let shut = fake.take("sendMessage");
     assert!(
-        shut.len() == 1 && shut[0].contains("Kassa yopildi:") && shut[0].contains("sinov sababi"),
+        shut.len() == 1
+            && shut[0].contains("Kassa yopildi</b>")
+            && shut[0].contains("sinov sababi"),
         "{shut:?}"
     );
     assert_eq!(thread(&shut[0]), row.value.to_string());
@@ -2495,7 +2500,7 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let spent = fake.take("sendMessage");
     assert!(
-        spent.len() == 1 && spent[0].contains("Xarajat:"),
+        spent.len() == 1 && spent[0].contains("Xarajat yozildi</b>"),
         "{spent:?}"
     );
     assert_eq!(thread(&spent[0]), row.value.to_string());
@@ -2506,7 +2511,7 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let rate = fake.take("sendMessage");
     assert!(
-        rate.len() == 1 && rate[0].contains("Maosh stavkasi:") && !rate[0].contains("210"),
+        rate.len() == 1 && rate[0].contains("Maosh stavkasi</b>") && !rate[0].contains("210"),
         "{rate:?}"
     );
     assert_eq!(thread(&rate[0]), row.value.to_string());
@@ -2944,13 +2949,23 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let got = sent();
     assert_eq!(to(&got), [501, 502, 504], "{got:?}");
     assert!(got[0].2.contains("Nodira darsga keldi") && !got[0].2.contains("Tuzatildi"));
-    assert!(
-        got[2]
-            .2
-            .contains("Begona darsga kelmadi</b>\nSababi: kasal"),
-        "{got:?}"
-    );
+    assert!(got[2].2.contains("Begona darsga kelmadi</b>"), "{got:?}");
+    assert!(got[2].2.contains("Sababi: kasal"), "{got:?}");
+    for part in [
+        "Oila",
+        "O'qituvchi: Ali",
+        "20:00–21:00",
+        "Shu oyda: ",
+        "Keyingi dars: ",
+    ] {
+        assert!(got[0].2.contains(part), "{part}: {got:?}");
+    }
     after(3).await.unwrap();
+    assert_eq!(sent(), []);
+    // Keyingi dars sanasi o'zgargani tuzatish emas: xabar qayta bormaydi.
+    let again = "UPDATE message SET sent_at = NULL WHERE kind = 'davomat'";
+    db.execute_unprepared(again).await.unwrap();
+    after(3 * 24 * 60).await.unwrap();
     assert_eq!(sent(), []);
     // Yuborilgandan keyin tuzatildi. O'zgarmagani takror bormaydi.
     mark(
@@ -3056,7 +3071,7 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let got = remind(today, "19:05").await;
     assert_eq!(to(&got), [501, 502, 503], "{got:?}");
     assert!(
-        got[0].2.contains("Nodira: bugun soat 20:00 da dars"),
+        got[0].2.contains("Bugun soat 20:00 da dars bor") && got[0].2.contains("Nodira"),
         "{got:?}"
     );
     assert_eq!(remind(today, "19:06").await, []);
@@ -3163,8 +3178,9 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         );
     }
     assert!(
-        got.iter()
-            .all(|m| m.contains("Dars ko'chirildi: Oila") && m.contains("21:30")),
+        got.iter().all(|m| m.contains("Dars ko'chirildi</b>")
+            && m.contains("Oila")
+            && m.contains("21:30")),
         "{got:?}"
     );
     let sql = "SELECT id FROM lesson_move WHERE cancelled_at IS NULL ORDER BY id DESC LIMIT 1";

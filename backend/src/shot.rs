@@ -27,7 +27,7 @@ use crate::{
     bot::{Bot, Fail},
     entity::{album, role, shot, shot_part, staff, study_group},
     groups, letter,
-    look::BOLD,
+    look::{BOLD, quote},
     notice,
     photo::{PhotoDay, clear_photo},
     timetable::{day_text, today},
@@ -494,6 +494,15 @@ pub async fn waiting(State(s): State<AppState>, me: Me) -> Result<Json<Vec<WaitR
     Ok(Json(rows.filter(|r| r.count > 0).collect()))
 }
 
+/// Lavhalar tagidagi yozuv. Izoh 600 belgidan oshmaydi, shuning uchun 1024 ga sig'adi.
+pub(crate) fn caption(place: &str, note: &str, who: &str) -> String {
+    let note = if note.is_empty() {
+        String::new()
+    } else {
+        format!("\n\n{}", quote(note))
+    };
+    format!("{BOLD}🖼 Darsdan lavhalar\n\n📚 {place}\n👤 O'qituvchi: {who}{note}")
+}
 /// O'qituvchi saqlagan lavhalarni yubora oladigan xodimlarga ko'rsatadi: albom, keyin ochish tugmasi.
 pub async fn tell(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
     let wait = album::Entity::find()
@@ -532,16 +541,12 @@ pub async fn tell(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
         let Some(group) = group.filter(|_| !media.is_empty()) else {
             continue;
         };
-        let note = if a.note.is_empty() {
-            String::new()
-        } else {
-            format!("\n\n{}", a.note)
-        };
         let title = format!("{}, {}", group.name, day_text(a.day));
-        let text = format!("{BOLD}🖼 {title}{note}\n\n👤 {}", a.who);
+        let text = caption(&title, &a.note, &a.who);
         let ask = format!(
-            "{BOLD}🔔 {} darsdan lavha saqladi\n\nHali ota-onalarga yuborilmagan. Ko'rib chiqing: kerak bo'lsa o'zgartirasiz, keyin yuborasiz.",
-            a.who
+            "{BOLD}🔔 Yangi lavhalar tekshiruvingizni kutyapti\n\n👤 {}\n📚 {title}\n🖼 {} ta rasm va video\n\n⏳ Ota-onalarga hali yuborilmagan. Ko'rib chiqing, kerak bo'lsa o'zgartiring, keyin yuboring.",
+            a.who,
+            media.len()
         );
         let path = format!("/davomat?guruh={}&qism=lavha&kun={}", a.group_id, a.day);
         for to in readers(db, group.branch_id).await? {

@@ -381,9 +381,34 @@ pub async fn letters(
 }
 
 fn letter_text(center: &str, l: &letter::Model, t: &letter_to::Model) -> String {
+    let text = l.text.replace("{ism}", &t.names);
+    // Jadval o'zgargani: sarlavhasi qalin, har bir darsi alohida ko'rinadi.
+    let news = [
+        ("🔄", "Dars ko'chirildi:"),
+        ("✅", "Dars o'z vaqtiga qaytdi:"),
+        ("📆", "Dars jadvali o'zgardi:"),
+    ];
+    let found = news.iter().find(|(_, x)| text.starts_with(x));
+    let body = match (found, text.split_once("\n\n")) {
+        (Some((sign, head)), Some((title, lines))) => {
+            let group = title.trim_start_matches(head).trim();
+            let lines: Vec<_> = lines
+                .lines()
+                .map(|x| match x.split_once(" o'rniga ") {
+                    Some((old, new)) => format!("\n❌ Eski vaqti: {old}\n✅ Yangi vaqti: {new}"),
+                    None => format!("⏰ {x}"),
+                })
+                .collect();
+            format!(
+                "{BOLD}{sign} {}\n\n📚 {group}\n{}",
+                head.trim_end_matches(':'),
+                lines.join("\n")
+            )
+        }
+        _ => format!("{BOLD}📣 {center}\n\n{text}"),
+    };
     format!(
-        "{BOLD}📣 {center}\n\n{}\n\n👤 {}\n💬 Shu yerga yozsangiz, javobingiz yetkaziladi",
-        l.text.replace("{ism}", &t.names),
+        "{body}\n\n👤 {}\n💬 Savolingiz bo'lsa, shu yerga yozing, xodimga yetkazamiz",
         l.who
     )
 }
@@ -416,15 +441,11 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
                 video: x.video,
                 file_id: x.file_id.unwrap_or_default(),
             });
-            let note = if l.text.is_empty() {
-                String::new()
-            } else {
-                format!("\n\n{}", l.text)
-            };
             // Ota-onaga yuborgan xodim emas, lavhani olgan o'qituvchi ko'rinadi.
             let a = album::Entity::find_by_id(id).one(db).await?;
             let who = a.map_or(l.who, |a| a.who);
-            let text = format!("{BOLD}🖼 {}{note}\n\n👤 {who}", l.title);
+            let place = l.title.trim_start_matches("Lavhalar: ");
+            let text = crate::shot::caption(place, &l.text, &who);
             let media: Vec<_> = media.collect();
             notice::show(bot, || notice::plain(t.telegram_id, now), &media, &text).await
         } else {
@@ -483,8 +504,20 @@ pub async fn reply<C: ConnectionTrait>(
         .await?;
     let who = if t.parent { " (ota-onasi)" } else { "" };
     let short: String = text.chars().take(1500).collect();
+    let own: String = match l.album_id {
+        Some(_) => l.title.clone(),
+        None => l
+            .text
+            .replace("{ism}", &t.names)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take(150)
+            .collect(),
+    };
     let note = format!(
-        "{BOLD}💬 Javob: {}{who}\n{}",
+        "{BOLD}💬 Xabaringizga javob keldi\n\n👤 {}{who}\n📣 Siz yozgan edingiz: {own}\n\n{}",
         t.names,
         crate::look::quote(&short)
     );

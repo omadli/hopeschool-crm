@@ -9,14 +9,17 @@ use serde_json::Value;
 use crate::{
     auth::{Area, parse_can},
     bot::{Bot, Fail, get, put},
-    entity::{branch, chat, enroll, expense, mark, receipt, role, staff, student, study_group},
+    entity::{
+        branch, chat, enroll, expense, lead, list_item, mark, receipt, role, staff, student,
+        study_group,
+    },
     groups, journal,
     look::BOLD,
     money::{self, Due},
     notice,
-    panel::money as sum,
-    till,
-    timetable::{day_text, tashkent},
+    panel::{came, money as sum},
+    settings, till,
+    timetable::{day_text, long_day, tashkent},
 };
 
 /// Muddatdan shuncha kun oldin eslatiladi.
@@ -61,7 +64,7 @@ async fn send(
 pub fn line(d: &Due, group: &str) -> String {
     let mut parts = vec![];
     if d.debt > 0 {
-        parts.push(format!("⏰ {group}: {} so'm, muddati o'tgan", sum(d.debt)));
+        parts.push(format!("❗️ {group}: {} so'm, muddati o'tgan", sum(d.debt)));
     }
     if d.left > 0 {
         let until = d.due.map(|x| format!(", {} gacha", day_text(x)));
@@ -107,6 +110,7 @@ pub async fn debts(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
         .filter(chat::Column::OffAt.is_null())
         .all(db)
         .await?;
+    let phone = settings::load_center(db).await?.phone;
     let names = group_names(db, dues.iter().map(|d| d.group_id)).await?;
     for c in chats {
         let own: Vec<&student::Model> = kids
@@ -141,12 +145,24 @@ pub async fn debts(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
         }
         let parts = own.iter().map(|k| {
             let lines = of(k).map(|d| line(d, names.get(&d.group_id).map_or("", |n| n)));
-            format!("👤 {}\n{}", k.name, lines.collect::<Vec<_>>().join("\n"))
+            format!("🎓 {}\n{}", k.name, lines.collect::<Vec<_>>().join("\n"))
         });
-        let text = format!(
-            "{BOLD}🔔 To'lov eslatmasi\n\n{}\n\nTo'lagan bo'lsangiz, markazga xabar bering.",
+        let mut text = format!(
+            "{BOLD}💰 To'lov eslatmasi\n\n{}",
             parts.collect::<Vec<_>>().join("\n\n")
         );
+        if all()
+            .map(|d| usize::from(d.debt > 0) + usize::from(d.left > 0))
+            .sum::<usize>()
+            > 1
+        {
+            let total = all().map(|d| d.debt + d.left).sum();
+            text += &format!("\n\n💸 Jami: {} so'm", sum(total));
+        }
+        text += "\n\nTo'lagan bo'lsangiz, markazga xabar bering.";
+        if !phone.is_empty() {
+            text += &format!("\n📞 Savol bo'lsa: +998{phone}");
+        }
         let page = format!("/farzandlarim?farzand={}", own[0].id);
         let open = bot.open("Kabinetda ochish", &page);
         send(db, bot, c.telegram_id, &marks, &text, open, now).await?;
@@ -165,16 +181,30 @@ async fn group_names(
 }
 
 /// Oxirgi yopishdan keyin naqd pul kirgan yoki chiqqan filiallar.
-async fn open_tills(db: &DatabaseConnection) -> Result<Vec<(branch::Model, i64)>, DbErr> {
+async fn open_tills(db: &DatabaseConnection) -> Result<Vec<(branch::Model, till::Till)>, DbErr> {
     let mut out = vec![];
     let list = branch::Entity::find().order_by_asc(branch::Column::Id);
     for b in list.all(db).await? {
         let t = till::count(db, b.id).await?.0;
         if (t.income, t.outgo, t.spent) != (0, 0, 0) {
-            out.push((b, t.must));
+            out.push((b, t));
         }
     }
     Ok(out)
+}
+fn till_text(b: &branch::Model, t: &till::Till) -> String {
+    let mut text = format!("📍 {}", b.name);
+    for (sign, what, amount) in [
+        ("🔐", "Oldingi qoldiq", t.opening),
+        ("📈", "Naqd tushdi", t.income),
+        ("📉", "Naqd qaytarildi", t.outgo),
+        ("💸", "Xarajatga berildi", t.spent),
+    ] {
+        if amount != 0 {
+            text += &format!("\n{sign} {what}: {} so'm", sum(amount));
+        }
+    }
+    text + &format!("\n💰 Kassada bo'lishi kerak: {} so'm", sum(t.must))
 }
 /// Kassa yopilmagan bo'lsa, filial kassasiga javobgar xodimga. Undaylar botga ulanmagan bo'lsa, rahbarga.
 pub async fn tills(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
@@ -206,15 +236,14 @@ pub async fn tills(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
                 list.extend(chats.into_iter().map(|c| (c, p.branch_id)));
             }
         }
-        for (b, must) in &open {
+        for (b, t) in &open {
             let here = |own: &Option<i64>| own.is_none_or(|x| x == b.id);
             let mut to: BTreeSet<i64> = clerks.iter().filter(|c| here(&c.1)).map(|c| c.0).collect();
             if to.is_empty() {
                 to = owners.iter().map(|c| c.0).collect();
             }
             for c in to {
-                let text = format!("📍 {}: kassada {} so'm bo'lishi kerak", b.name, sum(*must));
-                letters.entry(c).or_default().push(text);
+                letters.entry(c).or_default().push(till_text(b, t));
             }
         }
     }
@@ -224,8 +253,8 @@ pub async fn tills(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
             continue;
         }
         let text = format!(
-            "{BOLD}⏰ Kassa hali yopilmagan\n\n{}\n\nPulni sanab, kassani yoping.",
-            lines.join("\n")
+            "{BOLD}⚠️ Kassa hali yopilmagan\n\n{}\n\nPulni sanab, kassani yoping.",
+            lines.join("\n\n")
         );
         let page = bot.open("Kassani yopish", "/kassa");
         send(db, bot, to, &[(key, today)], &text, page, now).await?;
@@ -256,18 +285,20 @@ pub async fn report(db: &DatabaseConnection, now: DateTime<Utc>) -> Result<Optio
         .collect();
     let marked = |id: i64| t.held.get(&(id, day)).is_some_and(|h| h.marked);
     let done = lessons.iter().filter(|(c, _)| marked(c.id)).count();
-    let late: Vec<&str> = lessons
+    let people = staff::Entity::find().all(db).await?;
+    let teacher = |id: i64| {
+        let found = people.iter().find(|p| p.id == id);
+        found.map_or("", |p| p.name.as_str())
+    };
+    let late: Vec<String> = lessons
         .iter()
         .filter(|(c, s)| s.end <= time && !marked(c.id))
-        .map(|(c, _)| c.name.as_str())
+        .map(|(c, _)| format!("{} ({})", c.name, teacher(c.teacher_id)))
         .collect();
-    let gone = mark::Entity::find()
-        .filter(mark::Column::Day.eq(day))
-        .filter(mark::Column::Came.eq(mark::Came::Kelmadi))
-        .count(db)
-        .await?;
-    let paid = Condition::all().add(receipt::Column::Day.eq(day));
-    let income = money::income(db, paid).await?;
+    let marks = came(db, day, lessons.iter().map(|(c, _)| c.id)).await?;
+    let count = |kind| marks.iter().filter(|m| m.2 == kind).count();
+    let on = |day: NaiveDate| Condition::all().add(receipt::Column::Day.eq(day));
+    let income = money::income(db, on(day)).await?;
     let spent: i64 = expense::Entity::find()
         .filter(expense::Column::Day.eq(day))
         .filter(expense::Column::PaidTo.is_null())
@@ -282,32 +313,77 @@ pub async fn report(db: &DatabaseConnection, now: DateTime<Utc>) -> Result<Optio
     if lessons.is_empty() && (income, spent) == (0, 0) {
         return Ok(None);
     }
-    let mut lines = vec![format!("{BOLD}📆 Kunlik hisobot, {}\n", day_text(day))];
+    let mut lines = vec![
+        format!("{BOLD}📊 Kunlik hisobot"),
+        format!("📆 {}\n", long_day(day)),
+        format!("{BOLD}📚 Darslar"),
+    ];
     if lessons.is_empty() {
-        lines.push("📚 Bugun dars yo'q".into());
+        lines.push("Bugun dars yo'q".into());
     } else {
         let all = lessons.len();
-        lines.push(format!(
-            "📚 Darslar: {all} ta, {done} tasida davomat belgilangan"
-        ));
+        lines.push(format!("{all} ta dars, {done} tasida davomat belgilangan"));
     }
     if !late.is_empty() {
-        lines.push(format!("⛔ Davomat belgilanmagan: {}", late.join(", ")));
+        lines.push(format!("⚠️ Davomat belgilanmagan: {}", late.join(", ")));
     }
-    if gone > 0 {
-        lines.push(format!("❌ Kelmaganlar: {gone}"));
+    if !marks.is_empty() {
+        let gone = count(mark::Came::Kelmadi);
+        let here = marks.len() - gone;
+        let percent = (here * 100 + marks.len() / 2) / marks.len();
+        lines.push(format!("✅ Keldi: {here} ({percent}%)"));
+        let slow = count(mark::Came::Kechikdi);
+        if slow > 0 {
+            lines.push(format!("⏰ Shundan kechikdi: {slow}"));
+        }
+        if gone > 0 {
+            lines.push(format!("❌ Kelmadi: {gone}"));
+        }
+        let absent = marks.iter().filter(|m| m.2 == mark::Came::Kelmadi);
+        for (group, name, _, reason) in absent.take(20) {
+            let found = lessons.iter().find(|(c, _)| c.id == *group);
+            let group = found.map_or("", |(c, _)| &c.name);
+            let why = if reason.is_empty() {
+                "sababi noma'lum"
+            } else {
+                reason
+            };
+            lines.push(format!("    {name}, {group} ({why})"));
+        }
+        if gone > 20 {
+            lines.push(format!("    va yana {}", gone - 20));
+        }
     }
-    lines.push(format!("\n💰 To'lov tushdi: {} so'm", sum(income)));
+    lines.push(format!("\n{BOLD}💰 Pul"));
+    lines.push(format!("📈 To'lov tushdi: {} so'm", sum(income)));
+    let methods = list_item::Entity::find()
+        .filter(list_item::Column::List.eq("methods"))
+        .order_by_asc(list_item::Column::Position);
+    for m in methods.all(db).await? {
+        let part = money::income(db, on(day).add(receipt::Column::MethodId.eq(m.id))).await?;
+        if part != 0 {
+            lines.push(format!("    {}: {} so'm", m.name, sum(part)));
+        }
+    }
     if spent != 0 {
-        lines.push(format!("🗂 Xarajat, maoshsiz: {} so'm", sum(spent)));
+        lines.push(format!(
+            "📉 Xarajat (maoshdan tashqari): {} so'm",
+            sum(spent)
+        ));
     }
+    let yesterday = money::income(db, on(day - Days::new(1))).await?;
+    lines.push(format!("📌 Kecha tushgani: {} so'm", sum(yesterday)));
+    let first = day.with_day(1).unwrap_or(day);
+    let month = Condition::all().add(receipt::Column::Day.between(first, day));
+    let month = money::income(db, month).await?;
+    lines.push(format!("📌 Shu oyda jami: {} so'm", sum(month)));
     let mut debts = money::dues(db, None).await?;
     debts.retain(|d| d.debt > 0);
     if !debts.is_empty() {
         let people: BTreeSet<i64> = debts.iter().map(|d| d.student_id).collect();
         let total = debts.iter().map(|d| d.debt).sum();
         lines.push(format!(
-            "⏰ Muddati o'tgan qarz: {} so'm, {} o'quvchi",
+            "❗️ Muddati o'tgan qarz: {} so'm, {} o'quvchi",
             sum(total),
             people.len()
         ));
@@ -315,7 +391,25 @@ pub async fn report(db: &DatabaseConnection, now: DateTime<Utc>) -> Result<Optio
     let open = open_tills(db).await?;
     if !open.is_empty() {
         let names: Vec<&str> = open.iter().map(|(b, _)| b.name.as_str()).collect();
-        lines.push(format!("⛔ Kassa yopilmagan: {}", names.join(", ")));
+        lines.push(format!("⚠️ Kassa yopilmagan: {}", names.join(", ")));
+    }
+    // Toshkentda kun UTC'dan 5 soat oldin boshlanadi.
+    let from = day.and_time(chrono::NaiveTime::MIN).and_utc() - chrono::Duration::hours(5);
+    let pupils = student::Entity::find()
+        .filter(student::Column::CreatedAt.gte(from))
+        .count(db)
+        .await?;
+    let leads = lead::Entity::find()
+        .filter(lead::Column::CreatedAt.gte(from))
+        .count(db)
+        .await?;
+    if pupils + leads > 0 {
+        lines.push(format!("\n{BOLD}👥 Yangi odamlar"));
+        for (sign, what, n) in [("📥", "Lid", leads), ("🎓", "O'quvchi", pupils)] {
+            if n > 0 {
+                lines.push(format!("{sign} {what}: {n}"));
+            }
+        }
     }
     let text = lines.join("\n");
     // Telegram chegarasi 4096 belgi, guruhlar ko'p bo'lsa ham sig'sin.

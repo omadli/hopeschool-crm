@@ -19,8 +19,10 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 
 use crate::auth::TELEGRAM;
-use crate::entity::{album, audit, bot_state, lesson, login, photo, shot, staff, study_group};
-use crate::look::{blue, html, key};
+use crate::entity::{
+    album, audit, bot_state, lesson, login, photo, role, shot, staff, study_group,
+};
+use crate::look::{BOLD, blue, html, key, quote};
 use crate::timetable::tashkent;
 
 // Kaliti, nomi va Telegram'ning tayyor animatsion ikoni (getForumTopicIconStickers).
@@ -39,32 +41,90 @@ const TOPICS: [Topic; 9] = [
 
 #[derive(Clone, Copy, PartialEq)]
 struct Topic(&'static str, &'static str, &'static str);
-impl Topic {
-    fn of(a: &audit::Model) -> Self {
-        let starts = |list: &[&str]| list.iter().any(|x| a.what.starts_with(x));
-        let person = starts(&["O'quvchi", "Xodim", "Rahbar"]);
-        if starts(&["Kabinet", "Botga", "Lid:"]) || (a.kind == "add" && person) {
-            PEOPLE
-        } else if starts(&[
-            "O'quvchi", "Guruh", "Dars", "Jurnal", "Bayram", "Kurs", "Xabar",
-        ]) {
-            STUDY
-        } else if starts(&[
-            "To'lov:",
-            "To'lov qaytarildi",
-            "To'lov bekor",
-            "Chegirma:",
-            "Chegirma to'xtatildi",
-            "Kassa",
-            "Xarajat:",
-            "Xarajat bekor",
-            "Maosh",
-        ]) {
-            MONEY
-        } else {
-            OFFICE
+/// Tarixdagi yozuvning guruhdagi ko'rinishi: qaysi topic, belgisi va sarlavhasi.
+fn face(what: &str, kind: &str) -> (Topic, &'static str, String) {
+    let head = what.split(": ").next().unwrap_or(what);
+    let new = kind == "add";
+    let sign = match kind {
+        "add" => "➕",
+        "archive" => "🗂",
+        "restore" => "🔄",
+        _ => "✏️",
+    };
+    // Narsaning nomi bo'lsa, unga nima bo'lgani aytiladi. Qolganlari o'zi gap: "Kassa yopildi".
+    let named = |name: &str| match kind {
+        "add" => format!("Yangi {}", name.to_lowercase()),
+        "archive" => format!("{name} arxivga solindi"),
+        "restore" => format!("{name} arxivdan qaytarildi"),
+        _ => format!("{name} ma'lumoti o'zgardi"),
+    };
+    let person = if new { PEOPLE } else { STUDY };
+    let (topic, sign) = match head {
+        "O'quvchi" => (person, if new { "🎉" } else { sign }),
+        "Lid" => (PEOPLE, if new { "📥" } else { sign }),
+        "Guruh" => (STUDY, if new { "👥" } else { sign }),
+        "Kurs" => (STUDY, if new { "📚" } else { sign }),
+        "Bayram" => (STUDY, if new { "🏖" } else { sign }),
+        "Xodim" => (
+            if new { PEOPLE } else { OFFICE },
+            if new { "💼" } else { sign },
+        ),
+        "Rol" | "Filial" | "Forma" | "Topshiriq" => (OFFICE, sign),
+        _ => {
+            let say = |t, sign, text: &str| (t, sign, text.to_owned());
+            return match head {
+                "To'lov" => say(MONEY, "💰", "To'lov qabul qilindi"),
+                "Xarajat" => say(MONEY, "💸", "Xarajat yozildi"),
+                "Chegirma" => say(MONEY, "🎁", "Chegirma berildi"),
+                "Chegirma to'xtatildi" => say(MONEY, "⛔", head),
+                "Kassa yopildi" => say(MONEY, "🔐", head),
+                "To'lov qaytarildi" => say(MONEY, "📉", head),
+                "To'lov bekor qilindi" | "Xarajat bekor qilindi" => say(MONEY, "❌", head),
+                "O'qishi muzlatildi" => say(STUDY, "❄️", head),
+                "Muzlatish tugatildi" => say(STUDY, "✅", head),
+                "Dars ko'chirildi" => say(STUDY, "🔄", head),
+                "Jurnal tuzatildi" => say(STUDY, "✏️", head),
+                "Xabar yuborildi" => say(STUDY, "📣", head),
+                "Dars lavhalari yuborildi" => say(STUDY, "🖼", head),
+                "Botga ulandi" => say(PEOPLE, "📱", head),
+                _ if head.starts_with("Maosh") => say(MONEY, "💼", head),
+                _ if head.starts_with("Kabinet") => say(PEOPLE, "🔐", head),
+                _ if head.starts_with("Rahbar") => say(PEOPLE, "💼", head),
+                _ if head.starts_with("O'quvchi") => say(person, "👥", head),
+                _ if head.starts_with("Dars") => say(STUDY, sign, head),
+                _ => say(OFFICE, sign, head),
+            };
         }
-    }
+    };
+    (topic, sign, named(head))
+}
+/// O'zgarish qatorining belgisi, mazmuniga qarab.
+fn fact(line: &str) -> String {
+    let starts = |list: &[&str]| list.iter().any(|x| line.starts_with(x));
+    let sign = if starts(&["Izoh", "Sababi"]) {
+        "💬"
+    } else if starts(&["O'qituvchi", "Mas'ul", "Roli"]) {
+        "👤"
+    } else if starts(&["Jadval", "Dars", "Oy:", "Sanasi"]) {
+        "📆"
+    } else if starts(&["Kurs", "«"]) || line.contains("» guruhi") {
+        "📚"
+    } else if starts(&["Filial"]) {
+        "📍"
+    } else if starts(&["Manba"]) {
+        "📣"
+    } else if starts(&["Forma"]) {
+        "📝"
+    } else if starts(&["Kam chiqdi", "Qarzi"]) {
+        "❗️"
+    } else if line.ends_with("qarzi qolmadi") {
+        "✅"
+    } else if line.contains(" so'm") || starts(&["Narxi"]) {
+        "💰"
+    } else {
+        "▫️"
+    };
+    format!("{sign} {line}")
 }
 
 pub struct Bot {
@@ -243,9 +303,12 @@ impl Bot {
         if let Some(a) = album::Entity::find_by_id(x.album_id).one(db).await? {
             let group = study_group::Entity::find_by_id(a.group_id).one(db).await?;
             let group = group.map(|g| g.name).unwrap_or_default();
-            caption = format!("{group}, {}\n{}", a.day.format("%d.%m.%Y"), a.who);
+            let place = format!("{group}, {}", a.day.format("%d.%m.%Y"));
+            caption = crate::shot::caption(&place, "", &a.who);
         }
-        let form = Form::new().text("caption", caption);
+        let form = Form::new()
+            .text("caption", html(&caption))
+            .text("parse_mode", "HTML");
         let file = crate::shot::whole(db, &x).await?;
         let (method, form) = if x.video {
             let mut form = form
@@ -343,14 +406,12 @@ impl Bot {
             return Ok(());
         };
         let mut text = Text::default();
-        for a in rows.iter().filter(|a| Topic::of(a) == t) {
-            let sign = match a.kind.as_str() {
-                "add" => "➕",
-                "archive" => "🗂",
-                "restore" => "🔄",
-                _ => "✏️",
-            };
-            let mut one = format!("{sign} {}\n", a.what);
+        for a in rows.iter().filter(|a| face(&a.what, &a.kind).0 == t) {
+            let (_, sign, title) = face(&a.what, &a.kind);
+            let mut one = format!("{BOLD}{sign} {title}\n");
+            if let Some((_, name)) = a.what.split_once(": ") {
+                one += &format!("{BOLD}{name}\n");
+            }
             // Kim qancha olishi guruhga yozilmaydi, faqat saytda ko'rinadi.
             let lines = if a.what.starts_with("Maosh") {
                 "[]"
@@ -358,9 +419,18 @@ impl Bot {
                 &a.changes
             };
             for change in serde_json::from_str::<Vec<String>>(lines).unwrap_or_default() {
-                one += &format!("    {change}\n");
+                // Ota-onalarga yozilgan xabarning o'zi iqtibos bo'lib turadi.
+                one += &if a.what.starts_with("Xabar yuborildi") {
+                    format!("{}\n", quote(&change))
+                } else {
+                    format!("{}\n", fact(&change))
+                };
             }
-            one += &format!("    {}, {}", a.who, clock(a.at));
+            // Odam o'zi qilgani (ariza, botga ulanish) xodim nomisiz chiqadi.
+            if a.who != "Server" {
+                one += &format!("👤 Kiritdi: {}\n", a.who);
+            }
+            one += &format!("⏰ {}", clock(a.at));
             if !text.add(&one) {
                 break;
             }
@@ -394,12 +464,14 @@ impl Bot {
             return Ok(());
         };
         let ids = rows.iter().filter_map(|l| l.account_id);
+        let roles = role::Entity::find().all(db).await?;
+        let role = |id: i64| roles.iter().find(|r| r.id == id).map_or("", |r| &r.name);
         let staff: BTreeMap<_, _> = staff::Entity::find()
             .filter(staff::Column::AccountId.is_in(ids))
             .all(db)
             .await?
             .into_iter()
-            .map(|p| (p.account_id, p.name))
+            .map(|p| (p.account_id, format!("{} ({})", role(p.role_id), p.name)))
             .collect();
         let family = crate::family::names(db, rows.iter().map(|l| l.phone.as_str())).await?;
         let (mut text, mut last, mut seen) = (Text::default(), end, BTreeSet::new());
@@ -413,13 +485,17 @@ impl Bot {
                 // Raqamning o'zi guruhga chiqmaydi, u saytdagi "Kirishlar"da ko'rinadi.
                 let name = name.unwrap_or_else(|| "Noma'lum raqam".into());
                 let sign = match (blocked, l.new_device) {
-                    (true, _) => "⛔ Ko'p noto'g'ri urinish:",
-                    (_, true) => "📱 Yangi qurilmadan kirdi:",
-                    _ => "✅ Kirdi:",
+                    (true, _) => "⛔ Parol ko'p marta noto'g'ri yozildi",
+                    (_, true) => "⚠️ Yangi qurilmadan kirildi",
+                    _ => "✅ Tizimga kirildi",
                 };
-                let from = if l.how == TELEGRAM { "Telegram, " } else { "" };
+                let how = match (blocked, l.how == TELEGRAM) {
+                    (true, _) => "Kirish vaqtincha to'xtatildi",
+                    (_, true) => "Telegram orqali, parolsiz",
+                    _ => "Telefon raqam va parol bilan",
+                };
                 let one = format!(
-                    "{sign} {name}\n    {from}{}, IP {}, {}",
+                    "{BOLD}{sign}\n👤 {name}\n🔐 {how}\n💻 {}\n🌐 IP {}\n⏰ {}",
                     device(&l.agent),
                     l.ip,
                     clock(l.at)
@@ -447,14 +523,18 @@ impl Bot {
             .await?;
         for p in rows {
             let place = lesson::Entity::find_by_id(p.lesson_id).one(db).await?;
-            let mut caption = p.who.clone();
+            let mut caption = format!("👤 {}", p.who);
             if let Some(l) = place {
                 let group = study_group::Entity::find_by_id(l.group_id).one(db).await?;
                 let group = group.map(|g| g.name).unwrap_or_default();
-                caption = format!("{group}, {}\n{caption}", l.day.format("%d.%m.%Y"));
+                let day = l.day.format("%d.%m.%Y");
+                caption = format!("{BOLD}📝 Uyga vazifa\n\n📚 {group}\n📆 {day}\n{caption}");
             }
             let part = Part::bytes(p.bytes).file_name("vazifa.jpg");
-            let form = Form::new().text("caption", caption).part("photo", part);
+            let form = Form::new()
+                .text("caption", html(&caption))
+                .text("parse_mode", "HTML")
+                .part("photo", part);
             let file_id = match self.send(db, PHOTOS, "sendPhoto", form).await {
                 // Oxirgisi eng kattasi.
                 Ok(v) => v["photo"].as_array().and_then(|x| x.last()).map(|x| {
@@ -508,7 +588,7 @@ fn clock(at: DateTimeUtc) -> String {
         .format("%d.%m.%Y %H:%M")
         .to_string()
 }
-fn device(agent: &str) -> &'static str {
+fn device(agent: &str) -> String {
     let kinds = [
         ("iPhone", "iPhone"),
         ("iPad", "iPad"),
@@ -517,8 +597,22 @@ fn device(agent: &str) -> &'static str {
         ("Mac OS", "Mac"),
         ("Linux", "Linux"),
     ];
-    let kind = kinds.iter().find(|(x, _)| agent.contains(x));
-    kind.map_or("noma'lum qurilma", |x| x.1)
+    // Tartibi muhim: Edge va Opera o'zini Chrome deb ham ataydi, Chrome esa Safari deb.
+    let browsers = [
+        ("Edg", "Edge"),
+        ("OPR/", "Opera"),
+        ("YaBrowser", "Yandex"),
+        ("Firefox", "Firefox"),
+        ("Chrome", "Chrome"),
+        ("CriOS", "Chrome"),
+        ("Safari", "Safari"),
+    ];
+    let find = |list: &[(&str, &'static str)]| {
+        let found = list.iter().find(|(x, _)| agent.contains(x));
+        found.map(|x| x.1)
+    };
+    let kind = find(&kinds).unwrap_or("Noma'lum qurilma");
+    find(&browsers).map_or(kind.into(), |b| format!("{kind}, {b}"))
 }
 
 pub(crate) async fn get(db: &DatabaseConnection, key: &str) -> Result<Option<i64>, DbErr> {
@@ -582,11 +676,16 @@ fn troubles() -> Option<String> {
     if list.is_empty() {
         return None;
     }
-    let lines = list.iter().map(|(what, n)| format!("{what} ({n} marta)"));
+    let lines = list
+        .iter()
+        .map(|(what, n)| format!("⛔ {what} ({n} marta)"));
     let lines: Vec<String> = lines.collect();
     let mut text = Text::default();
     text.add(&lines.join("\n"));
-    Some(format!("{}\n\nBatafsil: scripts/loglar.sh api", text.body))
+    Some(format!(
+        "{BOLD}⚠️ Serverda xato chiqdi\n\n{}\n\n🔎 Batafsil: scripts/loglar.sh api",
+        text.body
+    ))
 }
 
 /// Dastur bilan birga ishlaydi. Guruh kiritilmagan bo'lsa, hech narsa qilmaydi.
@@ -623,6 +722,62 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>) {
     }
 }
 
+/// Tarixdagi har xil yozuv o'z topic'iga borishi kerak: matni o'zgarsa, shu yerda bilinadi.
+#[test]
+fn every_event_has_its_topic() {
+    let of = |what: &str, kind: &str| {
+        let (t, _, title) = face(&format!("{what}: Ali"), kind);
+        (t.0, title)
+    };
+    for (what, kind, topic) in [
+        ("O'quvchi", "add", PEOPLE),
+        ("O'quvchi", "edit", STUDY),
+        ("O'quvchi", "archive", STUDY),
+        ("Lid", "add", PEOPLE),
+        ("Lid", "edit", PEOPLE),
+        ("Botga ulandi", "add", PEOPLE),
+        ("Kabinet paroli berildi", "edit", PEOPLE),
+        ("Kabinetga birinchi marta kirdi", "edit", PEOPLE),
+        ("Xodim", "add", PEOPLE),
+        ("Xodim", "edit", OFFICE),
+        ("Rahbar serverdan qo'yildi", "add", PEOPLE),
+        ("Guruh", "edit", STUDY),
+        ("Kurs", "add", STUDY),
+        ("Bayram", "archive", STUDY),
+        ("O'qishi muzlatildi", "edit", STUDY),
+        ("Muzlatish tugatildi", "edit", STUDY),
+        ("Dars ko'chirildi", "edit", STUDY),
+        ("Dars lavhalari yuborildi", "add", STUDY),
+        ("Jurnal tuzatildi", "edit", STUDY),
+        ("Xabar yuborildi", "add", STUDY),
+        ("To'lov", "add", MONEY),
+        ("To'lov qaytarildi", "add", MONEY),
+        ("To'lov bekor qilindi", "edit", MONEY),
+        ("Chegirma", "add", MONEY),
+        ("Chegirma to'xtatildi", "edit", MONEY),
+        ("Xarajat", "add", MONEY),
+        ("Xarajat bekor qilindi", "edit", MONEY),
+        ("Kassa yopildi", "add", MONEY),
+        ("Maosh berildi", "add", MONEY),
+        ("Maosh stavkasi", "edit", MONEY),
+        ("Rol", "add", OFFICE),
+        ("Filial", "edit", OFFICE),
+        ("Forma", "add", OFFICE),
+        ("Parol almashtirildi", "edit", OFFICE),
+        ("Tizimdan chiqarildi", "edit", OFFICE),
+    ] {
+        assert_eq!(of(what, kind).0, topic.0, "{what} {kind}");
+    }
+    let whole = |what: &str, kind: &str| face(what, kind).0.0;
+    assert_eq!(whole("To'lov kuni", "edit"), OFFICE.0);
+    assert_eq!(
+        whole("Dars qoldirganlar ro'yxati sozlandi", "edit"),
+        STUDY.0
+    );
+    assert_eq!(whole("O'quvchilar Excel'dan ko'chirildi", "add"), PEOPLE.0);
+    assert_eq!(of("Lid", "add").1, "Yangi lid");
+    assert_eq!(of("Guruh", "archive").1, "Guruh arxivga solindi");
+}
 /// Ochiq qo'llanmadagi namuna, haqiqiy bot emas: docs.telegram-mini-apps.com/platform/init-data
 #[test]
 fn telegram_signature() {
