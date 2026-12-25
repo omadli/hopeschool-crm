@@ -4341,6 +4341,30 @@ async fn nudges(db: &DatabaseConnection, owner: &mut Browser) {
     assert_eq!(text, after);
     let sql = "DELETE FROM expense WHERE key = 'eslatma-maosh'";
     db.execute_unprepared(sql).await.unwrap();
+    // Kelmaganlar ismi bilan chiqadi, davomatsiz kun ham hisobotni yiqitmaydi.
+    let gone = crm::entity::mark::Entity::find()
+        .filter(crm::entity::mark::Column::Came.eq(crm::entity::mark::Came::Kelmadi))
+        .all(db)
+        .await
+        .unwrap();
+    let mut seen = false;
+    for day in gone
+        .iter()
+        .map(|m| m.day)
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let n = (day - today).num_days();
+        let text = nudge::report(db, at(n, "21:00"))
+            .await
+            .unwrap()
+            .unwrap_or_default();
+        if let Some((_, after)) = text.split_once("❌ Kelmadi: ") {
+            let name = after.lines().nth(1).unwrap_or_default();
+            assert!(name.starts_with("    ") && name.ends_with(')'), "{text}");
+            seen = true;
+        }
+    }
+    assert!(seen, "kelmagan o'quvchi bor kun topilmadi");
     let old = nudge::report(db, at(-3000, "21:00")).await.unwrap();
     assert_eq!(old, None);
     let sql = "DELETE FROM chat WHERE telegram_id > 700 AND telegram_id < 705";
@@ -5113,6 +5137,19 @@ async fn site(apps: &[Router; 2], owner: &mut Browser) {
     for part in ["Kursi: Astronomiya", "Manbasi: Radio", "Izohi: Ertalab"] {
         assert!(text.contains(part), "{text}");
     }
+    // Guruhga ketadigan amallarda saytda yozgani bor, telefon raqami yo'q.
+    let more = json!({"phone": "+998984440002", "course": "Astronomiya", "ad": "bahor"});
+    assert_eq!(post(&apps[0], SITE_KEY, 0, &ask(3, more)).await, OK);
+    let more =
+        json!({"phone": "+998984440003", "course": "Raqamim 98 444 00 03", "ad": "984440003"});
+    assert_eq!(post(&apps[0], SITE_KEY, 0, &ask(4, more)).await, OK);
+    let (_, log) = owner.get("/api/audit?q=Saytdan%20kelgan").await;
+    let log = log.to_string();
+    for part in ["Kursi: Astronomiya", "Reklama: qish", "Reklama: bahor"] {
+        assert!(log.contains(part), "{part}: {log}");
+    }
+    let digits: String = log.chars().filter(|c| !" +-".contains(*c)).collect();
+    assert!(!digits.contains("984440003"), "{log}");
     // Lid yopilgandan keyin birinchisi qayta kelsa, yangisi ochilmaydi.
     let shut = json!({"archived": true});
     assert_eq!(
