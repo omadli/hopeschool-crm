@@ -859,6 +859,7 @@ pub async fn close_or_reopen(
             .exec(txn)
             .await?;
         settle(txn, all, Settle::Again).await?;
+        crate::lead::follow(txn, me).await?;
         return Ok(n.rows_affected as usize);
     }
     let closed = enroll::Entity::find()
@@ -912,6 +913,7 @@ pub async fn close_or_reopen(
         n += usize::from(back);
     }
     settle(txn, all, Settle::Again).await?;
+    crate::lead::follow(txn, me).await?;
     Ok(n)
 }
 

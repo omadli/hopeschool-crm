@@ -5,7 +5,7 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
 use sea_orm::{
     ActiveValue::Set, Condition, DatabaseTransaction, PaginatorTrait, QueryOrder, QuerySelect,
     QueryTrait, entity::prelude::*,
@@ -199,6 +199,59 @@ pub(crate) async fn accepted(
     Ok(())
 }
 
+/// Sinov darslari qayerdan o'zgarmasin (o'quvchi sahifasi, arxiv), lid bosqichi ortidan yuradi.
+/// Sinovi tugab o'qimay qolgani sinovdan oldingi bosqichiga qaytadi: sababini xodim o'zi yozadi.
+pub(crate) async fn follow(txn: &DatabaseTransaction, me: &Me) -> Result<(), DbErr> {
+    let stages = items(txn, "stages").await?;
+    let trial = stage_by_key(txn, "trial").await?;
+    let own = lead::Entity::find()
+        .filter(lead::Column::StudentId.is_not_null())
+        .filter(lead::Column::ArchivedAt.is_null())
+        .filter(lead::Column::StageId.is_in(stages.iter().filter(|s| !closed(s)).map(|s| s.id)))
+        .all(txn)
+        .await?;
+    let study = enroll::Entity::find()
+        .filter(enroll::Column::StudentId.is_in(own.iter().filter_map(|l| l.student_id)))
+        .filter(enroll::Column::ToDay.is_null())
+        .all(txn)
+        .await?;
+    for l in own {
+        let mut mine = study.iter().filter(|e| Some(e.student_id) == l.student_id);
+        let tries = mine.clone().any(|e| e.trial);
+        let (to, text) = if tries {
+            if l.stage_id == trial {
+                continue;
+            }
+            (trial, "Sinov darsiga yozildi")
+        } else if mine.any(|e| !e.trial) {
+            (
+                stage_by_key(txn, "student").await?,
+                "Boshqa guruhda o'qiyapti",
+            )
+        } else if l.stage_id != trial {
+            continue;
+        } else {
+            let last = lead_event::Entity::find()
+                .filter(lead_event::Column::LeadId.eq(l.id))
+                .filter(lead_event::Column::ToStage.eq(trial))
+                .order_by_desc(lead_event::Column::Id)
+                .one(txn)
+                .await?;
+            let back = last.and_then(|e| e.from_stage);
+            let back = stages
+                .iter()
+                .find(|s| Some(s.id) == back && s.archived_at.is_none() && !closed(s));
+            let back = match back {
+                Some(s) => s.id,
+                None => stage_by_key(txn, "new").await?,
+            };
+            (back, "Sinov darsi to'xtatildi")
+        };
+        shift(txn, me, l, to, None, text.into()).await?;
+    }
+    Ok(())
+}
+
 // --- ro'yxat ---
 #[derive(Clone, Copy, PartialEq, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -221,6 +274,9 @@ pub struct LeadFilter {
     #[param(inline)]
     pub state: Option<LeadState>,
     pub archived: Option<bool>,
+    /// Kelgan kuni, ikkalasi ham kiradi
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
     /// Har bosqichdan bir bo'lagi, sahifalarsiz
     pub board: Option<bool>,
     pub page: Option<u64>,
@@ -367,16 +423,18 @@ async fn people<C: ConnectionTrait>(db: &C, me: &Me) -> Result<Vec<staff::Model>
 fn closed(s: &list_item::Model) -> bool {
     matches!(s.key.as_deref(), Some("student" | "rejected"))
 }
-#[utoipa::path(get, path = "/api/leads", params(LeadFilter), responses((status = 200, description = "Bajarildi", body = LeadPage), (status = 403, description = "Xato", body = ErrorBody)))]
-pub async fn leads(
-    State(s): State<AppState>,
-    me: Me,
-    Query(f): Query<LeadFilter>,
-) -> Result<Json<LeadPage>, ApiError> {
-    me.need(Area::Lidlar, 1)?;
-    let stages = items(&s.db, "stages").await?;
+/// Bosqichda belgilangan kundan ko'p turgan.
+fn late(s: &list_item::Model, at: DateTime<Utc>) -> bool {
+    let days = s.value.filter(|v| *v > 0 && !closed(s));
+    days.is_some_and(|d| at < Utc::now() - Duration::days(d.into()))
+}
+/// Toshkentda shu kun boshlangan payt.
+fn midnight(day: NaiveDate) -> DateTime<Utc> {
+    day.and_time(NaiveTime::MIN).and_utc() - Duration::hours(5)
+}
+fn narrow(me: &Me, f: &LeadFilter, stages: &[list_item::Model]) -> Condition {
     let mut only = Condition::all()
-        .add(scope(&me))
+        .add(scope(me))
         .add(if f.archived == Some(true) {
             lead::Column::ArchivedAt.is_not_null()
         } else {
@@ -410,6 +468,12 @@ pub async fn leads(
     if let Some(x) = f.tag {
         only = only.add(lead::Column::Tags.contains(format!(",{x},")));
     }
+    if let Some(d) = f.from {
+        only = only.add(lead::Column::CreatedAt.gte(midnight(d)));
+    }
+    if let Some(d) = f.to {
+        only = only.add(lead::Column::CreatedAt.lt(midnight(d + Days::new(1))));
+    }
     let open = || stages.iter().filter(|s| !closed(s));
     match f.state {
         Some(LeadState::Turib) => {
@@ -440,6 +504,17 @@ pub async fn leads(
         }
         None => {}
     }
+    only
+}
+#[utoipa::path(get, path = "/api/leads", params(LeadFilter), responses((status = 200, description = "Bajarildi", body = LeadPage), (status = 403, description = "Xato", body = ErrorBody)))]
+pub async fn leads(
+    State(s): State<AppState>,
+    me: Me,
+    Query(f): Query<LeadFilter>,
+) -> Result<Json<LeadPage>, ApiError> {
+    me.need(Area::Lidlar, 1)?;
+    let stages = items(&s.db, "stages").await?;
+    let only = narrow(&me, &f, &stages);
     let counts: Vec<(i64, i64)> = lead::Entity::find()
         .select_only()
         .column(lead::Column::StageId)
@@ -490,6 +565,267 @@ pub async fn leads(
             })
             .collect(),
     }))
+}
+
+// --- tahlil ---
+#[derive(Serialize, ToSchema)]
+pub struct StageStat {
+    pub stage_id: i64,
+    /// Shu bosqichga yoki undan nariga yetganlari
+    pub reached: u64,
+    /// Bosqichda o'rtacha turgan soati. Hali hech kim o'tmagan bo'lsa bo'sh
+    pub hours: Option<i64>,
+}
+#[derive(Serialize, ToSchema)]
+pub struct RejectStat {
+    pub reject_id: i64,
+    pub n: u64,
+}
+#[derive(Default, Serialize, ToSchema)]
+pub struct StaffStat {
+    pub staff_id: i64,
+    pub name: String,
+    /// Mas'ul bo'lgan lidlari
+    pub leads: u64,
+    pub won: u64,
+    pub late: u64,
+    /// O'zi qilgan ishlari
+    pub calls: u64,
+    pub notes: u64,
+    pub moves: u64,
+}
+#[derive(Serialize, ToSchema)]
+pub struct LeadStats {
+    pub total: u64,
+    pub rejected: u64,
+    /// Rad etishdan tashqari, tartibi bilan
+    pub stages: Vec<StageStat>,
+    pub rejects: Vec<RejectStat>,
+    /// Lidlarni o'zgartira oladigan xodimga
+    pub staff: Vec<StaffStat>,
+}
+/// Filtrga tushgan lidlarning yo'li: qayergacha yetgan, qayerda qancha turgan, kim nima qilgan.
+#[utoipa::path(get, path = "/api/leads/stats", params(LeadFilter), responses((status = 200, description = "Bajarildi", body = LeadStats), (status = 403, description = "Xato", body = ErrorBody)))]
+pub async fn lead_stats(
+    State(s): State<AppState>,
+    me: Me,
+    Query(f): Query<LeadFilter>,
+) -> Result<Json<LeadStats>, ApiError> {
+    me.need(Area::Lidlar, 1)?;
+    let stages = items(&s.db, "stages").await?;
+    let only = narrow(&me, &f, &stages);
+    // ponytail: hisob xotirada, lidlar o'n minglab bo'lsa SQL'ga o'tkaziladi.
+    let list = lead::Entity::find().filter(only.clone());
+    let list = list.all(&s.db).await?;
+    let ids = lead::Entity::find().select_only().column(lead::Column::Id);
+    let events = lead_event::Entity::find()
+        .filter(lead_event::Column::LeadId.in_subquery(ids.filter(only).into_query()))
+        .order_by_asc(lead_event::Column::Id)
+        .all(&s.db)
+        .await?;
+    let key = |id: i64| stages.iter().find(|x| x.id == id);
+    let is = |id: i64, k: &str| key(id).is_some_and(|x| x.key.as_deref() == Some(k));
+    let used = |id: i64| list.iter().any(|l| l.stage_id == id);
+    // Admin qo'shgan bosqich ro'yxat oxiriga tushadi, yo'lning boshi va oxiri esa o'zgarmaydi.
+    let mut path: Vec<&list_item::Model> = stages
+        .iter()
+        .filter(|x| x.key.as_deref() != Some("rejected"))
+        .filter(|x| x.archived_at.is_none() || used(x.id))
+        .collect();
+    path.sort_by_key(|x| match x.key.as_deref() {
+        Some("new") => 0,
+        Some("student") => 2,
+        _ => 1,
+    });
+    let path: Vec<i64> = path.iter().map(|x| x.id).collect();
+    let place = |id: i64| path.iter().position(|x| *x == id).unwrap_or(0);
+    let mut far: BTreeMap<i64, usize> = list.iter().map(|l| (l.id, place(l.stage_id))).collect();
+    let mut since: BTreeMap<i64, DateTime<Utc>> =
+        list.iter().map(|l| (l.id, l.created_at)).collect();
+    let mut stays: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    let mut team: BTreeMap<i64, StaffStat> = BTreeMap::new();
+    for e in &events {
+        let did = team.entry(e.staff_id).or_default();
+        match e.kind {
+            What::Qongiroq => did.calls += 1,
+            What::Izoh => did.notes += 1,
+            What::Bosqich => did.moves += 1,
+            What::Ariza | What::Tahrir => {}
+        }
+        if let (Some(from), Some(to)) = (e.from_stage, e.to_stage) {
+            if let Some(best) = far.get_mut(&e.lead_id) {
+                *best = Ord::max(*best, Ord::max(place(from), place(to)));
+            }
+            if let Some(at) = since.insert(e.lead_id, e.at) {
+                stays
+                    .entry(from)
+                    .or_default()
+                    .push((e.at - at).num_minutes());
+            }
+        }
+    }
+    let mut why: BTreeMap<i64, u64> = BTreeMap::new();
+    for l in &list {
+        if let Some(id) = l.reject_id {
+            *why.entry(id).or_default() += 1;
+        }
+        let Some(id) = l.staff_id else { continue };
+        let own = team.entry(id).or_default();
+        own.leads += 1;
+        own.won += u64::from(is(l.stage_id, "student"));
+        own.late += u64::from(key(l.stage_id).is_some_and(|x| late(x, l.stage_at)));
+    }
+    let mut staff = vec![];
+    if me.can(Area::Lidlar, 2) {
+        let names = staff::Entity::find().filter(staff::Column::Id.is_in(team.keys().copied()));
+        for p in names.order_by_asc(staff::Column::Name).all(&s.db).await? {
+            let one = team.remove(&p.id).unwrap_or_default();
+            if one.leads + one.calls + one.notes + one.moves > 0 {
+                staff.push(StaffStat {
+                    staff_id: p.id,
+                    name: p.name,
+                    ..one
+                });
+            }
+        }
+    }
+    let mut rejects: Vec<_> = why
+        .into_iter()
+        .map(|(reject_id, n)| RejectStat { reject_id, n })
+        .collect();
+    rejects.sort_by_key(|x| std::cmp::Reverse(x.n));
+    let stage = |(i, id): (usize, &i64)| StageStat {
+        stage_id: *id,
+        reached: far.values().filter(|x| **x >= i).count() as u64,
+        hours: stays
+            .get(id)
+            .map(|x| x.iter().sum::<i64>() / x.len() as i64 / 60),
+    };
+    Ok(Json(LeadStats {
+        total: list.len() as u64,
+        rejected: list.iter().filter(|l| is(l.stage_id, "rejected")).count() as u64,
+        stages: path.iter().enumerate().map(stage).collect(),
+        rejects,
+        staff,
+    }))
+}
+
+// --- ko'p lidga birdan ---
+#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ManyWhat {
+    /// Faqat oddiy bosqich: sinov, qabul va rad har kimga alohida
+    Bosqich,
+    Masul,
+    /// Bor teglariga qo'shiladi
+    Teg,
+}
+#[derive(Deserialize, ToSchema)]
+pub struct ManyForm {
+    pub ids: Vec<i64>,
+    pub what: ManyWhat,
+    /// Bosqich, xodim yoki teg raqami
+    pub to: i64,
+}
+#[derive(Default, Serialize, ToSchema)]
+pub struct ManyDone {
+    pub done: u64,
+    /// O'tmaganlari: sinovda yoki o'quvchi bo'lgan, yoki xodim boshqa filialdan
+    pub skipped: u64,
+}
+#[utoipa::path(post, path = "/api/leads/many", request_body = ManyForm, responses((status = 200, description = "Bajarildi", body = ManyDone), (status = 403, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn many_leads(
+    State(s): State<AppState>,
+    me: Me,
+    Json(f): Json<ManyForm>,
+) -> Result<Json<ManyDone>, ApiError> {
+    me.need(Area::Lidlar, 2)?;
+    if f.ids.is_empty() || f.ids.len() > 500 {
+        return Err(ApiError::Invalid("Bir martada 1 tadan 500 tagacha lid"));
+    }
+    let txn = groups::lock(&s.db).await?;
+    let list = lead::Entity::find()
+        .filter(scope(&me))
+        .filter(lead::Column::Id.is_in(f.ids))
+        .filter(lead::Column::ArchivedAt.is_null())
+        .all(&txn)
+        .await?;
+    let stages = items(&txn, "stages").await?;
+    let busy = |l: &lead::Model| {
+        let now = stages.iter().find(|x| x.id == l.stage_id);
+        now.is_some_and(|x| matches!(x.key.as_deref(), Some("trial" | "student")))
+    };
+    let (field, value, home) = match f.what {
+        ManyWhat::Bosqich => {
+            let to = picked(&txn, "stages", f.to, None, "Bosqichni tanlang").await?;
+            if to.key.is_some_and(|k| k != "new") {
+                return Err(ApiError::Invalid(
+                    "Bu bosqichga har kim alohida o'tkaziladi",
+                ));
+            }
+            ("Bosqich", to.name, None)
+        }
+        ManyWhat::Masul => {
+            let able = people(&txn, &me).await?;
+            let one = able.into_iter().find(|p| p.id == f.to);
+            let one = one.ok_or(ApiError::Invalid("Mas'ulni tanlang"))?;
+            ("Mas'ul", one.name, one.branch_id)
+        }
+        ManyWhat::Teg => {
+            let tag = picked(&txn, "tags", f.to, None, "Tegni tanlang").await?;
+            ("Teg", tag.name, None)
+        }
+    };
+    let mut out = ManyDone::default();
+    let mut names = vec![];
+    for l in list {
+        let same = match f.what {
+            ManyWhat::Bosqich => l.stage_id == f.to,
+            ManyWhat::Masul => l.staff_id == Some(f.to),
+            ManyWhat::Teg => tags_of(&l.tags).contains(&f.to),
+        };
+        if same {
+            continue;
+        }
+        let far = home.is_some() && l.branch_id.is_some() && home != l.branch_id;
+        if far || matches!(f.what, ManyWhat::Bosqich) && busy(&l) {
+            out.skipped += 1;
+            continue;
+        }
+        out.done += 1;
+        names.push(l.name.clone());
+        if matches!(f.what, ManyWhat::Bosqich) {
+            shift(&txn, &me, l, f.to, None, String::new()).await?;
+            continue;
+        }
+        let id = l.id;
+        let mut tags = tags_of(&l.tags);
+        let mut row: lead::ActiveModel = l.into();
+        if matches!(f.what, ManyWhat::Masul) {
+            row.staff_id = Set(Some(f.to));
+        } else {
+            tags.push(f.to);
+            tags.sort_unstable();
+            row.tags = Set(tags_text(&tags));
+        }
+        lead::Entity::update(row).exec(&txn).await?;
+        let e = Entry::new(What::Tahrir, format!("{field}: {value}"));
+        log(&txn, &me, id, e).await?;
+    }
+    if out.done > 0 {
+        let what = format!("Lid: {} tasi birdan", out.done);
+        // Tarix va guruhdagi xabar uzayib ketmasin, har lidning o'z tarixida baribir bor.
+        let more = names.len().saturating_sub(10);
+        names.truncate(10);
+        let mut list = names.join(", ");
+        if more > 0 {
+            list += &format!(" va yana {more} ta");
+        }
+        let changes = vec![format!("{field}: {value}"), list];
+        audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
+    }
+    txn.commit().await?;
+    Ok(Json(out))
 }
 
 // --- karta ---

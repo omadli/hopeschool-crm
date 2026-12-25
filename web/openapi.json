@@ -2304,6 +2304,31 @@
             }
           },
           {
+            "name": "from",
+            "in": "query",
+            "description": "Kelgan kuni, ikkalasi ham kiradi",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
             "name": "board",
             "in": "query",
             "description": "Har bosqichdan bir bo'lagi, sahifalarsiz",
@@ -2428,6 +2453,236 @@
             }
           },
           "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/leads/many": {
+      "post": {
+        "operationId": "many_leads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManyForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManyDone"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/leads/stats": {
+      "get": {
+        "summary": "Filtrga tushgan lidlarning yo'li: qayergacha yetgan, qayerda qancha turgan, kim nima qilgan.",
+        "operationId": "lead_stats",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Ism, raqam ko'rinadigan xodimga telefon ham",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "course",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "staff",
+            "in": "query",
+            "description": "Mas'ul. 0: belgilanmagan",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "turib",
+                    "vazifasiz"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Kelgan kuni, ikkalasi ham kiradi",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "board",
+            "in": "query",
+            "description": "Har bosqichdan bir bo'lagi, sahifalarsiz",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadStats"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -7927,6 +8182,48 @@
           }
         }
       },
+      "LeadStats": {
+        "type": "object",
+        "required": [
+          "total",
+          "rejected",
+          "stages",
+          "rejects",
+          "staff"
+        ],
+        "properties": {
+          "rejected": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rejects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RejectStat"
+            }
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffStat"
+            },
+            "description": "Lidlarni o'zgartira oladigan xodimga"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageStat"
+            },
+            "description": "Rad etishdan tashqari, tartibi bilan"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "LeadTodo": {
         "type": "object",
         "required": [
@@ -8278,6 +8575,59 @@
             "description": "To'liq raqam"
           }
         }
+      },
+      "ManyDone": {
+        "type": "object",
+        "required": [
+          "done",
+          "skipped"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "O'tmaganlari: sinovda yoki o'quvchi bo'lgan, yoki xodim boshqa filialdan",
+            "minimum": 0
+          }
+        }
+      },
+      "ManyForm": {
+        "type": "object",
+        "required": [
+          "ids",
+          "what",
+          "to"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bosqich, xodim yoki teg raqami"
+          },
+          "what": {
+            "$ref": "#/components/schemas/ManyWhat"
+          }
+        }
+      },
+      "ManyWhat": {
+        "type": "string",
+        "enum": [
+          "bosqich",
+          "masul",
+          "teg"
+        ]
       },
       "MarkItem": {
         "type": "object",
@@ -9215,6 +9565,24 @@
           }
         }
       },
+      "RejectStat": {
+        "type": "object",
+        "required": [
+          "reject_id",
+          "n"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "reject_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ReopenForm": {
         "type": "object",
         "required": [
@@ -9620,6 +9988,60 @@
           }
         }
       },
+      "StaffStat": {
+        "type": "object",
+        "required": [
+          "staff_id",
+          "name",
+          "leads",
+          "won",
+          "late",
+          "calls",
+          "notes",
+          "moves"
+        ],
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "format": "int64",
+            "description": "O'zi qilgan ishlari",
+            "minimum": 0
+          },
+          "late": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "leads": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mas'ul bo'lgan lidlari",
+            "minimum": 0
+          },
+          "moves": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "staff_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "won": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "StageCount": {
         "type": "object",
         "required": [
@@ -9651,6 +10073,33 @@
             ],
             "format": "int64",
             "description": "Rad etilsa majburiy"
+          },
+          "stage_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StageStat": {
+        "type": "object",
+        "required": [
+          "stage_id",
+          "reached"
+        ],
+        "properties": {
+          "hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bosqichda o'rtacha turgan soati. Hali hech kim o'tmagan bo'lsa bo'sh"
+          },
+          "reached": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shu bosqichga yoki undan nariga yetganlari",
+            "minimum": 0
           },
           "stage_id": {
             "type": "integer",

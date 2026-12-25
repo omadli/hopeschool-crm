@@ -1,13 +1,14 @@
 // Lidlar: arizadan o'quvchigacha. Bosqich, manba, teg va sabablar Sozlamalardagi ro'yxatlardan keladi.
-import { ActionIcon, Alert, Badge, Button, Group as Row, Indicator, Menu, MultiSelect, Popover, SegmentedControl, Select, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
-import { IconDots, IconFilter, IconLayoutKanban, IconPlus, IconTable } from '@tabler/icons-react';
+import { ActionIcon, Alert, Badge, Button, Checkbox, Group as Row, Indicator, Menu, MultiSelect, Popover, SegmentedControl, Select, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
+import { IconChartBar, IconDots, IconDownload, IconFilter, IconLayoutKanban, IconPlus, IconTable, IconX } from '@tabler/icons-react';
 import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { type DragEvent, useState } from 'react';
-import { createLead, type ItemRow, joinLead, leadLookup, type LeadForm, type LeadRow, LeadsState, type List, lookup, moveLead, type TodoPerson, updateLead, useBranches, useCourses, useLeadOne, useLeads, useLists } from '../api.gen';
-import { daysText, nearDay, phoneText, useMine, useMyGroups, useSave, when } from '../lib';
+import { createLead, type ItemRow, joinLead, leadLookup, type LeadForm, type LeadRow, leads, LeadsState, type List, lookup, manyLeads, ManyWhat, moveLead, type TodoPerson, updateLead, useBranches, useCourses, useLeadOne, useLeads, useLists } from '../api.gen';
+import { dayText, daysText, nearDay, phoneText, useMine, useMyGroups, ok, today, useSave, when } from '../lib';
 import { GroupTag } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Phone, Search, Sheet, usePhone, useQuery } from '../ui';
 import { LeadCard } from './LeadCard';
+import { LeadStats, period, SPANS } from './LeadStats';
 
 /** Ro'yxat elementlari: ishlatilayotganlari va id bo'yicha topish (arxivdagisi ham). */
 export function useItems() {
@@ -166,36 +167,64 @@ function Filters({ people, board }: { people: TodoPerson[]; board: boolean }) {
   );
 }
 
+/** Belgilangan lidlarga birdan: oddiy bosqich, mas'ul yoki teg. */
+function Many({ ids, people, clear }: { ids: number[]; people: TodoPerson[]; clear: () => void }) {
+  const items = useItems(); const save = useSave();
+  const run = (what: ManyWhat, to: number) => save.run(async () => { const r = await manyLeads({ ids, what, to }); ok(`${r.done} ta lid o'zgardi${r.skipped ? `. ${r.skipped} tasi o'zgarmadi: sinovda, o'quvchi bo'lgan yoki boshqa filialda` : ''}`); }, undefined, clear);
+  const menus: [string, ManyWhat, { id: number; name: string }[]][] = [['Bosqich', ManyWhat.bosqich, items.live('stages').filter((x) => !x.key || x.key === 'new')], ["Mas'ul", ManyWhat.masul, people], ['Teg', ManyWhat.teg, items.live('tags')]];
+  return (
+    <div className="sumbox" style={{ marginBottom: 12 }}>
+      <Row gap={8}><Text size="sm" fw={600} mr={4}>{ids.length} ta tanlandi</Text>
+        {menus.map(([label, what, list]) => list.length > 0 && <Menu key={what}><Menu.Target><Button variant="default" size="sm" loading={save.busy}>{label}</Button></Menu.Target><Menu.Dropdown mah={320} style={{ overflowY: 'auto' }}>{list.map((x) => <Menu.Item key={x.id} onClick={() => run(what, x.id)}>{x.name}</Menu.Item>)}</Menu.Dropdown></Menu>)}
+        <button type="button" className="link" style={{ fontSize: 14 }} onClick={clear}>Bekor qilish</button></Row>
+      {save.error && <Text size="sm" c="red.8" mt={8} role="alert">{save.error}</Text>}
+    </div>
+  );
+}
+
 export default function Leads() {
-  const q = useQuery(); const phone = usePhone(); const { me, can } = useMine(); const items = useItems(); const courses = useCourses().data; const table = q.get('korinish') === 'jadval'; const id = (k: string) => (q.get(k) ? Number(q.get(k)) : undefined);
+  const q = useQuery(); const phone = usePhone(); const { me, can } = useMine(); const items = useItems(); const courses = useCourses().data; const view = q.get('korinish'); const table = view === 'jadval'; const stats = view === 'tahlil'; const id = (k: string) => (q.get(k) ? Number(q.get(k)) : undefined);
   const state = Object.values(LeadsState).find((x) => x === q.get('holat'));
-  const list = useLeads({ q: q.get('q'), source: id('manba'), course: id('kurs'), staff: id('masul'), tag: id('teg'), state, ...(table ? { stage: id('bosqich'), page: q.page } : { board: true }) }, { query: { placeholderData: keepPreviousData, refetchInterval: 60_000 } });
+  const filter = { q: q.get('q'), source: id('manba'), course: id('kurs'), staff: id('masul'), tag: id('teg'), state }; const span = q.get('davr'); const rowsOf = { ...filter, stage: id('bosqich'), ...(span && period(span)) };
+  const list = useLeads(table ? { ...rowsOf, page: q.page } : { ...filter, board: true }, { query: { placeholderData: keepPreviousData, refetchInterval: 60_000 } });
+  // Filtr o'zgarsa tanlov tushib qoladi: ko'rinmay turgan lid o'zgarib ketmasin.
+  const now = JSON.stringify(rowsOf); const [chosen, setChosen] = useState<{ of: string; ids: number[] }>({ of: '', ids: [] }); const ids = chosen.of === now ? chosen.ids : []; const choose = (x: number[]) => setChosen({ of: now, ids: x });
+  const file = useSave(); const branches = useBranches().data;
+  const excel = () => file.run(async () => {
+    const rows: LeadRow[] = []; for (let i = 1, pages = 1; i <= pages; i++) { const d = await leads({ ...rowsOf, page: i }); rows.push(...d.rows); pages = d.pages; }
+    const name = (x?: number | null) => items.of(x)?.name;
+    await (await import('../excel')).toExcel('Lidlar', ['Ismi', 'Telefon', 'Ota-onasi', 'Ota-ona telefoni', 'Kurs', 'Filial', 'Manba', 'Bosqich', 'Rad sababi', "Mas'ul", 'Teglar', 'Izoh', 'Kelgan kuni'], rows.map((l) => [l.name, l.phone && phoneText(l.phone), l.parent_name, l.parent_phone && phoneText(l.parent_phone), courses?.find((c) => c.id === l.course_id)?.name, branches?.find((b) => b.id === l.branch_id)?.name, name(l.source_id), name(l.stage_id), name(l.reject_id), l.staff, l.tags.map(name).join(', '), l.note, dayText(today(Date.parse(l.created_at)))]));
+  });
   const [adding, setAdding] = useState(false); const [act, setAct] = useState<Act>(); const [over, setOver] = useState<number>(); const [picked, setPicked] = useState<number>();
   const { save, move } = useMove(setAct); const show = (x: number) => q.put({ lid: String(x) }); const edits = can('lidlar', 2);
   const people = list.data?.people ?? []; const open = id('lid');
   const quick: [string, Record<string, string | null>][] = [['Hammasi', { holat: null, masul: null }], ...(people.some((p) => p.id === me.id) ? [['Meniki', { holat: null, masul: String(me.id) }] as [string, Record<string, string | null>]] : []), ['Turib qolgan', { holat: 'turib', masul: null }], ["Vazifasi yo'q", { holat: 'vazifasiz', masul: null }]];
   return (
     <>
-      <Head title="Lidlar" hint={list.data && `${list.data.total} ta`}>{edits && <Button leftSection={<IconPlus size={18} />} onClick={() => setAdding(true)}>Lid qo'shish</Button>}</Head>
+      <Head title="Lidlar" hint={!stats && list.data && `${list.data.total} ta`}>{table && can('excel') && !!list.data?.total && <Button variant="default" loading={file.busy} leftSection={<IconDownload size={18} />} onClick={excel}>Excel</Button>}{edits && <Button leftSection={<IconPlus size={18} />} onClick={() => setAdding(true)}>Lid qo'shish</Button>}</Head>
       <Row gap="sm" mb="sm" align="flex-end">
         <Search placeholder={can('telefon') ? 'Ism yoki telefon' : 'Ism'} />
         <Filters people={people} board={!table} />
-        <SegmentedControl aria-label="Ko'rinish" ml={{ sm: 'auto' }} value={table ? 'jadval' : 'doska'} onChange={(v) => q.put({ korinish: v === 'jadval' ? v : null, sahifa: null })} data={[{ value: 'doska', label: <Row gap={6} wrap="nowrap"><IconLayoutKanban size={17} />Doska</Row> }, { value: 'jadval', label: <Row gap={6} wrap="nowrap"><IconTable size={17} />Jadval</Row> }]} />
+        <SegmentedControl aria-label="Ko'rinish" ml={{ sm: 'auto' }} value={table || stats ? view : 'doska'} onChange={(v) => q.put({ korinish: v === 'doska' ? null : v, sahifa: null })} data={[{ value: 'doska', label: <Row gap={6} wrap="nowrap"><IconLayoutKanban size={17} />Doska</Row> }, { value: 'jadval', label: <Row gap={6} wrap="nowrap"><IconTable size={17} />Jadval</Row> }, { value: 'tahlil', label: <Row gap={6} wrap="nowrap"><IconChartBar size={17} />Tahlil</Row> }]} />
       </Row>
-      <div className="pick" style={{ marginBottom: 14 }}>{quick.map(([label, set]) => <button key={label} type="button" className="chip" aria-pressed={(q.get('holat') ?? null) === set.holat && (q.get('masul') ?? null) === set.masul} onClick={() => q.put({ ...set, sahifa: null })}>{label}</button>)}</div>
-      {save.error && <div style={{ marginBottom: 12 }}><Fail text={save.error} /></div>}
-      <Load of={list}>{(d) => {
+      {!stats && <div className="pick" style={{ marginBottom: 14 }}>{quick.map(([label, set]) => <button key={label} type="button" className="chip" aria-pressed={(q.get('holat') ?? null) === set.holat && (q.get('masul') ?? null) === set.masul} onClick={() => q.put({ ...set, sahifa: null })}>{label}</button>)}
+        {table && span && span !== 'hammasi' && <button type="button" className="chip" aria-pressed aria-label="Davrni olib tashlash" onClick={() => q.put({ davr: null, sahifa: null })}>{SPANS.find((x) => x[0] === span)?.[1]} kelganlari<IconX size={15} /></button>}</div>}
+      {(save.error || file.error) && <div style={{ marginBottom: 12 }}><Fail text={save.error || file.error} /></div>}
+      {stats ? <LeadStats filter={{ ...filter, state: undefined, ...period(span) }} span={span} onSpan={(davr) => q.put({ davr })} onStaff={(masul) => q.put({ masul, korinish: 'jadval', davr: span ?? 'shu', holat: null, sahifa: null })} /> : <Load of={list}>{(d) => {
         const n = (s: number) => d.counts.find((c) => c.stage_id === s)?.n ?? 0;
         // Arxivlangan bosqichda lid qolgan bo'lsa, u ham ko'rinadi.
         const lanes = items.all.filter((x) => x.list === 'stages' && (!x.archived || n(x.id) > 0)); const cur = lanes.find((x) => x.id === picked) ?? lanes[0];
         const inside = (s: ItemRow) => { const rows = d.rows.filter((l) => l.stage_id === s.id); return <>{rows.map((l) => <Tile key={l.id} l={l} move={move} onOpen={() => show(l.id)} />)}{n(s.id) > rows.length && <Button variant="default" size="xs" onClick={() => q.put({ korinish: 'jadval', bosqich: String(s.id), sahifa: null })}>Hammasi: {n(s.id)} ta</Button>}</>; };
+        const all = d.rows.every((l) => ids.includes(l.id));
         if (table) return (
           <Card>
+            {ids.length > 0 && <Many ids={ids} people={people} clear={() => choose([])} />}
             {!d.rows.length ? <Empty>Bunday lid topilmadi</Empty> : phone ? d.rows.map((l) => <button key={l.id} type="button" className="pickline" onClick={() => show(l.id)}><Line left={<Face name={l.name} />} title={l.name} sub={l.phone && phoneText(l.phone)} right={<Mark x={items.of(l.stage_id)} />} /></button>) : (
               <Table className="tbl" highlightOnHover>
-                <Table.Thead><Table.Tr>{['Ismi', 'Kurs', 'Manba', 'Bosqich', "Mas'ul", 'Kelgan'].map((x) => <Table.Th key={x}>{x}</Table.Th>)}</Table.Tr></Table.Thead>
+                <Table.Thead><Table.Tr>{edits && <Table.Th w={44}><Checkbox aria-label="Sahifadagi hammasini tanlash" checked={all} indeterminate={!all && d.rows.some((l) => ids.includes(l.id))} onChange={() => choose(all ? ids.filter((x) => !d.rows.some((l) => l.id === x)) : [...new Set([...ids, ...d.rows.map((l) => l.id)])])} /></Table.Th>}{['Ismi', 'Kurs', 'Manba', 'Bosqich', "Mas'ul", 'Kelgan'].map((x) => <Table.Th key={x}>{x}</Table.Th>)}</Table.Tr></Table.Thead>
                 <Table.Tbody>{d.rows.map((l) => (
                   <Table.Tr key={l.id} onClick={() => show(l.id)}>
+                    {edits && <Table.Td onClick={(e) => e.stopPropagation()}><Checkbox aria-label={`${l.name}: tanlash`} checked={ids.includes(l.id)} onChange={() => choose(ids.includes(l.id) ? ids.filter((x) => x !== l.id) : [...ids, l.id])} /></Table.Td>}
                     <Table.Td><button type="button" className="lead-name">{l.name}</button>{l.phone && <Text size="xs" c="dimmed">{phoneText(l.phone)}</Text>}</Table.Td>
                     <Table.Td>{courses?.find((c) => c.id === l.course_id)?.name}</Table.Td><Table.Td><Mark x={items.of(l.source_id)} /></Table.Td>
                     <Table.Td><Mark x={items.of(l.stage_id)} /></Table.Td><Table.Td>{l.staff}</Table.Td><Table.Td>{when(l.created_at)}</Table.Td>
@@ -218,7 +247,7 @@ export default function Leads() {
               <div className="lane-body">{inside(s)}{!n(s.id) && <Text size="sm" c="dimmed" ta="center" py="lg">Bo'sh</Text>}</div>
             </section>))}</div>
         );
-      }}</Load>
+      }}</Load>}
       {open && <LeadCard key={open} id={open} people={people} ask={setAct} onOpen={show} onClose={() => q.put({ lid: null })} />}
       {adding && <LeadSheet people={people} onOpen={(x) => { setAdding(false); show(x); }} onClose={() => setAdding(false)} />}
       {act?.kind === 'edit' && <LeadSheet lead={act.lead} people={people} onClose={() => setAct(undefined)} />}
