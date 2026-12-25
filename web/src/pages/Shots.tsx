@@ -101,7 +101,8 @@ export function Shots({ g, day }: { g: GroupRow; day: string }) {
             {shots.length < MOST && <FileButton multiple accept="image/*,video/mp4,video/quicktime" onChange={(f) => { if (f.length) void add(f, shots.length); }}>{(p) => <Button {...p} variant={shots.length ? 'default' : 'filled'} loading={!!step} leftSection={<IconPhotoPlus size={18} />}>Rasm yoki video qo'shish</Button>}</FileButton>}
             {shots.length > 0 && <Button disabled={wait} leftSection={<IconSend size={18} />} onClick={() => setAsk(true)}>Ota-onalarga yuborish</Button>}
           </Row>
-          {shots.some((x) => x.error) && <Fail text="Telegram olmagan fayl bor. Uni olib tashlab, boshqasini qo'shing" />}
+          {!step && shots.some((x) => !x.ready && !x.error) && <Text size="sm" c="dimmed">Telegram'ga yuklanyapti. Internet uzilib, fayl shu holatda qolib ketsa, uni olib tashlab qayta qo'shing.</Text>}
+          <Fail text={shots.find((x) => x.error)?.error} />
           {albums.filter((x) => x.sent_at).map((x) => (
             <div key={x.id} className="note">
               <Row justify="space-between" gap={8}><Text size="sm" c="dimmed">{x.who}, {when(x.sent_at!)}</Text><Badge variant="light" color="green" tt="none">Yuborilgan</Badge></Row>

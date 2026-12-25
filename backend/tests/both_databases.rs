@@ -3396,6 +3396,18 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     assert_eq!(ali.raw("GET", &one, vec![]).await.1, b"telegramdagi rasm");
     assert_eq!(put(&ali, part(&video, 1), &film[..900_000]).await, CONFLICT);
 
+    // Ovozsiz video GIF bo'lib qoladi: albomga kirmaydi, sababi aytiladi.
+    let (_, mute) = ali.send("POST", &uri, form(true, 20)).await;
+    assert_eq!(put(&ali, part(&mute, 1), &film[..20]).await, OK);
+    let gif = json!({"ok": true, "result": {"animation": {"file_id": "gif"}, "document": {}}});
+    *fake.next.lock().unwrap() = Some(gif);
+    group().await;
+    let (_, list) = ali.get(&uri).await;
+    let why = list[0]["shots"][1]["error"].to_string();
+    assert!(why.contains("GIF"), "{list}");
+    let gone = format!("/api/shots/{mute}");
+    assert_eq!(ali.send("DELETE", &gone, json!({})).await.0, OK);
+
     // Rasm va Telegram olmagan fayl. Olinmagani turganda yuborilmaydi.
     let mut add = async || {
         let (status, id) = ali.send("POST", &uri, form(false, 500)).await;

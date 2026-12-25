@@ -268,7 +268,13 @@ impl Bot {
             ("sendPhoto", form.part("photo", file.file_name("dars.jpg")))
         };
         let text = |v: &Value| v["file_id"].as_str().unwrap_or_default().to_owned();
+        let mut why = "Telegram bu faylni olmadi, boshqasini tanlang";
         let (file_id, thumb_id) = match self.send(db, SHOTS, method, form).await {
+            // GIF'ni albomga qo'shib bo'lmaydi.
+            Ok(v) if v["animation"].is_object() => {
+                why = "Ovozsiz videoni Telegram GIF deb oldi, ovozlisini tanlang";
+                Default::default()
+            }
             Ok(v) if x.video => (text(&v["video"]), text(&v["video"]["thumbnail"])),
             Ok(v) => {
                 let all = v["photo"].as_array().cloned().unwrap_or_default();
@@ -277,19 +283,18 @@ impl Bot {
                 (last.clone(), small.map_or(last, text))
             }
             // Bot yoki guruh sozlamasidagi xato: tuzatilguncha kutadi. Qolgani shu faylniki, navbatni to'smaydi.
-            Err(Fail::Refused(why))
+            Err(Fail::Refused(e))
                 if !["thread", "chat", "Unauthorized", "Forbidden", "rights"]
                     .iter()
-                    .any(|w| why.contains(w)) =>
+                    .any(|w| e.contains(w)) =>
             {
-                tracing::warn!(shot = x.id, "lavha guruhga ketmadi: {why}");
+                tracing::warn!(shot = x.id, "lavha guruhga ketmadi: {e}");
                 Default::default()
             }
             Err(e) => return Err(e),
         };
         let mut done = shot::Entity::update_many().filter(shot::Column::Id.eq(x.id));
         done = if file_id.is_empty() {
-            let why = "Telegram bu faylni olmadi, boshqasini tanlang";
             done.col_expr(shot::Column::Error, Expr::value(why))
         } else {
             done.col_expr(shot::Column::FileId, Expr::value(file_id))

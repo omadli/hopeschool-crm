@@ -421,7 +421,7 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
             } else {
                 format!("\n\n{}", l.text)
             };
-            let text = format!("{BOLD}📸 {}{note}\n\n👤 {}", l.title, l.who);
+            let text = format!("{BOLD}🖼 {}{note}\n\n👤 {}", l.title, l.who);
             let media: Vec<_> = media.collect();
             notice::show(bot, || notice::plain(t.telegram_id, now), &media, &text).await
         } else {
