@@ -123,7 +123,13 @@ function Builder({ old, copy, people }: { old?: FormRow; copy?: FormRow; people:
   const [query] = useSearchParams(); const go = useNavigate(); const phone = usePhone(); const save = useSave(); const { me } = useMine(); const items = useItems(); const courses: Named = (useCourses().data ?? []).filter((c) => !c.archived); const branches: Named = (useBranches().data ?? []).filter((b) => !b.archived); const center = useCenter().data;
   const [first] = useState<FormDef>(() => old?.def ?? (copy ? { ...copy.def, slug: '', title: `${copy.def.title} (nusxa)`.slice(0, 120) } : (TEMPLATES.find((t) => t.key === query.get('shablon')) ?? TEMPLATES.at(-1)!).make()));
   const [f, setF] = useState(first); const dirty = f !== first; const [tab, setTab] = useState('ask'); const [open, setOpen] = useState<string>(); const [adding, setAdding] = useState(false); const [note, setNote] = useState('');
-  useEffect(() => { if (!dirty) return; const stop = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener('beforeunload', stop); return () => removeEventListener('beforeunload', stop); }, [dirty]);
+  const [leave, setLeave] = useState<string>();
+  // ponytail: brauzerning «orqaga» tugmasi ushlanmaydi, buning uchun data router kerak
+  useEffect(() => {
+    if (!dirty) return; const stop = (e: BeforeUnloadEvent) => e.preventDefault();
+    const link = (e: MouseEvent) => { const to = (e.target as Element).closest?.('a[href^="/"]:not([target])')?.getAttribute('href'); if (to && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); setLeave(to); } };
+    addEventListener('beforeunload', stop); document.addEventListener('click', link, true); return () => { removeEventListener('beforeunload', stop); document.removeEventListener('click', link, true); };
+  }, [dirty]);
   const put = (p: Partial<FormDef>) => { save.setError(''); setNote(''); setF({ ...f, ...p }); }; const rule = (p: Partial<FormDef['rule']>) => put({ rule: { ...f.rule, ...p } }); const done = (p: Partial<FormDef['done']>) => put({ done: { ...f.done, ...p } });
   const names = (q: Question) => { const list = q.std === 'course' ? courses : q.std === 'branch' ? branches : q.std === 'source' ? items.live('sources') : undefined; if (!list) return q.opts; const some = list.filter((x) => q.only.includes(x.id)); return (some.length ? some : list).map((x) => ({ id: String(x.id), name: x.name })); };
   // Savol olinsa yoki joyi almashsa, unga bog'liq shart ham ketadi
@@ -183,6 +189,7 @@ function Builder({ old, copy, people }: { old?: FormRow; copy?: FormRow; people:
         </div>
         {!phone && <div className="look"><Row justify="space-between" mb={8}><Row gap={6}><IconEye size={17} /><Text size="sm" fw={600}>Jonli namuna</Text></Row><Badge variant="light" tt="none">to'ldirib ko'ring</Badge></Row>{view}</div>}
       </div>
+      {leave && <Sheet opened onClose={() => setLeave(undefined)} title="Forma saqlanmagan"><Stack><Text size="sm">Chiqsangiz, o'zgarishlar yo'qoladi.</Text><Row grow><Button variant="default" onClick={() => go(leave)}>Saqlamay chiqish</Button><Button onClick={() => setLeave(undefined)}>Qolish</Button></Row></Stack></Sheet>}
       {adding && <Add f={f} onAdd={add} onClose={() => setAdding(false)} />}
     </>
   );

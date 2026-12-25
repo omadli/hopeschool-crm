@@ -4597,6 +4597,17 @@ async fn forms(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
     d["slug"] = json!("oquv-yili-qabul-2");
     assert_eq!(owner.send("PUT", &put, d).await.0, CONFLICT, "manzil band");
 
+    // Savol formadan olinsa ham, kelgan arizadagi javobi turadi.
+    let mut d = full.clone();
+    let qs = d["qs"].as_array_mut().unwrap();
+    qs.retain(|q| q["id"] != "vaqt" && q["id"] != "nega");
+    assert_eq!(owner.send("PUT", &put, d).await.0, OK);
+    let told = owner.get(&card).await.1["forms"].to_string();
+    assert!(
+        told.contains("Qaysi vaqt") && told.contains("Ertalab") && told.contains("Kechqurun"),
+        "{told}"
+    );
+
     // Kurs belgilab qo'yilsa so'ralmaydi, unga bog'liq savol shunga qarab chiqadi.
     let (_, courses) = owner.get("/api/courses").await;
     let live = courses

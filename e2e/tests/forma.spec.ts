@@ -33,3 +33,13 @@ test("forma sahifalari yonga chiqmaydi, noto'g'ri havola tushunarli", async ({ p
   for (const width of [360, 768, 1440]) { await page.setViewportSize({ width, height: 800 }); for (const k of ['sinov', 'qabul', 'tadbir', 'fikr', 'bosh']) { await page.goto(`/formalar/yangi?shablon=${k}`); await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible(); await fits(page); } }
   expect((await must(page, 'GET', '/api/forms')).forms).toBeInstanceOf(Array);
 });
+
+test("ikki sahifali forma: orqaga qaytsa javob turadi, saqlanmagan formadan so'ramay chiqmaydi", async ({ page, browser }) => {
+  const t = unique(); await page.goto('/formalar/yangi?shablon=qabul'); await page.getByLabel('Sarlavha').fill(`Qabul ${t}`);
+  await page.getByRole('link', { name: 'Lidlar' }).click(); const ask = page.getByRole('dialog', { name: 'Forma saqlanmagan' }); await ask.getByRole('button', { name: 'Qolish' }).click(); await expect(page.getByLabel('Sarlavha')).toHaveValue(`Qabul ${t}`);
+  await page.getByRole('button', { name: 'Saqlash' }).click(); await expect(page.getByRole('dialog', { name: `Qabul ${t}` })).toBeVisible();
+  const one = await person(browser); const p = one.page; await p.goto(`/f/qabul-${t}`); await expect(p.getByText('1-sahifa, jami 2')).toBeVisible();
+  await p.getByLabel('Ism-familiya').fill('Lola'); await p.getByLabel('Telefon raqamingiz').fill(`88${t}4`); await p.getByRole('button', { name: 'Davom etish' }).click();
+  await expect(p.getByText("Qo'shimcha ma'lumot")).toBeVisible(); await p.getByLabel('Ota-onangiz ismi').fill('Nodira'); await p.getByRole('button', { name: 'Orqaga' }).click(); await expect(p.getByLabel('Ism-familiya')).toHaveValue('Lola');
+  await p.getByRole('button', { name: 'Davom etish' }).click(); await expect(p.getByLabel('Ota-onangiz ismi')).toHaveValue('Nodira'); await fits(p); await p.getByRole('button', { name: 'Ariza yuborish' }).click(); await expect(p.getByText('Arizangiz qabul qilindi')).toBeVisible(); await one.done();
+});
