@@ -45,6 +45,13 @@ fn redo(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+pub(crate) async fn clear_photo(body: Bytes) -> Result<Vec<u8>, ApiError> {
+    let _turn = WORK.acquire().await.expect("yopilmaydi");
+    let work = tokio::task::spawn_blocking(move || redo(&body));
+    let got = work.await.ok().flatten();
+    got.ok_or(ApiError::Invalid("Bu fayl rasm emas yoki ochilmadi"))
+}
+
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct PhotoDay {
@@ -60,12 +67,7 @@ pub async fn add_photo(
 ) -> Result<Json<i64>, ApiError> {
     // Ruxsati yo'q odam serverga rasm ishlata olmaydi.
     me.need(Area::Davomat, 2)?;
-    let bytes = {
-        let _turn = WORK.acquire().await.expect("yopilmaydi");
-        let work = tokio::task::spawn_blocking(move || redo(&body));
-        work.await.ok().flatten()
-    }
-    .ok_or(ApiError::Invalid("Bu fayl rasm emas yoki ochilmadi"))?;
+    let bytes = clear_photo(body).await?;
     let at = journal::open(&s.db, &me, id, q.day).await?;
     let own = photo::Entity::find().filter(photo::Column::LessonId.eq(at.lesson.id));
     if own.count(&at.txn).await? >= MOST {

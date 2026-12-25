@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 
 use crate::auth::TELEGRAM;
-use crate::entity::{audit, bot_state, lesson, login, photo, staff, study_group};
+use crate::entity::{album, audit, bot_state, lesson, login, photo, shot, staff, study_group};
 use crate::look::{blue, html, key};
 use crate::timetable::tashkent;
 
@@ -31,8 +31,11 @@ const REPORT: Topic = Topic("hisobot", "Kunlik hisobot", "5350305691942788490");
 const OFFICE: Topic = Topic("boshqaruv", "Xodimlar va sozlamalar", "5348227245599105972");
 const LOGINS: Topic = Topic("kirish", "Kirishlar", "5418115271267197333");
 const PHOTOS: Topic = Topic("rasm", "Vazifa rasmlari", "5310039132297242441");
+const SHOTS: Topic = Topic("lavha", "Darsdan lavhalar", "5368653135101310687");
 const ERRORS: Topic = Topic("xato", "Xatolar", "5377498341074542641");
-const TOPICS: [Topic; 8] = [PEOPLE, STUDY, MONEY, REPORT, OFFICE, LOGINS, PHOTOS, ERRORS];
+const TOPICS: [Topic; 9] = [
+    PEOPLE, STUDY, MONEY, REPORT, OFFICE, LOGINS, PHOTOS, SHOTS, ERRORS,
+];
 
 #[derive(Clone, Copy, PartialEq)]
 struct Topic(&'static str, &'static str, &'static str);
@@ -138,7 +141,10 @@ impl Bot {
     }
     pub(crate) async fn call(&self, method: &str, form: Form) -> Result<Value, Fail> {
         let url = format!("{}/bot{}/{method}", self.api, self.token);
-        let answer = self.http.post(url).multipart(form).send().await?;
+        // 50 MB video 20 soniyada ulgurmaydi.
+        let wait = if method == "sendVideo" { 600 } else { 20 };
+        let ask = self.http.post(url).timeout(Duration::from_secs(wait));
+        let answer = ask.multipart(form).send().await?;
         let mut v: Value = answer.json().await?;
         if v["ok"] == true {
             return Ok(v["result"].take());
@@ -223,7 +229,79 @@ impl Bot {
             self.actions(db, t, before).await?;
         }
         self.logins(db, before).await?;
-        self.photos(db).await
+        self.photos(db).await?;
+        self.shots(db).await
+    }
+    /// Dars lavhasi: guruhga yuklanadi, file_id olingach bazadagi bo'laklari o'chiriladi.
+    async fn shots(&self, db: &DatabaseConnection) -> Result<(), Fail> {
+        let Some(x) = crate::shot::next(db).await? else {
+            return Ok(());
+        };
+        // Katta fayl uzoq ketadi: ikkinchi nusxa navbatni olib, uni qayta yubormasin.
+        put(db, GROUP_TURN, Utc::now().timestamp() + 700).await?;
+        let mut caption = String::new();
+        if let Some(a) = album::Entity::find_by_id(x.album_id).one(db).await? {
+            let group = study_group::Entity::find_by_id(a.group_id).one(db).await?;
+            let group = group.map(|g| g.name).unwrap_or_default();
+            caption = format!("{group}, {}\n{}", a.day.format("%d.%m.%Y"), a.who);
+        }
+        let form = Form::new().text("caption", caption);
+        let file = crate::shot::whole(db, &x).await?;
+        let (method, form) = if x.video {
+            let mut form = form
+                .part("video", file.file_name("dars.mp4").mime_str("video/mp4")?)
+                .text("supports_streaming", "true");
+            for (key, value) in [
+                ("width", x.width),
+                ("height", x.height),
+                ("duration", x.secs),
+            ] {
+                if value > 0 {
+                    form = form.text(key, value.to_string());
+                }
+            }
+            if let Some(cover) = crate::shot::cover(db, &x).await? {
+                form = form.part("thumbnail", Part::bytes(cover).file_name("muqova.jpg"));
+            }
+            ("sendVideo", form)
+        } else {
+            ("sendPhoto", form.part("photo", file.file_name("dars.jpg")))
+        };
+        let text = |v: &Value| v["file_id"].as_str().unwrap_or_default().to_owned();
+        let mut why = "Telegram bu faylni olmadi, boshqasini tanlang";
+        let (file_id, thumb_id) = match self.send(db, SHOTS, method, form).await {
+            // GIF'ni albomga qo'shib bo'lmaydi.
+            Ok(v) if v["animation"].is_object() => {
+                why = "Ovozsiz videoni Telegram GIF deb oldi, ovozlisini tanlang";
+                Default::default()
+            }
+            Ok(v) if x.video => (text(&v["video"]), text(&v["video"]["thumbnail"])),
+            Ok(v) => {
+                let all = v["photo"].as_array().cloned().unwrap_or_default();
+                let small = all.iter().find(|p| p["width"].as_i64() >= Some(300));
+                let last = all.last().map(text).unwrap_or_default();
+                (last.clone(), small.map_or(last, text))
+            }
+            // Bot yoki guruh sozlamasidagi xato: tuzatilguncha kutadi. Qolgani shu faylniki, navbatni to'smaydi.
+            Err(Fail::Refused(e))
+                if !["thread", "chat", "Unauthorized", "Forbidden", "rights"]
+                    .iter()
+                    .any(|w| e.contains(w)) =>
+            {
+                tracing::warn!(shot = x.id, "lavha guruhga ketmadi: {e}");
+                Default::default()
+            }
+            Err(e) => return Err(e),
+        };
+        let mut done = shot::Entity::update_many().filter(shot::Column::Id.eq(x.id));
+        done = if file_id.is_empty() {
+            done.col_expr(shot::Column::Error, Expr::value(why))
+        } else {
+            done.col_expr(shot::Column::FileId, Expr::value(file_id))
+                .col_expr(shot::Column::ThumbId, Expr::value(thumb_id))
+        };
+        done.exec(db).await?;
+        Ok(crate::shot::drop_parts(db, x.id).await?)
     }
 
     /// Soat 21:00 dan keyin, kuniga bir marta.

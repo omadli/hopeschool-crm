@@ -10,6 +10,7 @@ import { addDays, addMonths, DAYS, dayText, monthText, ok, share, time, today, u
 import { PhotoButtons, Photos, shrink } from '../photo';
 import { GroupTag, type Mark, MarkIcon } from '../study';
 import { Card, Empty, Face, Form, Head, Load, Sheet, usePhone, useQuery } from '../ui';
+import { Shots } from './Shots';
 
 const NONE = { came: null, reason: '', grade: null, remark: '' };
 const frozen = (e: Pupil, d: string) => e.pauses.some((p) => p.from <= d && d <= p.to);
@@ -210,6 +211,16 @@ function Grades({ g }: { g: GroupRow }) {
   );
 }
 
+function Moments({ g }: { g: GroupRow }) {
+  const now = today(); const q = useJournal(g.id, { from: addDays(now, -60), to: now }); const [day, setDay] = useState<string>();
+  return (
+    <Load of={q}>{(j) => {
+      const days = past(j); const cur = day && days.includes(day) ? day : days.at(-1); if (!cur) return <Empty>Hali dars bo'lmagan</Empty>;
+      return <><Strip days={days} value={cur} now={j.today} onPick={setDay} /><Box mt="sm"><Shots key={cur} g={g} day={cur} /></Box></>;
+    }}</Load>
+  );
+}
+
 const show = (el: HTMLElement | null) => { if (el && !el.dataset.done) { el.scrollIntoView({ block: 'nearest', inline: 'center' }); el.dataset.done = '1'; } };
 export default function JournalPage() {
   const now = today(); const { q: list, live } = useMyGroups(); const day = useSchedule({ from: now, to: now }); const { get, put } = useQuery(); const { me, can } = useMine(); const phone = usePhone();
@@ -221,7 +232,7 @@ export default function JournalPage() {
         const row = (id: number) => lessons.find((l) => l.group_id === id); const at = (g: GroupRow) => row(g.id)?.start ?? '99';
         const all = [...live].sort((a, b) => at(a).localeCompare(at(b)) || a.name.localeCompare(b.name)); if (!all.length) return <Card><Empty>Guruh yo'q</Empty></Card>;
         first.current ??= (all.find((g) => row(g.id) && !row(g.id)!.marked && at(g) <= time()) ?? all[0]).id;
-        const g = all.find((x) => x.id === Number(get('guruh') ?? first.current)) ?? all[0]; const part = get('qism') === 'baho' ? 'baho' : 'davomat'; const l = row(g.id);
+        const g = all.find((x) => x.id === Number(get('guruh') ?? first.current)) ?? all[0]; const parts = [{ value: 'davomat', label: 'Davomat' }, { value: 'baho', label: 'Vazifa va baho' }, ...(can('xabarlar') ? [{ value: 'lavha', label: 'Lavhalar' }] : [])]; const part = parts.find((p) => p.value === get('qism'))?.value ?? 'davomat'; const l = row(g.id);
         return (
           <>
             <div className="pick" style={{ marginBottom: 12 }}>{all.map((x) => { const t = row(x.id); return (
@@ -230,8 +241,8 @@ export default function JournalPage() {
                 <Row gap={8} mt={4}><Text size="xs" c="dimmed">{t?.start ?? x.plan.start}</Text>{t && <Badge size="sm" variant="light" tt="none" color={t.marked ? 'green' : 'yellow'}>{t.marked ? 'Kiritilgan' : 'Bugun'}</Badge>}</Row>
               </UnstyledButton>); })}</div>
             <Card title={g.name} hint={[!me.teacher && g.teacher, l ? `Bugun ${l.start}–${l.end}, ${l.room}` : "Bugun dars yo'q"].filter(Boolean).join('. ')}>
-              <SegmentedControl mb="md" w={{ base: '100%', sm: 'auto' }} aria-label="Bo'lim" value={part} onChange={(v) => put({ qism: v === 'baho' ? v : null })} data={[{ value: 'davomat', label: 'Davomat' }, { value: 'baho', label: 'Vazifa va baho' }]} />
-              {part === 'baho' ? <Grades key={g.id} g={g} /> : phone ? <DayMarks key={g.id} g={g} /> : <MonthMarks key={g.id} g={g} />}
+              <SegmentedControl mb="md" w={{ base: '100%', sm: 'auto' }} aria-label="Bo'lim" value={part} onChange={(v) => put({ qism: v === 'davomat' ? null : v })} data={parts} />
+              {part === 'lavha' ? <Moments key={g.id} g={g} /> : part === 'baho' ? <Grades key={g.id} g={g} /> : phone ? <DayMarks key={g.id} g={g} /> : <MonthMarks key={g.id} g={g} />}
             </Card>
           </>
         );

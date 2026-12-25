@@ -1,3 +1,4 @@
+import { write } from './bot';
 import { expect, firstSignIn, fits, must, person, school, test, today } from './umumiy';
 
 test('davomat, vazifa va baho', async ({ page }) => {
@@ -62,4 +63,45 @@ test('vazifa rasmi kichrayadi va ota-onaga ko\'rinadi', async ({ page, browser }
   await firstSignIn(p, c.phone, c.password);
   await expect.poll(() => p.locator('.photo img').evaluateAll((x) => x.map((i) => (i as HTMLImageElement).naturalWidth > 0))).toEqual([true]);
   await done();
+});
+
+test('lavhalar: avval saqlanadi, tasdiqlansa ota-onalarga boradi', async ({ page }) => {
+  test.setTimeout(90_000);
+  const s = await school(page); const phone = `998${s.pupils[0].parent_phone}`; const id = 700_000_000 + Number(s.t);
+  // Bitta ota-ona botga ulangan
+  await write(id, { contact: { phone_number: phone, user_id: id } });
+
+  await page.goto(`/davomat?guruh=${s.group.id}&qism=lavha`);
+  const input = page.locator('input[type=file]');
+  const [photo, film] = await page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d')!; x.fillStyle = '#2a6'; x.fillRect(0, 0, 640, 360);
+    const jpg = c.toDataURL('image/jpeg').split(',')[1];
+    // 2,5 MB: uch bo'lakda ketadi. Boshi MP4'niki, brauzer uni ocholmaydi: muqovasiz ham o'tishi kerak.
+    const b = new Uint8Array(2_500_000).fill(65); b.set([0, 0, 0, 24, 102, 116, 121, 112]); let t = ''; for (let i = 0; i < b.length; i += 9000) t += String.fromCharCode(...b.subarray(i, i + 9000));
+    return [jpg, btoa(t)];
+  });
+  await input.setInputFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo, 'base64') }, { name: 'b.mp4', mimeType: 'video/mp4', buffer: Buffer.from(film, 'base64') }]);
+  await expect(page.locator('.shot')).toHaveCount(2);
+  await page.getByLabel('Izoh').fill('Bugun rasm chizdik');
+  const send = page.getByRole('button', { name: 'Ota-onalarga yuborish' });
+  await expect(send).toBeEnabled({ timeout: 60_000 });
+  await fits(page);
+  await send.click();
+  await expect(page.getByRole('dialog').getByText('Bugun rasm chizdik')).toBeVisible();
+  await page.getByRole('button', { name: '1 kishiga yuborish' }).click();
+  await expect(page.getByText('Yuborilgan', { exact: true })).toBeVisible();
+  await expect(send).toHaveCount(0);
+  await expect.poll(async () => (await must(page, 'GET', '/api/letters')).rows.find((r: any) => r.title.includes(s.group.name))?.sent, { timeout: 30_000 }).toBe(1);
+});
+
+test('50 MB dan katta video olinmaydi', async ({ page }) => {
+  const s = await school(page);
+  await page.goto(`/davomat?guruh=${s.group.id}&qism=lavha`);
+  await page.getByRole('button', { name: "Rasm yoki video qo'shish" }).waitFor();
+  await page.evaluate(() => {
+    const f = new File([new Uint8Array(50_000_001)], 'katta.mp4', { type: 'video/mp4' }); const d = new DataTransfer(); d.items.add(f);
+    const i = document.querySelector<HTMLInputElement>('input[type=file]')!; i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.getByText('Video 50 MB dan katta')).toBeVisible();
+  await expect(page.locator('.shot')).toHaveCount(0);
 });

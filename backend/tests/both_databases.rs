@@ -152,6 +152,7 @@ async fn works_the_same_on_both_databases() {
     group_chat(&db, &mut owner, &study).await;
     parents_bot(&db, &mut owner, &study).await;
     letters(&db, &mut owner, &study).await;
+    shots(&db, &mut owner, &study).await;
     todos(&db, &mut owner).await;
     telegram_cabinet(&db, &mut owner).await;
     till(&apps, &mut owner, &study).await;
@@ -2363,6 +2364,7 @@ impl Fake {
                 json!({"ok": true, "result": match method.as_str() {
                     "createForumTopic" => json!({"message_thread_id": n + 100}),
                     "sendPhoto" => json!({"photo": [{"file_id": "kichik"}, {"file_id": format!("rasm-{n}")}]}),
+                    "sendVideo" => json!({"video": {"file_id": format!("video-{n}"), "thumbnail": {"file_id": "muqova"}}}),
                     "getFile" => json!({"file_path": "photos/1.jpg"}),
                     _ => json!({}),
                 }})
@@ -2396,7 +2398,7 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let calls = fake.calls.lock().unwrap().clone();
     let count = |m: &str| calls.iter().filter(|c| c.0 == m).count();
-    assert_eq!((count("createForumTopic"), count("sendMessage")), (8, 0));
+    assert_eq!((count("createForumTopic"), count("sendMessage")), (9, 0));
     while crm::entity::photo::Entity::find()
         .filter(crm::entity::photo::Column::FileId.is_null())
         .count(db)
@@ -3316,6 +3318,199 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     // Bloklagan ota-ona keyingi tekshiruvlar uchun qaytadi.
     let sql = "UPDATE chat SET off_at = NULL";
     db.execute_unprepared(sql).await.unwrap();
+}
+
+/// Lavhalar: bo'laklab yuklanadi, tasdiqlangandagina ota-onalarga bitta albom bo'lib, bir marta boradi.
+async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
+    use crm::{bot::Bot, letter};
+    let (fake, url) = Fake::start().await;
+    let bot = Arc::new(Bot::new(&url, "TOKEN", Some(-100)).unwrap());
+    let app = router(AppState {
+        db: db.clone(),
+        webhook_secret: "sir".into(),
+        behind_proxy: true,
+        bot: Some(bot.clone()),
+        site_key: None,
+    });
+    let mut ali = Browser::new(&app, "10.0.0.7");
+    assert_eq!(ali.login("910000000", PASSWORD).await, OK);
+    let mut vali = Browser::new(&app, "10.0.0.8");
+    let oila = s.id_of(owner, "Oila").await;
+    let day = crm::timetable::today();
+    let uri = format!("/api/groups/{oila}/shots?day={day}");
+    let form = |video: bool, size: usize| json!({"video": video, "size": size, "width": 640, "height": 360, "secs": 7});
+    let group = || async { bot.tick(db, chrono::TimeDelta::zero()).await.unwrap() };
+    let people = || async { letter::tick(db, &bot, chrono::Utc::now()).await.unwrap() };
+    db.execute_unprepared("DELETE FROM letter_to; DELETE FROM letter")
+        .await
+        .unwrap();
+
+    // Chegaralar: 50 MB dan katta, kelajakdagi kun, begona o'qituvchi, kirmagan odam.
+    assert_eq!(ali.send("POST", &uri, form(true, 50_000_001)).await.0, BAD);
+    let late = format!("/api/groups/{oila}/shots?day={}", day + Days::new(1));
+    assert_eq!(ali.send("POST", &late, form(true, 9)).await.0, BAD);
+    assert_eq!(vali.get(&uri).await.0, StatusCode::UNAUTHORIZED);
+    let (_, all) = owner.get("/api/groups").await;
+    let all = all.as_array().unwrap();
+    let other = &all.iter().find(|g| g["teacher"] != "Ali").unwrap()["id"];
+    let other = format!("/api/groups/{other}/shots?day={day}");
+    assert_eq!(ali.send("POST", &other, form(true, 9)).await.0, MISSING);
+
+    // Video ikki bo'lakda, ikkinchisi oldin kelsa ham.
+    let mut film = b"\0\0\0\x18ftypmp42".to_vec();
+    film.resize(900_005, 7);
+    film.extend(b"OXIRI");
+    let (status, video) = ali.send("POST", &uri, form(true, film.len())).await;
+    assert_eq!(status, OK, "{video}");
+    let part = |id: &Value, n: i32| format!("/api/shots/{id}/parts/{n}");
+    let put =
+        async |b: &Browser, uri: String, bytes: &[u8]| b.raw("PUT", &uri, bytes.to_vec()).await.0;
+    assert_eq!(put(&ali, part(&video, 1), &film[..10]).await, BAD);
+    assert_eq!(put(&ali, part(&video, 3), b"x").await, BAD);
+    assert_eq!(put(&ali, part(&video, 1), &vec![7; 900_000]).await, BAD);
+    assert_eq!(put(&ali, part(&video, 2), &film[900_000..]).await, OK);
+    group().await;
+    assert!(fake.take("sendVideo").is_empty(), "to'liq kelmagan");
+    assert_eq!(ali.get(&uri).await.1[0]["shots"][0]["thumb"], false);
+    assert_eq!(put(&ali, part(&video, 0), &picture(9, 9)).await, OK);
+    assert_eq!(ali.get(&uri).await.1[0]["shots"][0]["thumb"], true);
+    for _ in 0..2 {
+        assert_eq!(put(&ali, part(&video, 1), &film[..900_000]).await, OK);
+    }
+    let (_, list) = ali.get(&uri).await;
+    let album = list[0]["id"].clone();
+    let send = format!("/api/albums/{album}/send");
+    let note = format!("/api/albums/{album}");
+    assert_eq!(ali.send("POST", &send, json!({})).await.0, CONFLICT);
+
+    // Guruhga yuklanadi, bazada faqat file_id qoladi.
+    group().await;
+    let sent = fake.take("sendVideo");
+    assert_eq!(sent.len(), 1);
+    assert!(
+        sent[0].contains("Oila") && sent[0].contains("OXIRI") && sent[0].contains("muqova.jpg")
+    );
+    let left = crm::entity::shot_part::Entity::find().count(db).await;
+    assert_eq!(left.unwrap(), 0);
+    let one = format!("/api/shots/{video}");
+    assert_eq!(ali.raw("GET", &one, vec![]).await.1, b"telegramdagi rasm");
+    assert_eq!(put(&ali, part(&video, 1), &film[..900_000]).await, CONFLICT);
+
+    // Ovozsiz video GIF bo'lib qoladi: albomga kirmaydi, sababi aytiladi.
+    let (_, mute) = ali.send("POST", &uri, form(true, 20)).await;
+    assert_eq!(put(&ali, part(&mute, 1), &film[..20]).await, OK);
+    let gif = json!({"ok": true, "result": {"animation": {"file_id": "gif"}, "document": {}}});
+    *fake.next.lock().unwrap() = Some(gif);
+    group().await;
+    let (_, list) = ali.get(&uri).await;
+    let why = list[0]["shots"][1]["error"].to_string();
+    assert!(why.contains("GIF"), "{list}");
+    let gone = format!("/api/shots/{mute}");
+    assert_eq!(ali.send("DELETE", &gone, json!({})).await.0, OK);
+
+    // Rasm va Telegram olmagan fayl. Olinmagani turganda yuborilmaydi.
+    let mut add = async || {
+        let (status, id) = ali.send("POST", &uri, form(false, 500)).await;
+        assert_eq!(status, OK, "{id}");
+        id
+    };
+    let (photo, broken) = (add().await, add().await);
+    let shot = picture(9, 9);
+    // Rasm hajmi e'lon qilinganidek bo'lishi shart.
+    assert_eq!(put(&ali, part(&photo, 1), &shot).await, BAD);
+    let sql = format!("UPDATE shot SET size = {} WHERE video = FALSE", shot.len());
+    db.execute_unprepared(&sql).await.unwrap();
+    assert_eq!(put(&ali, part(&photo, 1), &shot).await, OK);
+    group().await;
+    assert_eq!(put(&ali, part(&broken, 1), &shot).await, OK);
+    let no = json!({"ok": false, "description": "Bad Request: PHOTO_INVALID_DIMENSIONS"});
+    *fake.next.lock().unwrap() = Some(no);
+    group().await;
+    let (_, list) = ali.get(&uri).await;
+    assert_eq!(list[0]["shots"].as_array().unwrap().len(), 3, "{list}");
+    assert!(
+        list[0]["shots"][2]["error"].to_string().contains("olmadi"),
+        "{list}"
+    );
+    assert_eq!(ali.send("POST", &send, json!({})).await.0, CONFLICT);
+    let gone = format!("/api/shots/{broken}");
+    assert_eq!(ali.send("DELETE", &gone, json!({})).await.0, OK);
+
+    // Izoh yoziladi, lekin tasdiqlanmaguncha hech kimga bormaydi.
+    let body = json!({"note": " Bugun <o'yin> \u{1}bo'ldi "});
+    assert_eq!(ali.send("PUT", &note, body).await.0, OK);
+    people().await;
+    fake.take("sendVideo");
+    let (a, b) = {
+        let mut twin = Browser::new(&app, "10.0.0.7");
+        twin.cookie.clone_from(&ali.cookie);
+        tokio::join!(
+            ali.send("POST", &send, json!({})),
+            twin.send("POST", &send, json!({}))
+        )
+    };
+    let mut both = [a.0, b.0];
+    both.sort();
+    assert_eq!(both, [OK, CONFLICT], "{a:?} {b:?}");
+    people().await;
+    people().await;
+    let got = fake.take("sendMediaGroup");
+    assert_eq!(got.len(), 2, "{got:?}"); // ota-ona ikkita Telegram'da
+    for m in &got {
+        assert_eq!(m.matches("Bugun &lt;o'yin&gt; bo'ldi").count(), 1, "{m}");
+        assert!(
+            m.contains("video-") && m.contains("rasm-") && m.contains("Oila"),
+            "{m}"
+        );
+    }
+    // Yuborilgani o'zgarmaydi, keyingisi yangi albom. Bittasi o'zi boradi, albom emas.
+    assert_eq!(
+        ali.send("PUT", &note, json!({"note": "x"})).await.0,
+        CONFLICT
+    );
+    assert_eq!(ali.send("DELETE", &one, json!({})).await.0, CONFLICT);
+    let small = &film[..20];
+    let (_, next) = ali.send("POST", &uri, form(true, 20)).await;
+    assert_eq!(put(&ali, part(&next, 1), small).await, OK);
+    group().await;
+    fake.take("");
+    let (_, list) = ali.get(&uri).await;
+    assert_eq!(list.as_array().unwrap().len(), 2, "{list}");
+    let send = format!("/api/albums/{}/send", list[0]["id"]);
+    assert_eq!(ali.send("POST", &send, json!({})).await.0, OK);
+    people().await;
+    let got = fake.take("sendVideo");
+    assert!(got.len() == 2 && got[0].contains("video-"), "{got:?}");
+    let (_, page) = ali.get("/api/letters").await;
+    assert_eq!(
+        (&page["rows"][0]["sent"], &page["rows"][1]["sent"]),
+        (&json!(2), &json!(2)),
+        "{page}"
+    );
+
+    // Qabul xodimi (jurnalni faqat ko'radi) ham qo'sha oladi, xabar huquqi yo'q odam qo'sha olmaydi.
+    let mut role = async |can: Value| {
+        let body =
+            json!({"name": format!("Lavhachi {can}").replace('"', ""), "note": "", "can": can});
+        let (status, id) = owner.send("POST", "/api/roles", body).await;
+        assert_eq!(status, OK, "{id}");
+        id
+    };
+    let desk = role(json!({"davomat": 1, "xabarlar": 2})).await;
+    let mute = role(json!({"davomat": 2})).await;
+    for (phone, role, want) in [
+        ("966660011", &desk, OK),
+        ("966660012", &mute, StatusCode::FORBIDDEN),
+    ] {
+        let body = json!({"name": "Lavhachi", "phone": phone, "role_id": role, "branch_id": null, "password": "vaqtincha-1"});
+        let (status, got) = owner.send("POST", "/api/staff", body).await;
+        assert_eq!(status, OK, "{got}");
+        assert_eq!(vali.login(phone, "vaqtincha-1").await, OK);
+        let body = json!({"old": "vaqtincha-1", "new": PASSWORD});
+        let (status, got) = vali.send("POST", "/api/me/password", body).await;
+        assert_eq!(status, OK, "{got}");
+        assert_eq!(vali.send("POST", &uri, form(true, 20)).await.0, want);
+    }
 }
 
 /// Eslatma: faqat egasi va bergan odam ko'radi, vaqti kelganda bir marta boradi, takrorlanadigani davom etadi.

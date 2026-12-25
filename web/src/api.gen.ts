@@ -25,6 +25,32 @@ import type {
 
 import { http } from './http';
 import type { ErrorType } from './http';
+export interface AlbumForm {
+  note: string;
+}
+
+export interface ShotRow {
+  /** Telegram olmagan bo'lsa, sababi */
+  error: string;
+  id: number;
+  /** Telegram'ga yuklangan, yuborsa bo'ladi */
+  ready: boolean;
+  /** Video uzunligi */
+  secs: number;
+  /** Kichik ko'rinishi bor. Brauzer ocholmagan videoda bo'lmasligi mumkin */
+  thumb: boolean;
+  video: boolean;
+}
+
+export interface AlbumRow {
+  id: number;
+  note: string;
+  /** @nullable */
+  sent_at?: string | null;
+  shots: ShotRow[];
+  who: string;
+}
+
 export interface Archive {
   archived: boolean;
 }
@@ -1675,6 +1701,15 @@ export interface SendForm {
   source?: number | null;
 }
 
+export interface ShotForm {
+  height: number;
+  secs: number;
+  /** Bayt */
+  size: number;
+  video: boolean;
+  width: number;
+}
+
 export interface SiteBranch {
   address: string;
   id: number;
@@ -2069,6 +2104,14 @@ export type AddPhotoParams = {
   day: string;
 };
 
+export type ShotsParams = {
+  day: string;
+};
+
+export type AddShotParams = {
+  day: string;
+};
+
 export type SuggestParams = {
   from: string;
   /** Ko'pi bilan 62 kun */
@@ -2345,6 +2388,147 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getSaveAlbumUrl = (id: number,) => {
+
+
+
+
+  return `/api/albums/${id}`
+}
+
+export const saveAlbum = async (id: number,
+    albumForm: AlbumForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getSaveAlbumUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(albumForm)
+  }
+);}
+
+
+
+
+
+export const getSaveAlbumMutationKey = () => ['saveAlbum'] as const;
+
+export const getSaveAlbumMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveAlbum>>, TError,SaveAlbumMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveAlbum>>, TError,SaveAlbumMutationVariables, TContext> => {
+
+const mutationKey = getSaveAlbumMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveAlbum>>, SaveAlbumMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveAlbum(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveAlbumMutationResult = NonNullable<Awaited<ReturnType<typeof saveAlbum>>>
+    export type SaveAlbumMutationBody = AlbumForm
+    export type SaveAlbumMutationError = ErrorType<ErrorBody>
+    export type SaveAlbumMutationVariables = {id: number;data: AlbumForm}
+
+    export const useSaveAlbum = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveAlbum>>, TError,SaveAlbumMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveAlbum>>,
+        TError,
+        SaveAlbumMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveAlbumMutationOptions(options), queryClient);
+    }
+
+export const getSendAlbumUrl = (id: number,) => {
+
+
+
+
+  return `/api/albums/${id}/send`
+}
+
+/**
+ * @summary Tasdiqlangach chaqiriladi. Xabarlar navbatiga qo'yiladi, tarixi ham o'sha yerda.
+ */
+export const sendAlbum = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getSendAlbumUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSendAlbumMutationKey = () => ['sendAlbum'] as const;
+
+export const getSendAlbumMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAlbum>>, TError,SendAlbumMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendAlbum>>, TError,SendAlbumMutationVariables, TContext> => {
+
+const mutationKey = getSendAlbumMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendAlbum>>, SendAlbumMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  sendAlbum(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendAlbumMutationResult = NonNullable<Awaited<ReturnType<typeof sendAlbum>>>
+
+    export type SendAlbumMutationError = ErrorType<ErrorBody>
+    export type SendAlbumMutationVariables = {id: number}
+
+    /** @summary Tasdiqlangach chaqiriladi. Xabarlar navbatiga qo'yiladi, tarixi ham o'sha yerda. */
+export const useSendAlbum = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAlbum>>, TError,SendAlbumMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendAlbum>>,
+        TError,
+        SendAlbumMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendAlbumMutationOptions(options), queryClient);
+    }
 
 export const getActionsUrl = (params?: ActionsParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -5650,6 +5834,201 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdatePlanMutationOptions(options), queryClient);
+    }
+
+export const getShotsUrl = (id: number,
+    params: ShotsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/groups/${id}/shots?${stringifiedParams}` : `/api/groups/${id}/shots`
+}
+
+/**
+ * @summary Bir kunning lavhalari: yuborilmagani bittadan ortiq bo'lmaydi.
+ */
+export const shots = async (id: number,
+    params: ShotsParams, options?: Parameters<typeof http>[1]): Promise<AlbumRow[]> => {
+
+  return http<AlbumRow[]>(getShotsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getShotsQueryKey = (id: number,
+    params?: ShotsParams,) => {
+    const queryKey = [
+    `/api/groups/${id}/shots`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof shots>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getShotsQueryOptions = <TData = Awaited<ReturnType<typeof shots>>, TError = ErrorType<ErrorBody>>(id: number,
+    params: ShotsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shots>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getShotsQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof shots>>> = ({ signal }) => shots(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof shots>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shots>>, TError> }
+}
+
+export type ShotsQueryResult = NonNullable<Awaited<ReturnType<typeof shots>>>
+export type ShotsQueryError = ErrorType<ErrorBody>
+
+
+/** @summary Bir kunning lavhalari: yuborilmagani bittadan ortiq bo'lmaydi. */
+export function useShots<TData = Awaited<ReturnType<typeof shots>>, TError = ErrorType<ErrorBody>>(
+ id: number,
+    params: ShotsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof shots>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof shots>>,
+          TError,
+          Awaited<ReturnType<typeof shots>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shots>>, TError> }
+/** @summary Bir kunning lavhalari: yuborilmagani bittadan ortiq bo'lmaydi. */
+export function useShots<TData = Awaited<ReturnType<typeof shots>>, TError = ErrorType<ErrorBody>>(
+ id: number,
+    params: ShotsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shots>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof shots>>,
+          TError,
+          Awaited<ReturnType<typeof shots>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shots>>, TError> }
+/** @summary Bir kunning lavhalari: yuborilmagani bittadan ortiq bo'lmaydi. */
+export function useShots<TData = Awaited<ReturnType<typeof shots>>, TError = ErrorType<ErrorBody>>(
+ id: number,
+    params: ShotsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shots>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shots>>, TError> }
+/** @summary Bir kunning lavhalari: yuborilmagani bittadan ortiq bo'lmaydi. */
+export function useShots<TData = Awaited<ReturnType<typeof shots>>, TError = ErrorType<ErrorBody>>(
+ id: number,
+    params: ShotsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shots>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shots>>, TError> } {
+
+  const queryOptions = getShotsQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shots>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAddShotUrl = (id: number,
+    params: AddShotParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/groups/${id}/shots?${stringifiedParams}` : `/api/groups/${id}/shots`
+}
+
+export const addShot = async (id: number,
+    shotForm: ShotForm,
+    params: AddShotParams, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getAddShotUrl(id,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(shotForm)
+  }
+);}
+
+
+
+
+
+export const getAddShotMutationKey = () => ['addShot'] as const;
+
+export const getAddShotMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addShot>>, TError,AddShotMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof addShot>>, TError,AddShotMutationVariables, TContext> => {
+
+const mutationKey = getAddShotMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addShot>>, AddShotMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  addShot(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddShotMutationResult = NonNullable<Awaited<ReturnType<typeof addShot>>>
+    export type AddShotMutationBody = ShotForm
+    export type AddShotMutationError = ErrorType<ErrorBody>
+    export type AddShotMutationVariables = {id: number;data: ShotForm;params: AddShotParams}
+
+    export const useAddShot = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addShot>>, TError,AddShotMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addShot>>,
+        TError,
+        AddShotMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddShotMutationOptions(options), queryClient);
     }
 
 export const getSuggestUrl = (id: number,
@@ -10114,6 +10493,251 @@ export const useEndSession = <TError = ErrorType<ErrorBody>,
         TContext
       > => {
       return useMutation(getEndSessionMutationOptions(options), queryClient);
+    }
+
+export const getShotUrl = (id: number,) => {
+
+
+
+
+  return `/api/shots/${id}`
+}
+
+/**
+ * @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi.
+ */
+export const shot = async (id: number, options?: Parameters<typeof http>[1]): Promise<Blob> => {
+
+  return http<Blob>(getShotUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getShotQueryKey = (id: number,) => {
+    const queryKey = [
+    `/api/shots/${id}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof shot>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getShotQueryOptions = <TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getShotQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof shot>>> = ({ signal }) => shot(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> }
+}
+
+export type ShotQueryResult = NonNullable<Awaited<ReturnType<typeof shot>>>
+export type ShotQueryError = ErrorType<ErrorBody>
+
+
+/** @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
+export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof shot>>,
+          TError,
+          Awaited<ReturnType<typeof shot>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> }
+/** @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
+export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof shot>>,
+          TError,
+          Awaited<ReturnType<typeof shot>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> }
+/** @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
+export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> }
+/** @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
+export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> } {
+
+  const queryOptions = getShotQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRemoveShotUrl = (id: number,) => {
+
+
+
+
+  return `/api/shots/${id}`
+}
+
+export const removeShot = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getRemoveShotUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveShotMutationKey = () => ['removeShot'] as const;
+
+export const getRemoveShotMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeShot>>, TError,RemoveShotMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeShot>>, TError,RemoveShotMutationVariables, TContext> => {
+
+const mutationKey = getRemoveShotMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeShot>>, RemoveShotMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removeShot(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveShotMutationResult = NonNullable<Awaited<ReturnType<typeof removeShot>>>
+
+    export type RemoveShotMutationError = ErrorType<ErrorBody>
+    export type RemoveShotMutationVariables = {id: number}
+
+    export const useRemoveShot = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeShot>>, TError,RemoveShotMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeShot>>,
+        TError,
+        RemoveShotMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveShotMutationOptions(options), queryClient);
+    }
+
+export const getAddPartUrl = (id: number,
+    n: number,) => {
+
+
+
+
+  return `/api/shots/${id}/parts/${n}`
+}
+
+/**
+ * @summary Qayta yuborilgan bo'lak o'zining o'rniga yoziladi: internet uzilsa, davom etaveradi.
+ */
+export const addPart = async (id: number,
+    n: number,
+    addPartBody: Blob, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getAddPartUrl(id,n),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: addPartBody
+  }
+);}
+
+
+
+
+
+export const getAddPartMutationKey = () => ['addPart'] as const;
+
+export const getAddPartMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addPart>>, TError,AddPartMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof addPart>>, TError,AddPartMutationVariables, TContext> => {
+
+const mutationKey = getAddPartMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addPart>>, AddPartMutationVariables> = (props) => {
+          const {id,n,data} = props ?? {};
+
+          return  addPart(id,n,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddPartMutationResult = NonNullable<Awaited<ReturnType<typeof addPart>>>
+    export type AddPartMutationBody = Blob
+    export type AddPartMutationError = ErrorType<ErrorBody>
+    export type AddPartMutationVariables = {id: number;n: number;data: Blob}
+
+    /** @summary Qayta yuborilgan bo'lak o'zining o'rniga yoziladi: internet uzilsa, davom etaveradi. */
+export const useAddPart = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addPart>>, TError,AddPartMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addPart>>,
+        TError,
+        AddPartMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddPartMutationOptions(options), queryClient);
     }
 
 export const getPeopleUrl = () => {

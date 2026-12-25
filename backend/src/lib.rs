@@ -18,6 +18,7 @@ pub mod panel;
 pub mod photo;
 pub mod relief;
 pub mod settings;
+pub mod shot;
 pub mod site;
 pub mod spend;
 pub mod staff;
@@ -140,6 +141,11 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(journal::save_homework))
         .routes(routes!(journal::save_taught))
         .routes(routes!(photo::add_photo))
+        .routes(routes!(shot::shots, shot::add_shot))
+        .routes(routes!(shot::add_part))
+        .routes(routes!(shot::shot, shot::remove_shot))
+        .routes(routes!(shot::save_album))
+        .routes(routes!(shot::send_album))
         .routes(routes!(photo::photo, photo::remove_photo))
         .routes(routes!(journal::student_marks))
         .routes(routes!(journal::risks))

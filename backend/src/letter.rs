@@ -15,7 +15,7 @@ use crate::{
     audit::{self, Kind, PAGE},
     auth::{Area, Me},
     bot::{Bot, Fail},
-    entity::{chat, enroll, letter, letter_to, student, study_group},
+    entity::{album, chat, enroll, letter, letter_to, shot, student, study_group},
     groups,
     look::BOLD,
     notice, settings, students,
@@ -190,12 +190,18 @@ pub async fn send_letter(
         return Err(ApiError::Conflict("Bu xabar hozirgina yuborildi"));
     }
     let what = format!("Xabar yuborildi: {}, {} kishiga", f.title, f.chats.len());
-    save(&txn, &me, text, f).await?;
+    save(&txn, &me, text, f, None).await?;
     audit::write(&txn, Some(&me), Kind::Add, what, vec![text.to_owned()]).await?;
     Ok(txn.commit().await?)
 }
 
-async fn save<C: ConnectionTrait>(db: &C, me: &Me, text: &str, f: Found) -> Result<(), DbErr> {
+async fn save<C: ConnectionTrait>(
+    db: &C,
+    me: &Me,
+    text: &str,
+    f: Found,
+    album_id: Option<i64>,
+) -> Result<(), DbErr> {
     let row = letter::ActiveModel {
         staff_id: Set(me.staff_id),
         branch_id: Set(me.branch_id),
@@ -204,6 +210,7 @@ async fn save<C: ConnectionTrait>(db: &C, me: &Me, text: &str, f: Found) -> Resu
         text: Set(text.to_owned()),
         missed: Set(i32::try_from(f.missed.len()).unwrap_or(i32::MAX)),
         at: Set(Utc::now()),
+        album_id: Set(album_id),
         ..Default::default()
     };
     let id = row.insert(db).await?.id;
@@ -258,7 +265,30 @@ pub async fn announce<C: ConnectionTrait>(
         lines.push(format!("va yana {more} ta dars, jadvali kabinetda"));
     }
     let text = format!("{head}\n\n{}", lines.join("\n"));
-    Ok(save(db, me, &text, f).await?)
+    Ok(save(db, me, &text, f, None).await?)
+}
+/// Dars lavhalarini guruhdagi ota-onalarga navbatga qo'yadi. Qaytadi: necha kishiga.
+pub async fn share<C: ConnectionTrait>(
+    db: &C,
+    me: &Me,
+    a: &album::Model,
+    title: String,
+) -> Result<usize, ApiError> {
+    let to = Target {
+        scope: Scope::Guruhlar,
+        ids: vec![a.group_id],
+        side: Side::Ota,
+    };
+    let mut f = find(db, me, &to).await?;
+    if f.chats.is_empty() {
+        return Err(ApiError::Conflict(
+            "Bu guruhda ota-onalar hali botga ulanmagan",
+        ));
+    }
+    f.title = title;
+    let people = f.chats.len();
+    save(db, me, &a.note, f, Some(a.id)).await?;
+    Ok(people)
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -350,6 +380,13 @@ pub async fn letters(
     }))
 }
 
+fn letter_text(center: &str, l: &letter::Model, t: &letter_to::Model) -> String {
+    format!(
+        "{BOLD}📣 {center}\n\n{}\n\n👤 {}\n💬 Shu yerga yozsangiz, javobingiz yetkaziladi",
+        l.text.replace("{ism}", &t.names),
+        l.who
+    )
+}
 /// Navbatdagilarni yuboradi. Bitta odamga ketmasa, qolganlari kutib qolmaydi.
 pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
     let started = std::time::Instant::now();
@@ -372,12 +409,26 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
             break;
         }
         let row = || letter_to::Entity::update_many().filter(letter_to::Column::Id.eq(t.id));
-        let text = format!(
-            "{BOLD}📣 {center}\n\n{}\n\n👤 {}\n💬 Shu yerga yozsangiz, javobingiz yetkaziladi",
-            l.text.replace("{ism}", &t.names),
-            l.who
-        );
-        match notice::send(bot, t.telegram_id, &text, &[], None, now).await {
+        let sent = if let Some(id) = l.album_id {
+            let own = shot::Entity::find().filter(shot::Column::AlbumId.eq(id));
+            let own = own.order_by_asc(shot::Column::Id).all(db).await?;
+            let media = own.into_iter().map(|x| notice::Media {
+                video: x.video,
+                file_id: x.file_id.unwrap_or_default(),
+            });
+            let note = if l.text.is_empty() {
+                String::new()
+            } else {
+                format!("\n\n{}", l.text)
+            };
+            let text = format!("{BOLD}🖼 {}{note}\n\n👤 {}", l.title, l.who);
+            let media: Vec<_> = media.collect();
+            notice::show(bot, || notice::plain(t.telegram_id, now), &media, &text).await
+        } else {
+            let text = letter_text(&center, &l, &t);
+            notice::send(bot, t.telegram_id, &text, &[], None, now).await
+        };
+        match sent {
             Ok(()) => {
                 row()
                     .col_expr(letter_to::Column::SentAt, Expr::value(Utc::now()))

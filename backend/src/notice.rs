@@ -236,6 +236,44 @@ async fn compose(
     })
 }
 
+pub(crate) struct Media {
+    pub video: bool,
+    pub file_id: String,
+}
+/// Kechasi ovozsiz.
+pub(crate) fn plain(to: i64, now: DateTime<Utc>) -> Form {
+    let hour = (now + chrono::Duration::hours(5)).hour();
+    let quiet = !(7..22).contains(&hour);
+    Form::new()
+        .text("chat_id", to.to_string())
+        .text("disable_notification", quiet.to_string())
+        .text("parse_mode", "HTML")
+}
+/// Bittasi o'zi, ko'pi bitta albom bo'lib boradi. Albomga tugma qo'yib bo'lmaydi, Telegram ruxsat bermaydi.
+pub(crate) async fn show(
+    bot: &Bot,
+    form: impl Fn() -> Form,
+    media: &[Media],
+    text: &str,
+) -> Result<(), Fail> {
+    let caption = html(text);
+    let kind = |m: &Media| if m.video { "video" } else { "photo" };
+    let got = if let [one] = media {
+        let form = form()
+            .text(kind(one), one.file_id.clone())
+            .text("caption", caption);
+        let method = if one.video { "sendVideo" } else { "sendPhoto" };
+        bot.call(method, form).await
+    } else {
+        let list = media.iter().enumerate().map(|(i, m)| {
+            let caption = if i == 0 { caption.as_str() } else { "" };
+            json!({"type": kind(m), "media": m.file_id, "caption": caption, "parse_mode": "HTML"})
+        });
+        let list = json!(list.collect::<Vec<_>>()).to_string();
+        bot.call("sendMediaGroup", form().text("media", list)).await
+    };
+    got.map(|_| ())
+}
 pub(crate) async fn send(
     bot: &Bot,
     to: i64,
@@ -244,18 +282,9 @@ pub(crate) async fn send(
     open: Option<Value>,
     now: DateTime<Utc>,
 ) -> Result<(), Fail> {
-    // Kechasi ovozsiz.
-    let hour = (now + chrono::Duration::hours(5)).hour();
-    let quiet = !(7..22).contains(&hour);
-    let plain = || {
-        Form::new()
-            .text("chat_id", to.to_string())
-            .text("disable_notification", quiet.to_string())
-            .text("parse_mode", "HTML")
-    };
     let form = || match &open {
-        Some(button) => plain().text("reply_markup", button.to_string()),
-        None => plain(),
+        Some(button) => plain(to, now).text("reply_markup", button.to_string()),
+        None => plain(to, now),
     };
     // Rasm tagidagi yozuv 1024 belgidan oshmaydi.
     let short = text.encode_utf16().count() <= 1000;
@@ -263,23 +292,19 @@ pub(crate) async fn send(
         let form = form().text("text", html(text));
         bot.call("sendMessage", form).await?;
     }
-    let caption = if short { html(text) } else { String::new() };
-    let got = match photos {
-        [] => return Ok(()),
-        [one] => {
-            let form = form().text("photo", one.clone()).text("caption", caption);
-            bot.call("sendPhoto", form).await
-        }
-        many => {
-            let list = many.iter().enumerate().map(|(i, id)| {
-                let caption = if i == 0 { caption.as_str() } else { "" };
-                json!({"type": "photo", "media": id, "caption": caption, "parse_mode": "HTML"})
-            });
-            let list = json!(list.collect::<Vec<_>>()).to_string();
-            // Bir nechta rasmga tugma qo'yib bo'lmaydi, Telegram ruxsat bermaydi.
-            bot.call("sendMediaGroup", plain().text("media", list))
-                .await
-        }
+    if photos.is_empty() {
+        return Ok(());
+    }
+    let media = photos.iter().map(|id| Media {
+        video: false,
+        file_id: id.clone(),
+    });
+    let media: Vec<_> = media.collect();
+    let caption = if short { text } else { "" };
+    let got = if media.len() == 1 {
+        show(bot, form, &media, caption).await
+    } else {
+        show(bot, || plain(to, now), &media, caption).await
     };
     match got {
         // Bot almashgan bo'lsa, eski file_id ishlamaydi: vazifa matni baribir borsin.
@@ -290,7 +315,7 @@ pub(crate) async fn send(
                 .await?;
             Ok(())
         }
-        other => other.map(|_| ()),
+        other => other,
     }
 }
 

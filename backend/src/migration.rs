@@ -28,6 +28,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0017),
             Box::new(M0018),
             Box::new(M0019),
+            Box::new(M0020),
         ]
     }
 }
@@ -938,6 +939,66 @@ impl MigrationTrait for M0013 {
             "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
             "CREATE INDEX ix_expense_day ON expense (day)",
             "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0020;
+
+impl MigrationName for M0020 {
+    fn name(&self) -> &str {
+        "m0020_lavhalar"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0020 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let album = Table::create()
+            .table("album")
+            .col(id())
+            .col(big_integer("group_id"))
+            .col(date("day"))
+            .col(string("who"))
+            .col(text("note"))
+            .col(timestamp_with_time_zone_null("sent_at"))
+            .foreign_key(&mut link("group_id", "study_group"))
+            .to_owned();
+        let shot = Table::create()
+            .table("shot")
+            .col(id())
+            .col(big_integer("album_id"))
+            .col(boolean("video"))
+            .col(integer("size"))
+            .col(integer("width"))
+            .col(integer("height"))
+            .col(integer("secs"))
+            .col(string_null("file_id"))
+            .col(string("thumb_id").default(""))
+            .col(text("error"))
+            .col(timestamp_with_time_zone("at"))
+            .foreign_key(&mut link("album_id", "album"))
+            .to_owned();
+        let part = Table::create()
+            .table("shot_part")
+            .col(big_integer("shot_id"))
+            .col(integer("n"))
+            .col(blob("bytes"))
+            .primary_key(Index::create().col("shot_id").col("n"))
+            .foreign_key(&mut link("shot_id", "shot"))
+            .to_owned();
+        for table in [album, shot, part] {
+            m.create_table(table).await?;
+        }
+        for sql in [
+            "CREATE INDEX ix_album_group ON album (group_id, day)",
+            // Bitta darsda yuborilmagan albom bitta.
+            "CREATE UNIQUE INDEX ux_album_draft ON album (group_id, day) WHERE sent_at IS NULL",
+            "CREATE INDEX ix_shot_album ON shot (album_id)",
+            "ALTER TABLE letter ADD COLUMN album_id BIGINT",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

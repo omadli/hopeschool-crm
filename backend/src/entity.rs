@@ -571,6 +571,60 @@ pub mod lead_event {
     }
     no_relations!();
 }
+/// Bir darsning lavhalari. Yuborilgach o'zgarmaydi.
+pub mod album {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "album")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub group_id: i64,
+        pub day: Date,
+        pub who: String,
+        pub note: String,
+        pub sent_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+pub mod shot {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "shot")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub album_id: i64,
+        pub video: bool,
+        pub size: i32,
+        pub width: i32,
+        pub height: i32,
+        pub secs: i32,
+        /// Telegram bergan raqam, guruhga yuklangach yoziladi
+        pub file_id: Option<String>,
+        /// Kichik ko'rinishi: bot 20 MB dan katta faylni qaytarib ololmaydi
+        pub thumb_id: String,
+        pub error: String,
+        pub at: DateTimeUtc,
+    }
+    no_relations!();
+}
+/// Fayl bo'laklari: Telegram'ga yuklanguncha turadi.
+pub mod shot_part {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "shot_part")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub shot_id: i64,
+        /// 0: video muqovasi, 1 dan boshlab faylning o'zi
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub n: i32,
+        #[sea_orm(column_type = "Blob")]
+        pub bytes: Vec<u8>,
+    }
+    no_relations!();
+}
 pub mod letter {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -588,6 +642,8 @@ pub mod letter {
         /// Botga ulanmagani uchun yetmagan o'quvchilar soni
         pub missed: i32,
         pub at: DateTimeUtc,
+        /// Dars lavhalari bilan ketadigan xabar
+        pub album_id: Option<i64>,
     }
     no_relations!();
 }
