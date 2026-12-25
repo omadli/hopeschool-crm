@@ -2014,6 +2014,10 @@ export type ActionsParams = {
   /** @nullable */
   who?: string | null;
   kind?: ActionsKind;
+  /** @nullable */
+  from?: string | null;
+  /** @nullable */
+  to?: string | null;
   /**
    * 1 dan boshlanadi
    * @minimum 0
@@ -2260,6 +2264,12 @@ export type LoginsParams = {
   /** @nullable */
   q?: string | null;
   state?: LoginsState;
+  how?: LoginsHow;
+  gadget?: LoginsGadget;
+  /** @nullable */
+  from?: string | null;
+  /** @nullable */
+  to?: string | null;
   /**
    * @minimum 0
    * @nullable
@@ -2274,6 +2284,22 @@ export const LoginsState = {
   open: 'open',
   new: 'new',
   failed: 'failed',
+} as const;
+
+export type LoginsHow = typeof LoginsHow[keyof typeof LoginsHow] | null;
+
+
+export const LoginsHow = {
+  password: 'password',
+  telegram: 'telegram',
+} as const;
+
+export type LoginsGadget = typeof LoginsGadget[keyof typeof LoginsGadget] | null;
+
+
+export const LoginsGadget = {
+  phone: 'phone',
+  computer: 'computer',
 } as const;
 
 export type ReceiptsParams = {

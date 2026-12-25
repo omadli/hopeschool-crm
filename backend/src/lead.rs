@@ -5,7 +5,7 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Timelike, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, Timelike, Utc};
 use sea_orm::{
     ActiveValue::Set, Condition, DatabaseTransaction, PaginatorTrait, QueryOrder, QuerySelect,
     QueryTrait, entity::prelude::*,
@@ -24,7 +24,7 @@ use crate::{
     },
     form, groups,
     students::{self, StudentForm},
-    timetable::tashkent,
+    timetable::{midnight, tashkent},
     todo::{Repeat, TodoForm, TodoPerson},
 };
 
@@ -448,10 +448,6 @@ fn closed(s: &list_item::Model) -> bool {
 fn late(s: &list_item::Model, at: DateTime<Utc>) -> bool {
     let days = s.value.filter(|v| *v > 0 && !closed(s));
     days.is_some_and(|d| at < Utc::now() - Duration::days(d.into()))
-}
-/// Toshkentda shu kun boshlangan payt.
-fn midnight(day: NaiveDate) -> DateTime<Utc> {
-    day.and_time(NaiveTime::MIN).and_utc() - Duration::hours(5)
 }
 fn narrow(me: &Me, f: &LeadFilter, stages: &[list_item::Model]) -> Condition {
     let mut only = Condition::all()

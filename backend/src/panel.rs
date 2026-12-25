@@ -130,11 +130,11 @@ impl Person {
         let (children, own) = (list(true), list(false));
         if !children.is_empty() {
             format!(
-                "{BOLD}🎉 Ulandi\n\n🎓 Farzandingiz: {children}\n\nShu yerga o'zi keladi:\n✅ darsga kelgani yoki kelmagani\n⭐ baho va o'qituvchi izohi\n📝 uyga vazifa\n🔔 dars va to'lov eslatmasi\n🖼 darsdan rasm va videolar\n\n👇 Pastdagi tugmalar bilan istalgan payt ko'rasiz."
+                "{BOLD}🎉 Ulandi\n🎓 Farzandingiz: {children}\n\nDavomat, baho, uyga vazifa va to'lov haqida shu yerga yozib turamiz."
             )
         } else if !own.is_empty() {
             format!(
-                "{BOLD}🎉 Ulandi\n\n🎓 {own}\n\nShu yerga o'zi keladi:\n⭐ baholaringiz\n📝 uyga vazifa\n🔔 dars eslatmasi\n\n👇 Pastdagi tugmalar bilan istalgan payt ko'rasiz."
+                "{BOLD}🎉 Ulandi\n🎓 {own}\n\nBaho, uyga vazifa va dars vaqtini shu yerga yozib turamiz."
             )
         } else if let Some((w, _)) = &self.worker {
             format!(

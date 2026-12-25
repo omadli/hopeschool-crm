@@ -487,6 +487,32 @@ async fn history(db: &DatabaseConnection, owner: &mut Browser, clerk: &Browser) 
     assert_eq!(page["rows"][0]["who"], "Kamola");
     let (_, page) = owner.get("/api/logins?q=kamola&state=open").await;
     assert_eq!(page["total"], 1, "{page}");
+    // Filtrlar: qurilma, yo'li, kuni. Qurilma ma'lumotining o'zidan ham topiladi.
+    let total = async |owner: &mut Browser, q: &str| {
+        let (status, page) = owner.get(&format!("/api/logins?{q}")).await;
+        assert_eq!(status, OK, "{page}");
+        page["total"].as_i64().unwrap()
+    };
+    let all = total(owner, "").await;
+    let sql = "INSERT INTO login (at, phone, ok, how, ip, agent, new_device) VALUES \
+        ('2020-01-01T19:00:00+00:00', '911110000', FALSE, 'telegram', '10.7.7.7', 'Mozilla/5.0 (iPhone; Sinov) Safari/605', FALSE)";
+    db.execute_unprepared(sql).await.unwrap();
+    for (q, want) in [
+        ("gadget=phone", 1),
+        ("gadget=computer", all),
+        ("how=telegram", 1),
+        ("how=password", all),
+        ("q=iphone%3B%20sinov", 1),
+        // Toshkentda bu allaqachon 2-yanvar.
+        ("from=2020-01-02&to=2020-01-02", 1),
+        ("to=2020-01-01", 0),
+        ("from=2020-01-03", all),
+    ] {
+        assert_eq!(total(owner, q).await, want, "{q}");
+    }
+    let sql = "DELETE FROM login WHERE ip = '10.7.7.7'";
+    db.execute_unprepared(sql).await.unwrap();
+    assert_eq!(owner.get("/api/audit?to=2020-01-01").await.1["total"], 0);
     // Rahbar istalgan qurilmani chiqaradi, xodim esa begonanikini topa olmaydi.
     let mut clerk = clerk.clone();
     let end = |id: &Value| format!("/api/sessions/{id}/end");
@@ -2951,18 +2977,16 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     assert!(got[0].2.contains("Nodira darsga keldi") && !got[0].2.contains("Tuzatildi"));
     assert!(got[2].2.contains("Begona darsga kelmadi</b>"), "{got:?}");
     assert!(got[2].2.contains("Sababi: kasal"), "{got:?}");
-    for part in [
-        "Oila",
-        "O'qituvchi: Ali",
-        "20:00–21:00",
-        "Shu oyda: ",
-        "Keyingi dars: ",
-    ] {
+    for part in ["Oila", ", soat 20:00"] {
         assert!(got[0].2.contains(part), "{part}: {got:?}");
+    }
+    // Ota-onaga qisqa yoziladi: sarlavha, dars va kerak bo'lsa sababi.
+    for part in ["O'qituvchi: ", "Shu oyda", "Keyingi dars"] {
+        assert!(!got[0].2.contains(part), "{part}: {got:?}");
     }
     after(3).await.unwrap();
     assert_eq!(sent(), []);
-    // Keyingi dars sanasi o'zgargani tuzatish emas: xabar qayta bormaydi.
+    // Hech narsa o'zgarmagan bo'lsa, xabar qayta bormaydi.
     let again = "UPDATE message SET sent_at = NULL WHERE kind = 'davomat'";
     db.execute_unprepared(again).await.unwrap();
     after(3 * 24 * 60).await.unwrap();
@@ -2985,7 +3009,7 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     after(2).await.unwrap();
     let got = sent();
     assert!(
-        to(&got) == [504] && got[0].2.contains("xabari bekor qilindi"),
+        to(&got) == [504] && got[0].2.contains("xabarini hisobga olmang"),
         "{got:?}"
     );
     // Eski kunni to'ldirish hech kimga xabar bermaydi.
@@ -3617,7 +3641,7 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     assert_eq!(ali.send("PUT", &one, body.clone()).await.0, OK);
     assert_eq!(vali.get("/api/shots").await.1[0]["count"], 1);
 
-    // Administrator izohni o'zgartirib yuboradi: ota-onaga o'qituvchi nomidan boradi.
+    // Administrator izohni o'zgartirib yuboradi: ota-onaga faqat sarlavha, dars va izoh boradi.
     let mut body = body;
     body["note"] = json!("Tuzatilgan izoh");
     let send = format!("{one}/send");
@@ -3628,7 +3652,7 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     people().await;
     let got = fake.take("sendVideo");
     assert_eq!(got.len(), 2, "{got:?}");
-    assert!(got[0].contains("Tuzatilgan izoh") && got[0].contains("Ali"));
+    assert!(got[0].contains("Tuzatilgan izoh") && !got[0].contains("Ali"));
 }
 
 /// Eslatma: faqat egasi va bergan odam ko'radi, vaqti kelganda bir marta boradi, takrorlanadigani davom etadi.

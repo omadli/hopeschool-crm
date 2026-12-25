@@ -9,6 +9,10 @@ use utoipa::ToSchema;
 use crate::entity::{group_plan, holiday, lesson_move};
 
 /// Server UTC'da ishlaydi, markaz esa Toshkentda: yarim tundan 05:00 gacha sana farq qiladi.
+/// Toshkentda shu kun boshlangan payt.
+pub fn midnight(day: NaiveDate) -> DateTime<Utc> {
+    day.and_time(chrono::NaiveTime::MIN).and_utc() - chrono::Duration::hours(5)
+}
 pub fn tashkent(at: DateTime<Utc>) -> (NaiveDate, String) {
     let local = at.with_timezone(&FixedOffset::east_opt(5 * 3600).expect("UTC+5"));
     (local.date_naive(), local.format("%H:%M").to_string())

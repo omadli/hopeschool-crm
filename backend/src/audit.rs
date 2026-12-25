@@ -3,7 +3,7 @@ use axum::{
     Json,
     extract::{Query, State},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sea_orm::{
     ActiveValue::Set, Condition, ExprTrait, QueryOrder, QueryTrait, Statement, entity::prelude::*,
     sea_query::Func,
@@ -15,6 +15,7 @@ use crate::{
     ApiError, AppState,
     auth::{Area, Me},
     entity::audit,
+    timetable::midnight,
 };
 
 pub const PAGE: u64 = 20;
@@ -84,6 +85,8 @@ pub struct AuditFilter {
     pub who: Option<String>,
     #[param(inline)]
     pub kind: Option<Kind>,
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
     /// 1 dan boshlanadi
     pub page: Option<u64>,
 }
@@ -106,6 +109,12 @@ pub struct AuditPage {
     pub people: Vec<String>,
 }
 
+/// Toshkent kuni bo'yicha, ikkala kun ham kiradi.
+pub fn between(at: impl ColumnTrait, from: Option<NaiveDate>, to: Option<NaiveDate>) -> Condition {
+    Condition::all()
+        .add_option(from.map(|d| at.gte(midnight(d))))
+        .add_option(to.map(|d| at.lt(midnight(d) + Duration::days(1))))
+}
 pub fn has(column: impl sea_orm::IntoSimpleExpr, text: &str) -> Expr {
     Expr::expr(Func::lower(column.into_simple_expr())).like(format!("%{}%", text.to_lowercase()))
 }
@@ -119,6 +128,7 @@ pub async fn actions(
     me.everywhere(Area::Tarix, 1)?;
     let text = f.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let query = audit::Entity::find()
+        .filter(between(audit::Column::At, f.from, f.to))
         .apply_if(f.who, |q, v| q.filter(audit::Column::Who.eq(v)))
         .apply_if(f.kind, |q, v| q.filter(audit::Column::Kind.eq(v.as_str())))
         .apply_if((!me.can(Area::Maosh, 1)).then_some("Maosh%"), |q, v| {

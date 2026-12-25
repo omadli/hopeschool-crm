@@ -19,7 +19,7 @@ use crate::{
     notice,
     panel::{came, money as sum},
     settings, till,
-    timetable::{day_text, long_day, tashkent},
+    timetable::{day_text, long_day, midnight, tashkent},
 };
 
 /// Muddatdan shuncha kun oldin eslatiladi.
@@ -148,8 +148,8 @@ pub async fn debts(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
             format!("🎓 {}\n{}", k.name, lines.collect::<Vec<_>>().join("\n"))
         });
         let mut text = format!(
-            "{BOLD}💰 To'lov eslatmasi\n\n{}",
-            parts.collect::<Vec<_>>().join("\n\n")
+            "{BOLD}💰 To'lov eslatmasi\n{}",
+            parts.collect::<Vec<_>>().join("\n")
         );
         if all()
             .map(|d| usize::from(d.debt > 0) + usize::from(d.left > 0))
@@ -157,11 +157,10 @@ pub async fn debts(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
             > 1
         {
             let total = all().map(|d| d.debt + d.left).sum();
-            text += &format!("\n\n💸 Jami: {} so'm", sum(total));
+            text += &format!("\n💸 Jami: {} so'm", sum(total));
         }
-        text += "\n\nTo'lagan bo'lsangiz, markazga xabar bering.";
         if !phone.is_empty() {
-            text += &format!("\n📞 Savol bo'lsa: +998{phone}");
+            text += &format!("\n📞 To'lagan bo'lsangiz yoki savol bo'lsa: +998{phone}");
         }
         let page = format!("/farzandlarim?farzand={}", own[0].id);
         let open = bot.open("Kabinetda ochish", &page);
@@ -393,8 +392,7 @@ pub async fn report(db: &DatabaseConnection, now: DateTime<Utc>) -> Result<Optio
         let names: Vec<&str> = open.iter().map(|(b, _)| b.name.as_str()).collect();
         lines.push(format!("⚠️ Kassa yopilmagan: {}", names.join(", ")));
     }
-    // Toshkentda kun UTC'dan 5 soat oldin boshlanadi.
-    let from = day.and_time(chrono::NaiveTime::MIN).and_utc() - chrono::Duration::hours(5);
+    let from = midnight(day);
     let pupils = student::Entity::find()
         .filter(student::Column::CreatedAt.gte(from))
         .count(db)
