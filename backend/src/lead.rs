@@ -1473,6 +1473,8 @@ pub(crate) struct Came {
     pub parent_name: String,
     pub parent_phone: Option<String>,
     pub note: String,
+    /// Lid tarixiga yoziladigan qo'shimcha qatorlar
+    pub told: Vec<String>,
     pub course_id: Option<i64>,
     pub branch_id: Option<i64>,
     /// Havoladagi manba, bo'lmasa odamning o'zi aytgani
@@ -1546,6 +1548,13 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
             if l.name != c.name {
                 text += &format!("\nIsmi: {}", c.name);
             }
+            for line in &c.told {
+                text += &format!("\n{line}");
+            }
+            // Bor izoh almashmaydi, yangisi tarixda ko'rinadi.
+            if !l.note.is_empty() && !c.note.is_empty() && l.note != c.note {
+                text += &format!("\nIzohi: {}", c.note);
+            }
             let task = to.map(|x| l.staff_id.unwrap_or(x));
             let keep = |old: String, new: String| if old.is_empty() { new } else { old };
             let row = lead::ActiveModel {
@@ -1595,7 +1604,10 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
                 ..Default::default()
             };
             let id = lead::Entity::insert(row).exec(txn).await?.last_insert_id;
-            let text = format!("«{}» formasidan ariza keldi", c.title);
+            let mut text = format!("«{}» formasidan ariza keldi", c.title);
+            for line in &c.told {
+                text += &format!("\n{line}");
+            }
             log_as(txn, author, id, Entry::new(What::Ariza, text)).await?;
             (id, c.name, to)
         }
@@ -1619,7 +1631,7 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
     audit::write(txn, None, Kind::Add, format!("Lid: {name}"), facts).await?;
     Ok(id)
 }
-async fn owner(txn: &DatabaseTransaction) -> Result<Option<i64>, DbErr> {
+pub(crate) async fn owner(txn: &DatabaseTransaction) -> Result<Option<i64>, DbErr> {
     let role = role::Entity::find()
         .filter(role::Column::Key.eq("owner"))
         .one(txn)

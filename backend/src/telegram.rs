@@ -303,6 +303,6 @@ pub(crate) async fn switch<C: ConnectionTrait>(db: &C, id: i64, on: bool) -> Res
 }
 
 /// Vaqt bo'yicha sir sizmasligi uchun hamma bayt solishtiriladi.
-fn same(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0, |acc, (x, y)| acc | (x ^ y)) == 0
 }

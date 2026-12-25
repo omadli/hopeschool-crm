@@ -47,6 +47,14 @@ fn bot() -> Result<Option<Arc<Bot>>, Error> {
     Ok(Some(Arc::new(bot)))
 }
 
+/// Sayt bilan umumiy kalit, ixtiyoriy. Kiritish: scripts/sayt.sh
+fn site_key() -> Result<Option<Arc<str>>, Error> {
+    match env("SITE_KEY") {
+        Ok(key) if key.len() < 32 => Err("SITE_KEY kamida 32 belgi bo'lsin".into()),
+        key => Ok(key.ok().map(Into::into)),
+    }
+}
+
 async fn api() -> Result<(), Error> {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -59,6 +67,7 @@ async fn api() -> Result<(), Error> {
         webhook_secret: env("TELEGRAM_WEBHOOK_SECRET")?.into(),
         behind_proxy: std::env::var("BEHIND_PROXY").is_ok_and(|v| v == "1"),
         bot: bot()?,
+        site_key: site_key()?,
     };
     tokio::spawn(crm::money::run(state.db.clone()));
     if let Some(bot) = state.bot.clone() {

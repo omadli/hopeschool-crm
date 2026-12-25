@@ -26,6 +26,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0015),
             Box::new(M0016),
             Box::new(M0017),
+            Box::new(M0018),
         ]
     }
 }
@@ -940,6 +941,29 @@ impl MigrationTrait for M0013 {
             m.get_connection().execute_unprepared(sql).await?;
         }
         Ok(())
+    }
+}
+
+struct M0018;
+
+impl MigrationName for M0018 {
+    fn name(&self) -> &str {
+        "m0018_sayt"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0018 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let site = Table::create()
+            .table("site_lead")
+            .col(id())
+            .col(string("site_id").unique_key())
+            .col(big_integer("lead_id"))
+            .col(timestamp_with_time_zone("at"))
+            .foreign_key(&mut link("lead_id", "lead"))
+            .to_owned();
+        m.create_table(site).await
     }
 }
 

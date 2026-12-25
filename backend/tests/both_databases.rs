@@ -18,6 +18,7 @@ use tower::ServiceExt;
 
 const OK: StatusCode = StatusCode::OK;
 const PASSWORD: &str = "juda-maxfiy-1";
+const SITE_KEY: &str = "sinov-kaliti-sinov-kaliti-sinov-kaliti";
 
 /// Bitta brauzer: cookie'sini o'zi eslab qoladi.
 #[derive(Clone)]
@@ -121,6 +122,7 @@ async fn start() -> (DatabaseConnection, [Router; 2]) {
             webhook_secret: "sir".into(),
             behind_proxy: true,
             bot: None,
+            site_key: Some(SITE_KEY.into()),
         })
     });
     (a, apps)
@@ -157,6 +159,7 @@ async fn works_the_same_on_both_databases() {
     wages(&db, &apps, &mut owner).await;
     leads(&db, &apps, &mut owner, &study).await;
     forms(&apps, &mut owner, &study).await;
+    site(&apps, &mut owner).await;
     webhook(&db, &apps).await;
 }
 
@@ -166,6 +169,7 @@ async fn closed_by_default(app: &Router) {
         ("get", "/api/health/ready"),
         ("get", "/api/center"),
         ("post", "/api/open/forms"),
+        ("post", "/api/open/site"),
         ("get", "/api/open/forms/{slug}"),
         ("post", "/api/login"),
         ("post", "/api/login/telegram"),
@@ -2579,6 +2583,7 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         webhook_secret: "sir".into(),
         behind_proxy: true,
         bot: Some(bot.clone()),
+        site_key: None,
     });
     let (status, got) = with_bot.raw("GET", &uri, vec![]).await;
     assert_eq!((status, got.as_slice()), (OK, &b"telegramdagi rasm"[..]));
@@ -2592,6 +2597,7 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         webhook_secret: "sir".into(),
         behind_proxy: true,
         bot: Some(Arc::new(with_store)),
+        site_key: None,
     });
     let asked = Arc::new(Mutex::new(vec![]));
     let list = asked.clone();
@@ -3113,6 +3119,7 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         webhook_secret: "sir".into(),
         behind_proxy: true,
         bot: Some(bot.clone()),
+        site_key: None,
     });
     let mut ali = Browser::new(&app, "10.0.0.7");
     assert_eq!(ali.login("910000000", PASSWORD).await, OK);
@@ -3319,6 +3326,7 @@ async fn todos(db: &DatabaseConnection, owner: &mut Browser) {
         webhook_secret: "sir".into(),
         behind_proxy: true,
         bot: Some(bot.clone()),
+        site_key: None,
     });
     let mut ali = Browser::new(&app, "10.0.0.7");
     assert_eq!(ali.login("910000000", PASSWORD).await, OK);
@@ -3433,6 +3441,7 @@ async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
         webhook_secret: "sir".into(),
         behind_proxy: true,
         bot: Some(Arc::new(bot)),
+        site_key: None,
     });
     let data = |id: i64, age: i64| {
         let at = chrono::Utc::now().timestamp() - age;
@@ -4657,6 +4666,97 @@ async fn forms(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
         MISSING
     );
     assert_eq!(owner.send("PUT", &put, full).await.0, CONFLICT);
+}
+
+/// hopeschool.uz dan imzo bilan kelgan arizalar.
+async fn site(apps: &[Router; 2], owner: &mut Browser) {
+    use hmac::{Hmac, KeyInit, Mac};
+    let post = async |app: &Router, key: &str, late: i64, body: &str| {
+        let at = (chrono::Utc::now().timestamp() - late).to_string();
+        let mac = Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).unwrap();
+        let sum = mac.chain_update(format!("{at}.{body}")).finalize();
+        let sum: String = sum
+            .into_bytes()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/open/site")
+            .header("x-imzo", format!("{at}.{sum}"))
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        app.clone().oneshot(req).await.unwrap().status()
+    };
+    let (_, courses) = owner.get("/api/courses").await;
+    let mut courses = courses.as_array().unwrap().iter();
+    let course = courses.find(|c| c["archived"] == false).unwrap();
+    let ask = |id: i64, more: Value| {
+        let mut b = json!({"id": format!("{id}-1766650000"), "name": "Saytdan kelgan", "phone": "+998984440001", "note": "Kechqurun bo'lsin", "source": "telegram", "source_name": "Telegram"});
+        b.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        b.to_string()
+    };
+    let one = ask(
+        1,
+        json!({"course": course["name"].as_str().unwrap().to_uppercase(), "ad": "qish"}),
+    );
+    assert_eq!(post(&apps[0], "boshqa-kalit", 0, &one).await, NO);
+    assert_eq!(post(&apps[0], SITE_KEY, 600, &one).await, NO, "eskirgan");
+    let guest = Browser::new(&apps[0], "10.0.7.9");
+    let bare = guest
+        .raw("POST", "/api/open/site", one.clone().into())
+        .await;
+    assert_eq!(bare.0, NO, "imzosiz");
+    let bad = ask(9, json!({"phone": "12"}));
+    assert_eq!(post(&apps[0], SITE_KEY, 0, &bad).await, BAD);
+    let bad = ask(9, json!({"id": ""}));
+    assert_eq!(post(&apps[0], SITE_KEY, 0, &bad).await, BAD);
+
+    // Ikki nusxaga birdan kelsa ham bitta.
+    let both = tokio::join!(
+        post(&apps[0], SITE_KEY, 0, &one),
+        post(&apps[1], SITE_KEY, 0, &one)
+    );
+    assert_eq!(both, (OK, OK));
+    let find = "/api/leads?q=984440001";
+    let (_, page) = owner.get(find).await;
+    assert_eq!(page["rows"].as_array().unwrap().len(), 1, "{page}");
+    let lead = page["rows"][0].clone();
+    assert_eq!(lead["course_id"], course["id"]);
+    let card = format!("/api/leads/{}", lead["id"]);
+    let (_, got) = owner.get(&card).await;
+    let events = got["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{got}");
+    let text = events[0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("hopeschool.uz") && text.contains("Reklama: qish"),
+        "{text}"
+    );
+
+    // Boshqa ariza, shu raqam: bitta lid. Notanish kurs va manba yo'qolmaydi, bor izoh almashmaydi.
+    let two = ask(
+        2,
+        json!({"name": "A".repeat(140), "course": "Astronomiya", "source": "radio", "source_name": "Radio", "note": "Ertalab"}),
+    );
+    assert_eq!(post(&apps[0], SITE_KEY, 0, &two).await, OK);
+    let (_, page) = owner.get(find).await;
+    assert_eq!(page["rows"].as_array().unwrap().len(), 1, "{page}");
+    let (_, got) = owner.get(&card).await;
+    let text = got["events"][0]["text"].as_str().unwrap();
+    for part in ["Kursi: Astronomiya", "Manbasi: Radio", "Izohi: Ertalab"] {
+        assert!(text.contains(part), "{text}");
+    }
+    // Lid yopilgandan keyin birinchisi qayta kelsa, yangisi ochilmaydi.
+    let shut = json!({"archived": true});
+    assert_eq!(
+        owner.send("POST", &format!("{card}/archive"), shut).await.0,
+        OK
+    );
+    assert_eq!(post(&apps[1], SITE_KEY, 0, &one).await, OK);
+    let (_, page) = owner.get(find).await;
+    assert_eq!(page["rows"], json!([]));
 }
 
 /// Lidlar: ariza, izoh, bosqich, sinov, qabul va rad. Qabul xodimi rolida ishlaydi.
