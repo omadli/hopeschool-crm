@@ -7,6 +7,7 @@
   "paths": {
     "/api/albums/{id}": {
       "put": {
+        "summary": "Yuborishga ruxsati bo'lmagan o'qituvchi saqlasa, administratorga xabar boradi.",
         "operationId": "save_album",
         "parameters": [
           {
@@ -81,9 +82,29 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumForm"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "404": {
             "description": "Xato",
@@ -96,6 +117,16 @@
             }
           },
           "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -5061,6 +5092,37 @@
         }
       }
     },
+    "/api/shots": {
+      "get": {
+        "summary": "Saqlangan, lekin hali yuborilmagan lavhalar: yubora oladigan xodimga.",
+        "operationId": "waiting",
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WaitRow"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/shots/{id}": {
       "get": {
         "summary": "Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi.",
@@ -5073,6 +5135,18 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "full",
+            "in": "query",
+            "description": "Rasmning o'zi. Videoda faqat muqova",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           }
         ],
@@ -6762,11 +6836,20 @@
       "AlbumForm": {
         "type": "object",
         "required": [
-          "note"
+          "note",
+          "shots"
         ],
         "properties": {
           "note": {
             "type": "string"
+          },
+          "shots": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Ekranda ko'rinib turgan lavhalar: shu orada o'zgargan bo'lsa, ko'rilmagani ketib qolmaydi"
           }
         }
       },
@@ -6785,6 +6868,13 @@
           },
           "note": {
             "type": "string"
+          },
+          "saved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "sent_at": {
             "type": [
@@ -10437,6 +10527,7 @@
           "role",
           "owner",
           "teacher",
+          "shares",
           "can",
           "must_change",
           "password",
@@ -10516,6 +10607,10 @@
           },
           "role": {
             "type": "string"
+          },
+          "shares": {
+            "type": "boolean",
+            "description": "Lavhalarni ota-onalarga yubora oladi"
           },
           "teacher": {
             "type": "boolean"
@@ -11566,6 +11661,9 @@
           "role_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "shares": {
+            "type": "boolean"
           }
         }
       },
@@ -11578,6 +11676,7 @@
           "role_id",
           "telegram",
           "must_change",
+          "shares",
           "archived"
         ],
         "properties": {
@@ -11608,6 +11707,10 @@
           "role_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "shares": {
+            "type": "boolean",
+            "description": "O'qituvchi lavhalarni ota-onalarga o'zi yuboradi"
           },
           "telegram": {
             "type": "boolean"
@@ -12510,6 +12613,41 @@
           },
           "now": {
             "$ref": "#/components/schemas/WageMonth"
+          }
+        }
+      },
+      "WaitRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "group_id",
+          "group",
+          "day",
+          "who",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "group": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "who": {
+            "type": "string"
           }
         }
       },

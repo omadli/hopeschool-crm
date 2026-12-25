@@ -1726,7 +1726,8 @@ pub struct StageForm {
     /// Rad etilsa majburiy
     pub reject_id: Option<i64>,
 }
-const STUDIES: &str = "U o'quvchi bo'lgan. Ketgan bo'lsa, o'z sahifasida guruhdan chiqaring";
+const STUDIES: &str =
+    "Bu lid o'quvchi bo'lgan. Ketgan bo'lsa, o'quvchi sahifasida guruhdan chiqaring";
 /// Oddiy bosqich yoki rad etish. Sinov va qabul uchun `join_lead`: unga guruh kerak.
 #[utoipa::path(post, path = "/api/leads/{id}/stage", params(("id" = i64, Path)), request_body = StageForm, responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
 pub async fn move_lead(
@@ -1771,7 +1772,7 @@ pub async fn move_lead(
         }
         _ if !study.is_empty() => {
             return Err(ApiError::Conflict(
-                "U sinov darsida. Avval qabul qiling yoki rad eting",
+                "Bu lid sinov darsida. Avval qabul qiling yoki rad eting",
             ));
         }
         _ => {}
@@ -1801,7 +1802,7 @@ pub async fn join_lead(
     let txn = groups::lock(&s.db).await?;
     let l = live(&txn, &me, id).await?;
     if l.stage_id == stage_by_key(&txn, "student").await? {
-        return Err(ApiError::Conflict("U allaqachon o'quvchi bo'lgan"));
+        return Err(ApiError::Conflict("Bu lid allaqachon o'quvchi bo'lgan"));
     }
     let Some(group) = f.group_id else {
         let tried = enroll::Entity::find()
@@ -1812,7 +1813,7 @@ pub async fn join_lead(
         let e = tried.one(&txn).await?;
         let e = e.ok_or(ApiError::Invalid("Guruhni tanlang"))?;
         if f.trial {
-            return Err(ApiError::Conflict("U hozir ham sinov darsida"));
+            return Err(ApiError::Conflict("Bu lid hozir ham sinov darsida"));
         }
         students::accept(&txn, &me, e.id).await?;
         txn.commit().await?;

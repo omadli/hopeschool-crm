@@ -292,7 +292,7 @@ pub async fn report(db: &DatabaseConnection, now: DateTime<Utc>) -> Result<Optio
         ));
     }
     if !late.is_empty() {
-        lines.push(format!("⛔ Davomati yo'q: {}", late.join(", ")));
+        lines.push(format!("⛔ Davomat belgilanmagan: {}", late.join(", ")));
     }
     if gone > 0 {
         lines.push(format!("❌ Kelmaganlar: {gone}"));

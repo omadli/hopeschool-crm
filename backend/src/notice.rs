@@ -176,7 +176,10 @@ async fn compose(
         let Some((came, reason)) = mark.and_then(|m| Some((m.came?, m.reason))) else {
             return Ok(taken_back(
                 m,
-                format!("{}: davomat belgisi olib tashlandi\n{place}", kid.name),
+                format!(
+                    "{}: oldingi davomat xabari bekor qilindi\n{place}",
+                    kid.name
+                ),
             ));
         };
         let head = match came {
@@ -227,7 +230,10 @@ async fn compose(
     if parts.is_empty() {
         return Ok(taken_back(
             m,
-            format!("{}: baho va vazifa olib tashlandi\n{place}", kid.name),
+            format!(
+                "{}: oldin yuborilgan baho va vazifa bekor qilindi\n{place}",
+                kid.name
+            ),
         ));
     }
     Ok(Letter::Ready {
@@ -631,6 +637,9 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
         }
         if result.is_ok() {
             result = crate::todo::tick(&db, &bot, Utc::now()).await;
+        }
+        if result.is_ok() {
+            result = crate::shot::tell(&db, &bot, Utc::now()).await;
         }
         if result.is_ok() && n.is_multiple_of(20) {
             result = remind(&db, &bot, Utc::now()).await;

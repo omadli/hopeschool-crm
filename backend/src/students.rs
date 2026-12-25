@@ -834,14 +834,14 @@ pub async fn leave_group(
     }
     if !form.left {
         if e.to_day != Some(today()) {
-            return Err(ApiError::Conflict("Endi guruhga yangidan qo'shing"));
+            return Err(ApiError::Conflict("Uni guruhga qaytadan qo'shing"));
         }
         let open = enroll::Entity::find()
             .filter(enroll::Column::StudentId.eq(e.student_id))
             .filter(enroll::Column::GroupId.eq(e.group_id))
             .filter(enroll::Column::ToDay.is_null());
         if person.archived_at.is_some() || g.archived_at.is_some() || open.count(&txn).await? > 0 {
-            return Err(ApiError::Conflict("Endi guruhga yangidan qo'shing"));
+            return Err(ApiError::Conflict("Uni guruhga qaytadan qo'shing"));
         }
     }
     let mut row: enroll::ActiveModel = e.into();

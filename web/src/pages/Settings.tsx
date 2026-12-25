@@ -175,7 +175,7 @@ export default function Settings() {
   const go = (v: string | null) => q.put({ bolim: v === 'markaz' ? null : v, qaysi: null });
   return (
     <>
-      <Head title="Markaz sozlamalari" hint="Hammasini o'zingiz o'zgartirasiz, dasturchi kerak emas" />
+      <Head title="Markaz sozlamalari" hint="Markaz, filiallar, kurslar va ro'yxatlar shu yerda o'zgartiriladi" />
       <Tabs value={tab} onChange={go} keepMounted={false}>
         {phone ? <Select mb="md" size="md" aria-label="Bo'lim" allowDeselect={false} data={TABS.map(([value, label]) => ({ value, label }))} value={tab} onChange={go} />
           : <Tabs.List mb="md">{TABS.map(([k, label, I]) => <Tabs.Tab key={k} value={k} leftSection={<I size={17} />}>{label}</Tabs.Tab>)}</Tabs.List>}

@@ -268,11 +268,12 @@ impl Bot {
             ("sendPhoto", form.part("photo", file.file_name("dars.jpg")))
         };
         let text = |v: &Value| v["file_id"].as_str().unwrap_or_default().to_owned();
-        let mut why = "Telegram bu faylni olmadi, boshqasini tanlang";
+        let mut why = "Telegram bu faylni qabul qilmadi, boshqasini tanlang";
         let (file_id, thumb_id) = match self.send(db, SHOTS, method, form).await {
             // GIF'ni albomga qo'shib bo'lmaydi.
             Ok(v) if v["animation"].is_object() => {
-                why = "Ovozsiz videoni Telegram GIF deb oldi, ovozlisini tanlang";
+                why =
+                    "Bu videoda ovoz yo'q, Telegram uni GIF deb qabul qildi. Ovozli video tanlang";
                 Default::default()
             }
             Ok(v) if x.video => (text(&v["video"]), text(&v["video"]["thumbnail"])),

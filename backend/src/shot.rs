@@ -10,7 +10,7 @@ use axum::{
     http::header,
     response::IntoResponse,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use futures_util::stream::try_unfold;
 use reqwest::multipart::Part;
 use sea_orm::{
@@ -18,14 +18,17 @@ use sea_orm::{
     entity::prelude::*, sea_query::OnConflict,
 };
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::{
     ApiError, AppState, ErrorBody,
     audit::{self, Kind},
-    auth::{Area, Me},
-    entity::{album, shot, shot_part, study_group},
+    auth::{Area, Me, parse_can},
+    bot::{Bot, Fail},
+    entity::{album, role, shot, shot_part, staff, study_group},
     groups, letter,
+    look::BOLD,
+    notice,
     photo::{PhotoDay, clear_photo},
     timetable::{day_text, today},
 };
@@ -46,6 +49,13 @@ pub fn parts(size: i32) -> i32 {
     (size + PART - 1) / PART
 }
 
+/// Saqlash: hamma o'qituvchi va lavha yubora oladigan xodim.
+fn may(me: &Me) -> Result<(), ApiError> {
+    (me.is_teacher() || me.can_share())
+        .then_some(())
+        .ok_or(ApiError::Forbidden)
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct ShotRow {
     pub id: i64,
@@ -64,6 +74,7 @@ pub struct AlbumRow {
     pub id: i64,
     pub who: String,
     pub note: String,
+    pub saved_at: Option<DateTime<Utc>>,
     pub sent_at: Option<DateTime<Utc>>,
     pub shots: Vec<ShotRow>,
 }
@@ -75,7 +86,7 @@ pub async fn shots(
     Path(id): Path<i64>,
     Query(q): Query<PhotoDay>,
 ) -> Result<Json<Vec<AlbumRow>>, ApiError> {
-    me.need(Area::Xabarlar, 1)?;
+    may(&me)?;
     let txn = s.db.begin().await?;
     groups::find(&txn, &me, id).await?;
     let albums = album::Entity::find()
@@ -114,6 +125,7 @@ pub async fn shots(
         id: a.id,
         who: a.who,
         note: a.note,
+        saved_at: a.saved_at,
         sent_at: a.sent_at,
     });
     Ok(Json(rows.collect()))
@@ -136,7 +148,7 @@ pub async fn add_shot(
     Query(q): Query<PhotoDay>,
     Json(f): Json<ShotForm>,
 ) -> Result<Json<i64>, ApiError> {
-    me.need(Area::Xabarlar, 1)?;
+    may(&me)?;
     if q.day > today() {
         return Err(ApiError::Invalid("Bu dars hali bo'lmagan"));
     }
@@ -157,7 +169,9 @@ pub async fn add_shot(
         .one(&txn)
         .await?;
     let album_id = if let Some(a) = draft {
-        a.id
+        let id = a.id;
+        touch(&txn, &me, a).await?;
+        id
     } else {
         let row = album::ActiveModel {
             group_id: Set(id),
@@ -196,7 +210,6 @@ async fn find(
     me: &Me,
     id: i64,
 ) -> Result<(shot::Model, album::Model), ApiError> {
-    me.need(Area::Xabarlar, 1)?;
     let x = shot::Entity::find_by_id(id).one(txn).await?;
     let x = x.ok_or(ApiError::NotFound)?;
     let (a, _) = find_album(txn, me, x.album_id).await?;
@@ -207,15 +220,25 @@ async fn find_album(
     me: &Me,
     id: i64,
 ) -> Result<(album::Model, study_group::Model), ApiError> {
-    me.need(Area::Xabarlar, 1)?;
+    may(me)?;
     let a = album::Entity::find_by_id(id).one(txn).await?;
     let a = a.ok_or(ApiError::NotFound)?;
     let g = groups::find(txn, me, a.group_id).await?;
     Ok((a, g))
 }
+/// O'qituvchi saqlaganini o'zgartirsa, yana "Saqlash"ni bosadi: administrator chala narsani ko'rmaydi.
+async fn touch(txn: &DatabaseTransaction, me: &Me, a: album::Model) -> Result<(), DbErr> {
+    if me.can_share() || a.saved_at.is_none() {
+        return Ok(());
+    }
+    let mut row: album::ActiveModel = a.into();
+    row.saved_at = Set(None);
+    row.tell = Set(false);
+    album::Entity::update(row).exec(txn).await.map(|_| ())
+}
 fn draft(a: &album::Model) -> Result<(), ApiError> {
     if a.sent_at.is_some() {
-        return Err(ApiError::Conflict("Bu lavhalar yuborib bo'lingan"));
+        return Err(ApiError::Conflict("Bu lavhalar allaqachon yuborilgan"));
     }
     Ok(())
 }
@@ -275,12 +298,18 @@ pub async fn add_part(
     Ok(txn.commit().await?)
 }
 
+#[derive(Deserialize, IntoParams)]
+pub struct Look {
+    /// Rasmning o'zi. Videoda faqat muqova
+    pub full: Option<bool>,
+}
 /// Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi.
-#[utoipa::path(get, path = "/api/shots/{id}", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi", body = Vec<u8>, content_type = "image/jpeg"), (status = 404, description = "Xato", body = ErrorBody)))]
+#[utoipa::path(get, path = "/api/shots/{id}", params(("id" = i64, Path), Look), responses((status = 200, description = "Bajarildi", body = Vec<u8>, content_type = "image/jpeg"), (status = 404, description = "Xato", body = ErrorBody)))]
 pub async fn shot(
     State(s): State<AppState>,
     me: Me,
     Path(id): Path<i64>,
+    Query(look): Query<Look>,
 ) -> Result<impl IntoResponse, ApiError> {
     let txn = s.db.begin().await?;
     let (x, _) = find(&txn, &me, id).await?;
@@ -291,11 +320,13 @@ pub async fn shot(
     let bytes = if let Some(p) = part {
         p.bytes
     } else {
-        if x.thumb_id.is_empty() {
+        let big = x.file_id.filter(|_| look.full == Some(true) && !x.video);
+        let file = big.unwrap_or(x.thumb_id);
+        if file.is_empty() {
             return Err(ApiError::NotFound);
         }
         let bot = s.bot.as_ref().ok_or(ApiError::Telegram)?;
-        bot.download(&x.thumb_id).await.map_err(|e| {
+        bot.download(&file).await.map_err(|e| {
             tracing::warn!(shot = id, "lavha olinmadi: {e:?}");
             ApiError::Telegram
         })?
@@ -313,6 +344,7 @@ pub async fn remove_shot(
     draft(&a)?;
     drop_parts(&txn, id).await?;
     shot::Entity::delete_by_id(id).exec(&txn).await?;
+    touch(&txn, &me, a).await?;
     Ok(txn.commit().await?)
 }
 pub(crate) async fn drop_parts<C: ConnectionTrait>(db: &C, id: i64) -> Result<(), DbErr> {
@@ -323,7 +355,48 @@ pub(crate) async fn drop_parts<C: ConnectionTrait>(db: &C, id: i64) -> Result<()
 #[derive(Deserialize, ToSchema)]
 pub struct AlbumForm {
     pub note: String,
+    /// Ekranda ko'rinib turgan lavhalar: shu orada o'zgargan bo'lsa, ko'rilmagani ketib qolmaydi
+    pub shots: Vec<i64>,
 }
+impl AlbumForm {
+    fn note(&self) -> Result<String, ApiError> {
+        // Boshqaruv belgilari bot matnida qalin va iqtibosni bildiradi.
+        let note = self.note.replace("\r\n", "\n");
+        let note = note.replace(|c: char| c.is_control() && c != '\n', "");
+        let note = note.trim();
+        // Rasm tagidagi yozuv Telegram'da 1024 belgidan oshmaydi, unga guruh va ismlar ham sig'sin.
+        if note.encode_utf16().count() > 600 {
+            return Err(ApiError::Invalid("Izoh 600 belgidan oshmasin"));
+        }
+        Ok(note.into())
+    }
+}
+/// Saqlashga ham, yuborishga ham yaraydigan albom.
+async fn checked(
+    txn: &DatabaseTransaction,
+    me: &Me,
+    id: i64,
+    f: &AlbumForm,
+) -> Result<(album::Model, study_group::Model, Vec<shot::Model>), ApiError> {
+    let (a, g) = find_album(txn, me, id).await?;
+    draft(&a)?;
+    let own = shot::Entity::find().filter(shot::Column::AlbumId.eq(id));
+    let own = own.order_by_asc(shot::Column::Id).all(txn).await?;
+    if own.is_empty() {
+        return Err(ApiError::Conflict("Avval rasm yoki video qo'shing"));
+    }
+    if !own.iter().map(|x| x.id).eq(f.shots.iter().copied()) {
+        return Err(ApiError::Conflict(
+            "Shu orada lavhalar o'zgardi. Sahifani yangilab, qayta ko'ring",
+        ));
+    }
+    if own.iter().any(|x| !x.error.is_empty()) {
+        return Err(ApiError::Conflict("Yuklanmagan faylni olib tashlang"));
+    }
+    Ok((a, g, own))
+}
+
+/// Yuborishga ruxsati bo'lmagan o'qituvchi saqlasa, administratorga xabar boradi.
 #[utoipa::path(put, path = "/api/albums/{id}", params(("id" = i64, Path)), request_body = AlbumForm, responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
 pub async fn save_album(
     State(s): State<AppState>,
@@ -331,53 +404,192 @@ pub async fn save_album(
     Path(id): Path<i64>,
     Json(f): Json<AlbumForm>,
 ) -> Result<(), ApiError> {
-    // Boshqaruv belgilari bot matnida qalin va iqtibosni bildiradi.
-    let note = f.note.replace("\r\n", "\n");
-    let note = note.replace(|c: char| c.is_control() && c != '\n', "");
-    let note = note.trim();
-    // Rasm tagidagi yozuv Telegram'da 1024 belgidan oshmaydi, unga guruh va ismlar ham sig'sin.
-    if note.encode_utf16().count() > 600 {
-        return Err(ApiError::Invalid("Izoh 600 belgidan oshmasin"));
-    }
+    let note = f.note()?;
     let txn = groups::lock(&s.db).await?;
-    let (a, _) = find_album(&txn, &me, id).await?;
-    draft(&a)?;
+    let (a, ..) = checked(&txn, &me, id, &f).await?;
+    // Ikki marta bosilsa, administratorga ikkinchi xabar ketmaydi.
+    let same = a.saved_at.is_some() && a.note == note;
+    let tell = if same { a.tell } else { !me.can_share() };
     let mut row: album::ActiveModel = a.into();
-    row.note = Set(note.into());
+    row.note = Set(note);
+    row.saved_at = Set(Some(Utc::now()));
+    row.tell = Set(tell);
     album::Entity::update(row).exec(&txn).await?;
     Ok(txn.commit().await?)
 }
 
 /// Tasdiqlangach chaqiriladi. Xabarlar navbatiga qo'yiladi, tarixi ham o'sha yerda.
-#[utoipa::path(post, path = "/api/albums/{id}/send", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody)))]
+#[utoipa::path(post, path = "/api/albums/{id}/send", params(("id" = i64, Path)), request_body = AlbumForm, responses((status = 200, description = "Bajarildi"), (status = 403, description = "Xato", body = ErrorBody), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
 pub async fn send_album(
     State(s): State<AppState>,
     me: Me,
     Path(id): Path<i64>,
+    Json(f): Json<AlbumForm>,
 ) -> Result<(), ApiError> {
+    if !me.can_share() {
+        return Err(ApiError::Forbidden);
+    }
+    let note = f.note()?;
     // Navbat: ikki marta bosilsa, ikkinchisi yuborilganini ko'radi.
     let txn = groups::lock(&s.db).await?;
-    let (a, g) = find_album(&txn, &me, id).await?;
-    draft(&a)?;
-    let own = shot::Entity::find().filter(shot::Column::AlbumId.eq(id));
-    let own = own.all(&txn).await?;
-    if own.is_empty() {
-        return Err(ApiError::Conflict("Avval rasm yoki video qo'shing"));
-    }
-    if own.iter().any(|x| !x.error.is_empty()) {
-        return Err(ApiError::Conflict("Yuklanmagan faylni olib tashlang"));
-    }
+    let (mut a, g, own) = checked(&txn, &me, id, &f).await?;
     if own.iter().any(|x| x.file_id.is_none()) {
         return Err(ApiError::Conflict("Fayllar hali yuklanyapti, biroz kuting"));
     }
+    a.note = note;
     let title = format!("{}, {}", g.name, day_text(a.day));
     let people = letter::share(&txn, &me, &a, format!("Lavhalar: {title}")).await?;
+    let note = a.note.clone();
     let mut row: album::ActiveModel = a.into();
+    row.note = Set(note);
     row.sent_at = Set(Some(Utc::now()));
+    row.tell = Set(false);
     album::Entity::update(row).exec(&txn).await?;
     let what = format!("Dars lavhalari yuborildi: {title}, {people} kishiga");
     audit::write(&txn, Some(&me), Kind::Add, what, vec![]).await?;
     Ok(txn.commit().await?)
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct WaitRow {
+    pub id: i64,
+    pub group_id: i64,
+    pub group: String,
+    pub day: NaiveDate,
+    pub who: String,
+    pub count: usize,
+}
+/// Saqlangan, lekin hali yuborilmagan lavhalar: yubora oladigan xodimga.
+#[utoipa::path(get, path = "/api/shots", responses((status = 200, description = "Bajarildi", body = [WaitRow]), (status = 403, description = "Xato", body = ErrorBody)))]
+pub async fn waiting(State(s): State<AppState>, me: Me) -> Result<Json<Vec<WaitRow>>, ApiError> {
+    if !me.can_share() {
+        return Err(ApiError::Forbidden);
+    }
+    let albums = album::Entity::find()
+        .filter(album::Column::SavedAt.is_not_null())
+        .filter(album::Column::SentAt.is_null())
+        .filter(album::Column::GroupId.in_subquery(groups::visible(&me)))
+        .order_by_asc(album::Column::SavedAt)
+        .limit(50)
+        .all(&s.db)
+        .await?;
+    let ids = albums.iter().map(|a| a.group_id);
+    let names = study_group::Entity::find()
+        .filter(study_group::Column::Id.is_in(ids))
+        .all(&s.db)
+        .await?;
+    let names: BTreeMap<_, _> = names.into_iter().map(|g| (g.id, g.name)).collect();
+    let all = shot::Entity::find()
+        .filter(shot::Column::AlbumId.is_in(albums.iter().map(|a| a.id)))
+        .all(&s.db)
+        .await?;
+    let rows = albums.into_iter().map(|a| WaitRow {
+        count: all.iter().filter(|x| x.album_id == a.id).count(),
+        group: names.get(&a.group_id).cloned().unwrap_or_default(),
+        id: a.id,
+        group_id: a.group_id,
+        day: a.day,
+        who: a.who,
+    });
+    Ok(Json(rows.filter(|r| r.count > 0).collect()))
+}
+
+/// O'qituvchi saqlagan lavhalarni yubora oladigan xodimlarga ko'rsatadi: albom, keyin ochish tugmasi.
+pub async fn tell(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
+    let wait = album::Entity::find()
+        .filter(album::Column::Tell.eq(true))
+        .order_by_asc(album::Column::SavedAt);
+    for a in wait.all(db).await? {
+        let own = shot::Entity::find().filter(shot::Column::AlbumId.eq(a.id));
+        let own = own.order_by_asc(shot::Column::Id).all(db).await?;
+        if own
+            .iter()
+            .any(|x| x.file_id.is_none() && x.error.is_empty())
+        {
+            continue;
+        }
+        // Avval belgilanadi: dastur shu payt o'chsa, xabar ikki marta bormaydi, lavha saytda baribir turadi.
+        let told = async |tell: bool| {
+            album::Entity::update_many()
+                .col_expr(album::Column::Tell, Expr::value(tell))
+                .filter(album::Column::Id.eq(a.id))
+                .filter(album::Column::SavedAt.eq(a.saved_at))
+                .exec(db)
+                .await
+        };
+        told(false).await?;
+        let mut reached = false;
+        let media: Vec<_> = own
+            .into_iter()
+            .filter_map(|x| {
+                x.file_id.map(|file_id| notice::Media {
+                    video: x.video,
+                    file_id,
+                })
+            })
+            .collect();
+        let group = study_group::Entity::find_by_id(a.group_id).one(db).await?;
+        let Some(group) = group.filter(|_| !media.is_empty()) else {
+            continue;
+        };
+        let note = if a.note.is_empty() {
+            String::new()
+        } else {
+            format!("\n\n{}", a.note)
+        };
+        let title = format!("{}, {}", group.name, day_text(a.day));
+        let text = format!("{BOLD}🖼 {title}{note}\n\n👤 {}", a.who);
+        let ask = format!(
+            "{BOLD}🔔 {} darsdan lavha saqladi\n\nHali ota-onalarga yuborilmagan. Ko'rib chiqing: kerak bo'lsa o'zgartirasiz, keyin yuborasiz.",
+            a.who
+        );
+        let path = format!("/davomat?guruh={}&qism=lavha&kun={}", a.group_id, a.day);
+        for to in readers(db, group.branch_id).await? {
+            let sent = match notice::show(bot, || notice::plain(to, now), &media, &text).await {
+                Ok(()) => {
+                    let open = bot.open("Lavhalarni ochish", &path);
+                    notice::send(bot, to, &ask, &[], open, now).await
+                }
+                e => e,
+            };
+            match sent {
+                Err(Fail::Refused(why)) => notice::refused(db, to, &why).await?,
+                // Hali hech kimga yetmagan: keyingi aylanishda qaytadan.
+                Err(e) if !reached => {
+                    told(true).await?;
+                    return Err(e);
+                }
+                Err(e) => tracing::warn!("lavha xabari ketmadi: {e:?}"),
+                Ok(()) => reached = true,
+            }
+        }
+    }
+    Ok(())
+}
+/// Shu filialning lavhalarini yubora oladigan, davomat sahifasi ochiq xodimlarning Telegram'i.
+async fn readers(db: &DatabaseConnection, branch: i64) -> Result<Vec<i64>, DbErr> {
+    let roles = role::Entity::find().all(db).await?;
+    let fit = |r: &&role::Model| {
+        let can = parse_can(&r.can);
+        let sees = |a| can.get(&a).is_some_and(|v| *v >= 1);
+        match r.key.as_deref() {
+            Some("owner") => true,
+            Some("teacher") => false,
+            _ => sees(Area::Xabarlar) && sees(Area::Davomat),
+        }
+    };
+    let people = staff::Entity::find()
+        .filter(staff::Column::RoleId.is_in(roles.iter().filter(fit).map(|r| r.id)))
+        .filter(staff::Column::ArchivedAt.is_null())
+        .all(db)
+        .await?;
+    let mut chats = vec![];
+    for p in people {
+        if p.branch_id.is_none_or(|b| b == branch) {
+            chats.extend(notice::staff_chats(db, p.id).await?);
+        }
+    }
+    Ok(chats)
 }
 
 /// To'liq kelgan, lekin hali Telegram'ga yuklanmagan birinchi lavha. Bir kunda ham to'liq kelmagani o'chiriladi.

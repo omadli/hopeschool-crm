@@ -74,7 +74,7 @@ export default function Groups() {
             <Text size="sm" c="dimmed" mt={4}>{planText(g.plan)}</Text>
             {!me.teacher && <Text size="sm" mt={4}>{g.teacher}</Text>}
             <Row justify="space-between" mt="md" mb={6}><Text size="sm" fw={600}>{g.members} / {g.capacity} o'quvchi</Text>{g.price != null && <Text size="sm" c="dimmed">{num(g.price)} so'm</Text>}</Row>
-            <Progress value={Math.min(100, (g.members / g.capacity) * 100)} size="sm" radius="xl" color={g.members > g.capacity ? 'orange' : undefined} aria-label="To'lganligi" />
+            <Progress value={Math.min(100, (g.members / g.capacity) * 100)} size="sm" radius="xl" color={g.members > g.capacity ? 'orange' : undefined} aria-label="Band o'rinlar" />
           </Link>))}</div>
       ))}</Load>
       {adding && <GroupForm onClose={() => setAdding(false)} />}

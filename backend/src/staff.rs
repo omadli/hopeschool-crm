@@ -67,6 +67,8 @@ pub struct StaffRow {
     pub telegram: bool,
     /// Hali birinchi parolini almashtirmagan
     pub must_change: bool,
+    /// O'qituvchi lavhalarni ota-onalarga o'zi yuboradi
+    pub shares: bool,
     pub archived: bool,
 }
 #[utoipa::path(get, path = "/api/staff", responses((status = 200, description = "Bajarildi", body = [StaffRow]), (status = 403, description = "Xato", body = ErrorBody)))]
@@ -93,6 +95,7 @@ pub async fn people(State(s): State<AppState>, me: Me) -> Result<Json<Vec<StaffR
             branch_id: p.branch_id,
             telegram: a.telegram_id.is_some(),
             must_change: a.must_change,
+            shares: p.shares,
             archived: p.archived_at.is_some(),
         })
     });
@@ -108,10 +111,13 @@ pub struct StaffForm {
     pub branch_id: Option<i64>,
     /// Yangi xodimda majburiy. Tahrirlashda berilsa, parol yangilanadi va xodim qayta kiradi.
     pub password: Option<String>,
+    #[serde(default)]
+    pub shares: bool,
 }
 struct Place {
     role: role::Model,
     branch: Option<branch::Model>,
+    shares: bool,
 }
 impl Place {
     fn owner(&self) -> bool {
@@ -120,6 +126,9 @@ impl Place {
     fn branch_name(&self) -> &str {
         self.branch.as_ref().map_or("Hamma filial", |b| &b.name)
     }
+}
+fn yes(x: bool) -> &'static str {
+    if x { "ha" } else { "yo'q" }
 }
 async fn place(txn: &DatabaseTransaction, form: &StaffForm) -> Result<Place, ApiError> {
     let role = role::Entity::find_by_id(form.role_id)
@@ -137,7 +146,13 @@ async fn place(txn: &DatabaseTransaction, form: &StaffForm) -> Result<Place, Api
         ),
         None => None,
     };
-    let place = Place { role, branch };
+    // Boshqa rolda bu ruxsat "Xabar yuborish" bilan birga yuradi.
+    let shares = form.shares && role.key.as_deref() == Some("teacher");
+    let place = Place {
+        role,
+        branch,
+        shares,
+    };
     if place.owner() && place.branch.is_some() {
         return Err(ApiError::Invalid("Rahbar hamma filialni ko'radi"));
     }
@@ -238,6 +253,7 @@ async fn add(
         account_id: Set(account_id),
         role_id: Set(place.role.id),
         branch_id: Set(place.branch.as_ref().map(|b| b.id)),
+        shares: Set(place.shares),
         name: Set(name),
         created_at: Set(Utc::now()),
         ..Default::default()
@@ -292,6 +308,7 @@ pub async fn update_staff(
             old_branch.as_ref().map_or("Hamma filial", |b| &b.name),
             new.branch_name(),
         ),
+        ("Lavhalarni o'zi yuboradi", yes(old.shares), yes(new.shares)),
     ]);
     if account.phone != phone {
         let taken = account::Entity::find().filter(account::Column::Phone.eq(&phone));
@@ -318,6 +335,7 @@ pub async fn update_staff(
     row.name = Set(name);
     row.role_id = Set(new.role.id);
     row.branch_id = Set(form.branch_id);
+    row.shares = Set(new.shares);
     staff::Entity::update(row).exec(&txn).await?;
     if !changes.is_empty() {
         audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
@@ -334,7 +352,7 @@ pub async fn archive_staff(
 ) -> Result<(), ApiError> {
     me.owner()?;
     if id == me.staff_id {
-        return Err(ApiError::Conflict("O'zingizni arxivlay olmaysiz"));
+        return Err(ApiError::Conflict("O'zingizni arxivga sola olmaysiz"));
     }
     let txn = groups::lock(&s.db).await?;
     let person = find(&txn, id).await?;
@@ -356,6 +374,7 @@ pub async fn archive_staff(
             role_id: person.role_id,
             branch_id: person.branch_id,
             password: None,
+            shares: false,
         };
         place(&txn, &form)
             .await
@@ -410,7 +429,11 @@ pub async fn rescue_owner(
         row.archived_at = Set(None);
         staff::Entity::update(row).exec(&txn).await?;
     } else {
-        let place = Place { role, branch: None };
+        let place = Place {
+            role,
+            branch: None,
+            shares: false,
+        };
         add(&txn, &phone, name.clone(), &place, hashed, false).await?;
     }
     let what = format!("Rahbar serverdan qo'yildi: {name}");

@@ -142,6 +142,7 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(journal::save_taught))
         .routes(routes!(photo::add_photo))
         .routes(routes!(shot::shots, shot::add_shot))
+        .routes(routes!(shot::waiting))
         .routes(routes!(shot::add_part))
         .routes(routes!(shot::shot, shot::remove_shot))
         .routes(routes!(shot::save_album))
@@ -300,7 +301,7 @@ impl IntoResponse for ApiError {
             Self::NotFound => (StatusCode::NOT_FOUND, "Topilmadi"),
             Self::Telegram => (
                 StatusCode::BAD_GATEWAY,
-                "Rasm Telegram'dan olinmadi, birozdan keyin oching",
+                "Rasm hozir ochilmadi, birozdan keyin qayta urinib ko'ring",
             ),
             Self::Db(e) => {
                 tracing::error!("baza xatosi: {e}");

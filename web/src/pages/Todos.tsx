@@ -23,7 +23,7 @@ export function TodoSheet({ row, lead, start = '', people, onClose }: { row?: To
   return (
     <Sheet opened onClose={onClose} title={row ? "Eslatmani o'zgartirish" : 'Yangi eslatma'}>
       <Form save={save} submit={submit}>
-        <Textarea label="Nimani eslatay" placeholder="Masalan: xona ijarasini to'lash" withAsterisk autosize minRows={2} maxRows={8} maxLength={500} value={f.text} onChange={(e) => put({ text: e.currentTarget.value })} />
+        <Textarea label="Nimani eslatish kerak" placeholder="Masalan: xona ijarasini to'lash" withAsterisk autosize minRows={2} maxRows={8} maxLength={500} value={f.text} onChange={(e) => put({ text: e.currentTarget.value })} />
         <Row grow align="flex-start"><Day label="Kuni" min={today()} value={f.day} onChange={(day) => put({ day })} /><Time label="Vaqti" value={f.time} onChange={(time) => put({ time })} /></Row>
         <Select label="Takrorlash" allowDeselect={false} data={REPEATS} value={f.repeat} onChange={(v) => put({ repeat: v as Repeat })} />
         {people.length > 0 && <Select label="Kimga" allowDeselect={false} searchable data={[{ value: '', label: "O'zimga" }, ...people.map((p) => ({ value: String(p.id), label: p.name }))]} value={f.staff_id ? String(f.staff_id) : ''} onChange={(v) => put({ staff_id: v ? Number(v) : null })} />}

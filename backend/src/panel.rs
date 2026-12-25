@@ -91,7 +91,7 @@ impl Person {
     pub fn ask_who(&self) -> Option<(String, Value)> {
         let names = self.alone();
         let text = format!(
-            "{BOLD}👋 Siz kimsiz?\n\nBu raqam markazda o'quvchining raqami deb yozilgan: {}",
+            "{BOLD}👋 Siz ota-onamisiz yoki o'quvchimisiz?\n\nMarkazda bu raqam shu o'quvchiga yozilgan: {}",
             names.join(", ")
         );
         let keys = json!({"keyboard": [[blue(key('👤', PARENT)), key('🎓', PUPIL)]], "resize_keyboard": true});
@@ -391,7 +391,7 @@ async fn lessons<C: ConnectionTrait>(
         );
     }
     if late > 0 {
-        head += &format!("\n⛔ {late} tasi tugagan, davomati yo'q");
+        head += &format!("\n⛔ {late} ta dars tugagan, lekin davomat belgilanmagan");
     }
     let mut text = format!("{head}\n\n{}", or(lines, "Bugun dars yo'q"));
     let gone = marks.iter().filter(|m| m.2 == Came::Kelmadi);

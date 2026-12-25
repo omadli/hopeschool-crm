@@ -106,6 +106,8 @@ pub mod staff {
         /// Maosh turi va stavkasi: so'm yoki foiz
         pub pay_kind: Option<super::wage::Pay>,
         pub pay_value: i64,
+        /// O'qituvchi lavhalarni ota-onalarga o'zi yubora oladi
+        pub shares: bool,
     }
     no_relations!();
 }
@@ -584,6 +586,10 @@ pub mod album {
         pub who: String,
         pub note: String,
         pub sent_at: Option<DateTimeUtc>,
+        /// "Saqlash" bosilgan. Keyin o'zgarsa, bo'shaydi
+        pub saved_at: Option<DateTimeUtc>,
+        /// Administratorga hali aytilmagan
+        pub tell: bool,
     }
     no_relations!();
 }

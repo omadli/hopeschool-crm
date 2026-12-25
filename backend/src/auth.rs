@@ -77,6 +77,7 @@ pub struct Me {
     pub can: Can,
     pub branch_id: Option<i64>,
     pub must_change: bool,
+    pub shares: bool,
 }
 impl Me {
     pub fn is_owner(&self) -> bool {
@@ -93,6 +94,14 @@ impl Me {
     /// O'qituvchi faqat o'z guruhlarini ko'radi.
     pub fn is_teacher(&self) -> bool {
         self.role.key.as_deref() == Some("teacher")
+    }
+    /// Lavhalarni ota-onalarga yuborish: o'qituvchiga alohida beriladi, boshqalarda "Xabar yuborish" bilan birga.
+    pub fn can_share(&self) -> bool {
+        if self.is_teacher() {
+            self.shares
+        } else {
+            self.can(Area::Xabarlar, 1)
+        }
     }
     pub fn owner(&self) -> Result<(), ApiError> {
         self.is_owner().then_some(()).ok_or(ApiError::Forbidden)
@@ -252,6 +261,7 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, Db
         staff_id: Option<i64>,
         staff_name: Option<String>,
         branch_id: Option<i64>,
+        shares: Option<bool>,
         #[sea_orm(nested)]
         role: Option<role::Model>,
     }
@@ -271,6 +281,7 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, Db
         .column_as(staff::Column::Id, "staff_id")
         .column_as(staff::Column::Name, "staff_name")
         .column(staff::Column::BranchId)
+        .column(staff::Column::Shares)
         .columns(role::Column::iter())
         .filter(session::Column::TokenHash.eq(digest(token)))
         .filter(session::Column::EndedAt.is_null())
@@ -326,6 +337,7 @@ async fn load(db: &DatabaseConnection, token: &str) -> Result<Option<Signed>, Db
             role,
             branch_id: row.branch_id,
             must_change,
+            shares: row.shares.unwrap_or(false),
         }),
         account_id: row.account_id,
         session_id: row.session_id,
@@ -435,6 +447,8 @@ pub struct Profile {
     pub role: String,
     pub owner: bool,
     pub teacher: bool,
+    /// Lavhalarni ota-onalarga yubora oladi
+    pub shares: bool,
     #[schema(inline)]
     pub can: Can,
     pub branch_id: Option<i64>,
@@ -457,6 +471,7 @@ impl From<Signed> for Profile {
             role: me.map_or(family.into(), |m| m.role.name.clone()),
             owner: me.is_some_and(Me::is_owner),
             teacher: me.is_some_and(Me::is_teacher),
+            shares: me.is_some_and(Me::can_share),
             can: me.map(|m| m.can.clone()).unwrap_or_default(),
             branch_id: me.and_then(|m| m.branch_id),
             phone: who.phone,

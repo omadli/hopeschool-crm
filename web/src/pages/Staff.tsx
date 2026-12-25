@@ -8,14 +8,14 @@ import { Ask, Card, Face, Form, Head, IconBtn, Line, Load, Phone, Sheet, useQuer
 
 function StaffForm({ s, roles, onClose }: { s?: StaffRow; roles: RoleRow[]; onClose: () => void }) {
   const save = useSave(); const { me } = useMine(); const branches = (useBranches().data ?? []).filter((b) => !b.archived);
-  const [v, setV] = useState({ name: s?.name ?? '', phone: s?.phone ?? '', role: s ? String(s.role_id) : null, branch: s?.branch_id ? String(s.branch_id) : null });
+  const [v, setV] = useState({ name: s?.name ?? '', phone: s?.phone ?? '', role: s ? String(s.role_id) : null, branch: s?.branch_id ? String(s.branch_id) : null, shares: s?.shares ?? false });
   const [password, setPassword] = useState(s ? '' : newPassword);
-  const boss = roles.find((r) => String(r.id) === v.role)?.key === 'owner';
+  const boss = roles.find((r) => String(r.id) === v.role)?.key === 'owner'; const teacher = roles.find((r) => String(r.id) === v.role)?.key === 'teacher';
   function submit() {
     if (!v.name.trim()) return save.setError('Ismini yozing');
     if (v.phone.length < 9) return save.setError("Raqamni to'liq yozing");
     if (!v.role) return save.setError('Rolini tanlang');
-    const form = { name: v.name, phone: v.phone, role_id: Number(v.role), branch_id: boss || !v.branch ? null : Number(v.branch), password: password || null };
+    const form = { name: v.name, phone: v.phone, role_id: Number(v.role), branch_id: boss || !v.branch ? null : Number(v.branch), password: password || null, shares: teacher && v.shares };
     save.run(() => (s ? updateStaff(s.id, form) : createStaff(form)), s ? 'Saqlandi' : `${v.name.trim()} qo'shildi`, onClose);
   }
   return (
@@ -24,6 +24,7 @@ function StaffForm({ s, roles, onClose }: { s?: StaffRow; roles: RoleRow[]; onCl
       <Phone label="Telefon raqami" withAsterisk value={v.phone} onChange={(phone) => setV({ ...v, phone })} />
       <Select label="Roli" description="Nimani ko'rishi va o'zgartirishi shunga bog'liq" placeholder="Tanlang" withAsterisk allowDeselect={false} data={roles.filter((r) => !r.archived).map((r) => ({ value: String(r.id), label: r.name }))} value={v.role} onChange={(role) => setV({ ...v, role })} />
       {!boss && branches.length > 0 && <Select label="Filiali" description="Tanlansa, boshqa filialni umuman ko'rmaydi" placeholder="Hamma filial" clearable data={branches.map((b) => ({ value: String(b.id), label: b.name }))} value={v.branch} onChange={(branch) => setV({ ...v, branch })} />}
+      {teacher && <Switch label="Lavhalarni ota-onalarga o'zi yuboradi" description="O'chiq bo'lsa, faqat saqlaydi. Administrator ko'rib chiqib yuboradi" checked={v.shares} onChange={(e) => setV({ ...v, shares: e.currentTarget.checked })} />}
       {password ? (
         <div className="note">
           <Text size="sm">Vaqtinchalik parol. Xodimga ayting, birinchi kirganda o'zi almashtiradi:</Text>
@@ -49,7 +50,7 @@ function RoleForm({ r, copy, onClose }: { r?: RoleRow; copy?: RoleRow; onClose: 
   }
   const row = ([key, a]: [Area, (typeof AREAS)[Area]]) => (
     <div key={key} className="perm">
-      <div style={{ flex: 1, minWidth: 170 }}><Text size="sm" fw={600}>{a.label}</Text><Text size="xs" c="dimmed">{a.hint}</Text></div>
+      <div style={{ flex: 1, minWidth: 170 }}><Text size="sm" fw={600}>{a.label}</Text><Text size="xs" c="dimmed">{a.hint}{key === 'xabarlar' && !teacher && '. Darsdan lavhalarni ham yuboradi'}</Text></div>
       {a.three
         ? <SegmentedControl size="xs" aria-label={a.label} data={LEVELS} value={String(can[key] ?? 0)} onChange={(v) => setCan({ ...can, [key]: Number(v) })} />
         : <Switch size="md" aria-label={a.label} checked={!!can[key]} onChange={(e) => setCan({ ...can, [key]: e.currentTarget.checked ? 2 : 0 })} />}
@@ -63,7 +64,7 @@ function RoleForm({ r, copy, onClose }: { r?: RoleRow; copy?: RoleRow; onClose: 
       </SimpleGrid>
       <div><Text fw={700}>Bo'limlar</Text>{list.filter(([, a]) => !a.extra).map(row)}</div>
       <div><Text fw={700}>Alohida huquqlar</Text>{list.filter(([, a]) => a.extra).map(row)}</div>
-      {teacher && <Text size="sm">O'qituvchi faqat o'z guruhlarini ko'radi. To'lov va qarzni hech qachon ko'rmaydi.</Text>}
+      {teacher && <Text size="sm">O'qituvchi faqat o'z guruhlarini ko'radi. To'lov va qarzni hech qachon ko'rmaydi. Lavhalarni ota-onalarga yuborish har bir o'qituvchining o'ziga alohida yoqiladi: Xodimlar, tahrirlash.</Text>}
     </Form>
   );
 }

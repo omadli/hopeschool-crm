@@ -282,7 +282,7 @@ pub async fn share<C: ConnectionTrait>(
     let mut f = find(db, me, &to).await?;
     if f.chats.is_empty() {
         return Err(ApiError::Conflict(
-            "Bu guruhda ota-onalar hali botga ulanmagan",
+            "Bu guruhdagi ota-onalar hali botga ulanmagan",
         ));
     }
     f.title = title;
@@ -421,7 +421,10 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
             } else {
                 format!("\n\n{}", l.text)
             };
-            let text = format!("{BOLD}🖼 {}{note}\n\n👤 {}", l.title, l.who);
+            // Ota-onaga yuborgan xodim emas, lavhani olgan o'qituvchi ko'rinadi.
+            let a = album::Entity::find_by_id(id).one(db).await?;
+            let who = a.map_or(l.who, |a| a.who);
+            let text = format!("{BOLD}🖼 {}{note}\n\n👤 {who}", l.title);
             let media: Vec<_> = media.collect();
             notice::show(bot, || notice::plain(t.telegram_id, now), &media, &text).await
         } else {
