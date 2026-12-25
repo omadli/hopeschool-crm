@@ -8,7 +8,7 @@ import { Day } from '../study';
 import { Card, Empty, Fail, Head, Line, Load, Pages, Search, useQuery } from '../ui';
 
 const KIND: Record<Kind, [string, string, typeof IconPlus]> = { add: ["Qo'shildi", 'green', IconPlus], edit: ["O'zgardi", 'brand', IconEdit], archive: ['Arxivlandi', 'gray', IconArchive], restore: ['Qaytarildi', 'violet', IconArrowBackUp] };
-const F = { flex: '1 1 140px', maw: { sm: 190 } } as const;
+const F = { flex: '1 1 110px', maw: { sm: 190 } } as const;
 function Filter({ label, name, data }: { label: string; name: string; data: string[] | { value: string; label: string }[] }) {
   const q = useQuery();
   return <Select {...F} aria-label={label} placeholder={label} clearable data={data} value={q.get(name) ?? null} onChange={(v) => q.put({ [name]: v, sahifa: null })} />;
@@ -18,8 +18,8 @@ function Dates() {
   const q = useQuery(); const [from, to] = [q.get('dan'), q.get('gacha')];
   return (
     <>
-      <Box {...F}><Day aria-label="Qaysi kundan" placeholder="Qaysi kundan" clearable value={from ?? ''} max={to} onChange={(dan) => q.put({ dan, sahifa: null })} /></Box>
-      <Box {...F}><Day aria-label="Qaysi kungacha" placeholder="Qaysi kungacha" clearable value={to ?? ''} min={from} onChange={(gacha) => q.put({ gacha, sahifa: null })} /></Box>
+      <Box flex="1 1 150px" maw={{ sm: 190 }}><Day aria-label="Qaysi kundan" placeholder="Kundan" clearable value={from ?? ''} max={to} onChange={(dan) => q.put({ dan, sahifa: null })} /></Box>
+      <Box flex="1 1 150px" maw={{ sm: 190 }}><Day aria-label="Qaysi kungacha" placeholder="Kungacha" clearable value={to ?? ''} min={from} onChange={(gacha) => q.put({ gacha, sahifa: null })} /></Box>
     </>
   );
 }
@@ -89,7 +89,7 @@ export default function History() {
     <>
       <Head title="Tarix va kirishlar" hint="Kim nima qildi, qaysi qurilmadan kirdi" />
       <Tabs value={tab} onChange={(v) => q.put({ bolim: v === 'kirish' ? v : null, q: null, kim: null, amal: null, holat: null, qurilma: null, yoli: null, dan: null, gacha: null, sahifa: null })} keepMounted={false}>
-        <Tabs.List grow mb="md"><Tabs.Tab value="amal" leftSection={<IconListDetails size={17} />}>Amallar tarixi</Tabs.Tab><Tabs.Tab value="kirish" leftSection={<IconLogin2 size={17} />}>Kirishlar</Tabs.Tab></Tabs.List>
+        <Tabs.List mb="md"><Tabs.Tab value="amal" leftSection={<IconListDetails size={17} />}>Amallar tarixi</Tabs.Tab><Tabs.Tab value="kirish" leftSection={<IconLogin2 size={17} />}>Kirishlar</Tabs.Tab></Tabs.List>
         <Tabs.Panel value="amal"><Actions /></Tabs.Panel>
         <Tabs.Panel value="kirish"><Logins /></Tabs.Panel>
       </Tabs>
