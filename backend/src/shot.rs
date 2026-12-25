@@ -494,14 +494,14 @@ pub async fn waiting(State(s): State<AppState>, me: Me) -> Result<Json<Vec<WaitR
     Ok(Json(rows.filter(|r| r.count > 0).collect()))
 }
 
-/// Lavhalar tagidagi yozuv. Izoh 600 belgidan oshmaydi, shuning uchun 1024 ga sig'adi.
-pub(crate) fn caption(place: &str, note: &str) -> String {
+/// Lavhalar tagidagi yozuv. `kids` va `who` bo'sh yoki yangi qatordan boshlanadi. Izoh 600 belgidan oshmaydi, shuning uchun 1024 ga sig'adi.
+pub(crate) fn caption(kids: &str, place: &str, who: &str, note: &str) -> String {
     let note = if note.is_empty() {
         String::new()
     } else {
         format!("\n{}", quote(note))
     };
-    format!("{BOLD}🖼 Darsdan lavhalar\n📚 {place}{note}")
+    format!("{BOLD}🖼 Darsdan lavhalar{kids}\n📚 {place}{who}{note}")
 }
 /// O'qituvchi saqlagan lavhalarni yubora oladigan xodimlarga ko'rsatadi: albom, keyin ochish tugmasi.
 pub async fn tell(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
@@ -542,7 +542,7 @@ pub async fn tell(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
             continue;
         };
         let title = format!("{}, {}", group.name, day_text(a.day));
-        let text = caption(&title, &a.note);
+        let text = caption("", &title, "", &a.note);
         let ask = format!(
             "{BOLD}🔔 Yangi lavhalar tekshiruvingizni kutyapti\n\n👤 {}\n📚 {title}\n🖼 {} ta rasm va video\n\n⏳ Ota-onalarga hali yuborilmagan. Ko'rib chiqing, kerak bo'lsa o'zgartiring, keyin yuboring.",
             a.who,

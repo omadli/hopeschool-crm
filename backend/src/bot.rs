@@ -304,8 +304,8 @@ impl Bot {
             let group = study_group::Entity::find_by_id(a.group_id).one(db).await?;
             let group = group.map(|g| g.name).unwrap_or_default();
             let place = format!("{group}, {}", a.day.format("%d.%m.%Y"));
-            caption = crate::shot::caption(&place, "");
-            caption += &format!("\n👤 O'qituvchi: {}", a.who);
+            let who = format!("\n👤 O'qituvchi: {}", a.who);
+            caption = crate::shot::caption("", &place, &who, "");
         }
         let form = Form::new()
             .text("caption", html(&caption))
