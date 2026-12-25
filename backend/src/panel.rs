@@ -10,7 +10,7 @@ use crate::{
     entity::{account, branch, course, enroll, mark, mark::Came, role, staff, student},
     family::{self, Family, Kid},
     groups, journal,
-    look::{self, BOLD, Widget, blue, key, quote},
+    look::{self, BOLD, Widget, blue, key, quote, whose},
     nudge, settings,
     timetable::{day_text, today},
 };
@@ -130,7 +130,8 @@ impl Person {
         let (children, own) = (list(true), list(false));
         if !children.is_empty() {
             format!(
-                "{BOLD}🎉 Ulandi\n🎓 Farzandingiz: {children}\n\nDavomat, baho, uyga vazifa va to'lov haqida shu yerga yozib turamiz."
+                "{BOLD}🎉 Ulandi\n{}\n\nDavomat, baho, uyga vazifa va to'lov haqida shu yerga yozib turamiz.",
+                whose(&children, true)
             )
         } else if !own.is_empty() {
             format!(

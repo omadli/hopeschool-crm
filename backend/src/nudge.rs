@@ -14,7 +14,7 @@ use crate::{
         study_group,
     },
     groups, journal,
-    look::BOLD,
+    look::{BOLD, whose},
     money::{self, Due},
     notice,
     panel::{came, money as sum},
@@ -145,7 +145,11 @@ pub async fn debts(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
         }
         let parts = own.iter().map(|k| {
             let lines = of(k).map(|d| line(d, names.get(&d.group_id).map_or("", |n| n)));
-            format!("🎓 {}\n{}", k.name, lines.collect::<Vec<_>>().join("\n"))
+            format!(
+                "{}\n{}",
+                whose(&k.name, true),
+                lines.collect::<Vec<_>>().join("\n")
+            )
         });
         let mut text = format!(
             "{BOLD}💰 To'lov eslatmasi\n{}",

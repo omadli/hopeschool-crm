@@ -20,7 +20,7 @@ use crate::{
         student, study_group,
     },
     groups, journal, letter,
-    look::{BOLD, html, quote},
+    look::{BOLD, html, quote, whose},
     nudge, settings, telegram,
     timetable::{day_text, long_day, tashkent, today},
 };
@@ -107,6 +107,11 @@ pub async fn queue<C: ConnectionTrait>(
         .await?;
     Ok(())
 }
+/// O'qituvchi qatori, yangi qatordan boshlanadi.
+pub(crate) async fn teacher<C: ConnectionTrait>(db: &C, id: i64) -> Result<String, DbErr> {
+    let who = staff::Entity::find_by_id(id).one(db).await?;
+    Ok(who.map_or(String::new(), |w| format!("\n👤 O'qituvchi: {}", w.name)))
+}
 fn is_parent(kid: &student::Model, c: &chat::Model) -> bool {
     kid.parent_phone.as_ref() == Some(&c.phone)
 }
@@ -175,15 +180,15 @@ async fn compose(
             return Ok(taken_back(
                 m,
                 format!(
-                    "{BOLD}🔄 {}: oldingi davomat xabarini hisobga olmang\n{place}",
+                    "{BOLD}🔄 Farzandingiz {}: oldingi davomat xabarini hisobga olmang\n{place}",
                     kid.name
                 ),
             ));
         };
         let mut head = match came {
-            Came::Keldi => format!("✅ {} darsga keldi", kid.name),
-            Came::Kechikdi => format!("⏰ {} darsga kechikib keldi", kid.name),
-            Came::Kelmadi => format!("❌ {} darsga kelmadi", kid.name),
+            Came::Keldi => format!("✅ Farzandingiz {} darsga keldi", kid.name),
+            Came::Kechikdi => format!("⏰ Farzandingiz {} darsga kechikib keldi", kid.name),
+            Came::Kelmadi => format!("❌ Farzandingiz {} darsga kelmadi", kid.name),
         };
         head += &format!("\n{place}");
         if came != Came::Kelmadi {
@@ -247,13 +252,23 @@ async fn compose(
         return Ok(taken_back(
             m,
             format!(
-                "{BOLD}🔄 {}: oldingi baho va vazifani hisobga olmang\n{place}",
+                "{BOLD}🔄 {}{}: oldingi baho va vazifani hisobga olmang\n{place}",
+                if is_parent(&kid, &c) {
+                    "Farzandingiz "
+                } else {
+                    ""
+                },
                 kid.name
             ),
         ));
     }
     Ok(Letter::Ready {
-        text: format!("{BOLD}🎓 {}\n{place}\n\n{}", kid.name, parts.join("\n\n")),
+        text: format!(
+            "{BOLD}{}\n{place}{}\n\n{}",
+            whose(&kid.name, is_parent(&kid, &c)),
+            teacher(db, l.teacher_id).await?,
+            parts.join("\n\n")
+        ),
         photos,
     })
 }
@@ -488,7 +503,8 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
                 let mut own = enrolls.iter().filter(|e| e.group_id == class.id);
                 own.any(|e| e.student_id == k.id) && reads(k, c, Kind::Dars)
             };
-            let names: Vec<&str> = kids.iter().filter(here).map(|k| k.name.as_str()).collect();
+            let own: Vec<_> = kids.iter().filter(here).collect();
+            let names: Vec<&str> = own.iter().map(|k| k.name.as_str()).collect();
             let was = |r: &reminder::Model| {
                 (r.telegram_id, r.group_id, &r.start) == (c.telegram_id, class.id, &slot.start)
             };
@@ -507,9 +523,9 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
             };
             let branch = branches.iter().find(|b| b.id == class.branch_id);
             let mut text = format!(
-                "{BOLD}🔔 Bugun soat {} da dars bor\n🎓 {}\n📚 {}\n📍 {}, {}",
+                "{BOLD}🔔 Bugun soat {} da dars bor\n{}\n📚 {}\n📍 {}, {}",
                 slot.start,
-                names.join(", "),
+                whose(&names.join(", "), own.iter().any(|k| is_parent(k, c))),
                 class.name,
                 branch.map_or("", |b| &b.name),
                 rooms.get(&slot.room_id).map_or("", String::as_str),

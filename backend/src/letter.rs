@@ -15,9 +15,9 @@ use crate::{
     audit::{self, Kind, PAGE},
     auth::{Area, Me},
     bot::{Bot, Fail},
-    entity::{album, chat, enroll, letter, letter_to, shot, student, study_group},
+    entity::{album, chat, enroll, lesson, letter, letter_to, shot, staff, student, study_group},
     groups,
-    look::BOLD,
+    look::{BOLD, whose},
     notice, settings, students,
 };
 
@@ -234,6 +234,7 @@ async fn save<C: ConnectionTrait>(
     }
     Ok(())
 }
+const TEACHER: &str = "O'qituvchi: ";
 /// Jadval o'zgarganini guruhdagilarga, ota-onasiga va o'qituvchisiga aytadi. O'zgarish bilan bitta tranzaksiyada.
 pub async fn announce<C: ConnectionTrait>(
     db: &C,
@@ -263,6 +264,9 @@ pub async fn announce<C: ConnectionTrait>(
     if lines.len() > 20 {
         let more = lines.split_off(20).len();
         lines.push(format!("va yana {more} ta dars, jadvali kabinetda"));
+    }
+    if let Some(w) = staff::Entity::find_by_id(teacher).one(db).await? {
+        lines.push(format!("{TEACHER}{}", w.name));
     }
     let text = format!("{head}\n\n{}", lines.join("\n"));
     Ok(save(db, me, &text, f, None).await?)
@@ -380,6 +384,25 @@ pub async fn letters(
     }))
 }
 
+/// Lavha olingan darsning o'qituvchisi: o'rniga boshqasi kirgan bo'lsa, o'sha.
+async fn taught(db: &DatabaseConnection, album: i64) -> Result<String, DbErr> {
+    let Some(a) = album::Entity::find_by_id(album).one(db).await? else {
+        return Ok(String::new());
+    };
+    let held = lesson::Entity::find()
+        .filter(lesson::Column::GroupId.eq(a.group_id))
+        .filter(lesson::Column::Day.eq(a.day))
+        .one(db)
+        .await?;
+    let id = match held {
+        Some(l) => l.teacher_id,
+        None => {
+            let g = study_group::Entity::find_by_id(a.group_id).one(db).await?;
+            g.map_or(0, |g| g.teacher_id)
+        }
+    };
+    notice::teacher(db, id).await
+}
 fn letter_text(center: &str, l: &letter::Model, t: &letter_to::Model) -> String {
     let text = l.text.replace("{ism}", &t.names);
     // Jadval o'zgargani: sarlavhasi qalin, har bir darsi alohida ko'rinadi.
@@ -396,11 +419,17 @@ fn letter_text(center: &str, l: &letter::Model, t: &letter_to::Model) -> String 
                 .lines()
                 .map(|x| match x.split_once(" o'rniga ") {
                     Some((old, new)) => format!("❌ Eski vaqti: {old}\n✅ Yangi vaqti: {new}"),
+                    None if x.starts_with(TEACHER) => format!("👤 {x}"),
                     None => format!("⏰ {x}"),
                 })
                 .collect();
+            let kids = if t.parent {
+                format!("\n{}", whose(&t.names, true))
+            } else {
+                String::new()
+            };
             return format!(
-                "{BOLD}{sign} {}\n📚 {group}\n{}",
+                "{BOLD}{sign} {}{kids}\n📚 {group}\n{}",
                 head.trim_end_matches(':'),
                 lines.join("\n")
             );
@@ -439,7 +468,9 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
                 file_id: x.file_id.unwrap_or_default(),
             });
             let place = l.title.trim_start_matches("Lavhalar: ");
-            let text = crate::shot::caption(place, &l.text);
+            let kids = format!("\n{}", whose(&t.names, t.parent));
+            let who = taught(db, id).await?;
+            let text = crate::shot::caption(&kids, place, &who, &l.text);
             let media: Vec<_> = media.collect();
             notice::show(bot, || notice::plain(t.telegram_id, now), &media, &text).await
         } else {

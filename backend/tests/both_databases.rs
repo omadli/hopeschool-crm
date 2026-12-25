@@ -2974,8 +2974,13 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     after(2).await.unwrap();
     let got = sent();
     assert_eq!(to(&got), [501, 502, 504], "{got:?}");
-    assert!(got[0].2.contains("Nodira darsga keldi") && !got[0].2.contains("Tuzatildi"));
-    assert!(got[2].2.contains("Begona darsga kelmadi</b>"), "{got:?}");
+    assert!(
+        got[0].2.contains("Farzandingiz Nodira darsga keldi") && !got[0].2.contains("Tuzatildi")
+    );
+    assert!(
+        got[2].2.contains("Farzandingiz Begona darsga kelmadi</b>"),
+        "{got:?}"
+    );
     assert!(got[2].2.contains("Sababi: kasal"), "{got:?}");
     for part in ["Oila", ", soat 20:00"] {
         assert!(got[0].2.contains(part), "{part}: {got:?}");
@@ -3098,6 +3103,9 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         got[0].2.contains("Bugun soat 20:00 da dars bor") && got[0].2.contains("Nodira"),
         "{got:?}"
     );
+    // Ota-onaga "farzandingiz" deyiladi, o'quvchining o'ziga yo'q.
+    let kid = got.iter().map(|m| m.2.contains("Farzand"));
+    assert_eq!(kid.collect::<Vec<_>>(), [true, true, false], "{got:?}");
     assert_eq!(remind(today, "19:06").await, []);
     // Kechikib uyg'ongan bot boshlangan darsni eslatmaydi.
     assert_eq!(remind(day(1), "20:00").await, []);
@@ -3204,9 +3212,17 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     assert!(
         got.iter().all(|m| m.contains("Dars ko'chirildi</b>")
             && m.contains("Oila")
-            && m.contains("21:30")),
+            && m.contains("21:30")
+            && m.contains("O'qituvchi: ")),
         "{got:?}"
     );
+    let kid = |chat: i64| {
+        let own = got
+            .iter()
+            .find(|m| m.contains(&format!("\r\n\r\n{chat}\r\n")));
+        own.unwrap().contains("Farzandingiz: ")
+    };
+    assert_eq!([501, 502, 503].map(kid), [true, true, false], "{got:?}");
     let sql = "SELECT id FROM lesson_move WHERE cancelled_at IS NULL ORDER BY id DESC LIMIT 1";
     let row = db
         .query_one_raw(Statement::from_string(db.get_database_backend(), sql))
@@ -3652,7 +3668,8 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     people().await;
     let got = fake.take("sendVideo");
     assert_eq!(got.len(), 2, "{got:?}");
-    assert!(got[0].contains("Tuzatilgan izoh") && !got[0].contains("Ali"));
+    assert!(got[0].contains("Tuzatilgan izoh") && got[0].contains("O'qituvchi: Ali"));
+    assert!(got.iter().all(|m| m.contains("Farzand")), "{got:?}");
 }
 
 /// Eslatma: faqat egasi va bergan odam ko'radi, vaqti kelganda bir marta boradi, takrorlanadigani davom etadi.
@@ -4315,7 +4332,8 @@ async fn nudges(db: &DatabaseConnection, owner: &mut Browser) {
     let got = debts(4, "10:00").await;
     assert_eq!(got.len(), 1, "{got:?}");
     assert!(
-        got[0].contains("250 000 so'm, muddati o'tgan") && got[0].contains("Eslatma Bir"),
+        got[0].contains("250 000 so'm, muddati o'tgan")
+            && got[0].contains("Farzandingiz: Eslatma Bir"),
         "{got:?}"
     );
     assert!(debts(10, "10:00").await.is_empty());

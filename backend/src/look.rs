@@ -67,6 +67,14 @@ pub const BOLD: char = '\u{1}';
 pub const QUOTE: char = '\u{2}';
 
 /// Ko'p qatorli matnni iqtibos qiladi.
+/// Xabar kim haqida: ota-onaga farzandi ekani aytiladi, o'quvchining o'ziga faqat ismi.
+pub fn whose(names: &str, parent: bool) -> String {
+    match (parent, names.contains(", ")) {
+        (false, _) => format!("🎓 {names}"),
+        (true, false) => format!("🎓 Farzandingiz: {names}"),
+        (true, true) => format!("🎓 Farzandlaringiz: {names}"),
+    }
+}
 pub fn quote(text: &str) -> String {
     let lines = text.lines().map(|l| format!("{QUOTE}{l}"));
     lines.collect::<Vec<_>>().join("\n")
