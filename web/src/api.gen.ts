@@ -1672,6 +1672,24 @@ export interface SendForm {
   source?: number | null;
 }
 
+export interface SiteLead {
+  ad?: string;
+  /** Ariza qoldirilgan payt, unix soniya: kechikib kelsa ham asl sanasi turadi */
+  at: number;
+  /** Kurs va manba nomi: ikki tizimda raqami har xil */
+  course?: string;
+  /**
+     * Arizaning saytdagi raqami va vaqti: shu bilan ikkinchi marta yozilmaydi.
+     * Sayt bazasi tiklansa raqam takrorlanadi, vaqti esa yo'q.
+     */
+  id: string;
+  name: string;
+  note?: string;
+  phone: string;
+  source?: string;
+  source_name?: string;
+}
+
 export interface StaffForm {
   /**
      * Bo'sh: hamma filial
@@ -8779,6 +8797,74 @@ export function useOpenForm<TData = Awaited<ReturnType<typeof openForm>>, TError
 
 
 
+
+export const getFromSiteUrl = () => {
+
+
+
+
+  return `/api/open/site`
+}
+
+export const fromSite = async (siteLead: SiteLead, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getFromSiteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(siteLead)
+  }
+);}
+
+
+
+
+
+export const getFromSiteMutationKey = () => ['fromSite'] as const;
+
+export const getFromSiteMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fromSite>>, TError,FromSiteMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof fromSite>>, TError,FromSiteMutationVariables, TContext> => {
+
+const mutationKey = getFromSiteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof fromSite>>, FromSiteMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  fromSite(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FromSiteMutationResult = NonNullable<Awaited<ReturnType<typeof fromSite>>>
+    export type FromSiteMutationBody = SiteLead
+    export type FromSiteMutationError = ErrorType<ErrorBody>
+    export type FromSiteMutationVariables = {data: SiteLead}
+
+    export const useFromSite = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fromSite>>, TError,FromSiteMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof fromSite>>,
+        TError,
+        FromSiteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getFromSiteMutationOptions(options), queryClient);
+    }
 
 export const getEndPauseUrl = (id: number,) => {
 

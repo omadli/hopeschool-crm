@@ -18,6 +18,7 @@ pub mod panel;
 pub mod photo;
 pub mod relief;
 pub mod settings;
+pub mod site;
 pub mod spend;
 pub mod staff;
 pub mod students;
@@ -51,6 +52,8 @@ pub struct AppState {
     /// Faqat nginx orqasida: X-Real-IP sarlavhasiga ishoniladi.
     pub behind_proxy: bool,
     pub bot: Option<Arc<bot::Bot>>,
+    /// Sayt arizalarni shu kalit bilan imzolaydi. Berilmasa, saytdan hech narsa olinmaydi.
+    pub site_key: Option<Arc<str>>,
 }
 
 pub async fn connect(url: &str) -> Result<DatabaseConnection, DbErr> {
@@ -73,6 +76,7 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(settings::center))
         .routes(routes!(form::open_form))
         .routes(routes!(form::send_form))
+        .routes(routes!(site::from_site))
 }
 
 /// Kirgan har kim: xodim, ota-ona, o'quvchi. Bu yerga faqat o'zi yoki farzandi haqidagi manzil qo'shiladi.

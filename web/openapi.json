@@ -4105,6 +4105,46 @@
         }
       }
     },
+    "/api/open/site": {
+      "post": {
+        "operationId": "from_site",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Yozildi yoki oldin yozilgan"
+          },
+          "403": {
+            "description": "Imzo noto'g'ri",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/pauses/{id}/end": {
       "post": {
         "summary": "Bugundan yana o'qiydi: o'tgan kunlari muzlatilganicha qoladi.",
@@ -10804,6 +10844,48 @@
           "oquvchi",
           "ikkalasi"
         ]
+      },
+      "SiteLead": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "at"
+        ],
+        "properties": {
+          "ad": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ariza qoldirilgan payt, unix soniya: kechikib kelsa ham asl sanasi turadi"
+          },
+          "course": {
+            "type": "string",
+            "description": "Kurs va manba nomi: ikki tizimda raqami har xil"
+          },
+          "id": {
+            "type": "string",
+            "description": "Arizaning saytdagi raqami va vaqti: shu bilan ikkinchi marta yozilmaydi.\nSayt bazasi tiklansa raqam takrorlanadi, vaqti esa yo'q."
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          }
+        }
       },
       "Slot": {
         "type": "object",

@@ -12,6 +12,8 @@ x-api: &api
     TELEGRAM_GROUP_ID: ${TELEGRAM_GROUP_ID:-}
     # Tashqi manzil: bot xabarlarni shu yerga yuboradi. Berilmasa, ota-onalar ulana olmaydi
     SITE_URL: ${SITE_URL:-}
+    # Ixtiyoriy: hopeschool.uz arizalarni shu kalit bilan imzolaydi. Kiritish: scripts/sayt.sh
+    SITE_KEY: ${SITE_KEY:-}
     # Sinovda soxta Telegram qo'yiladi
     TELEGRAM_API: ${TELEGRAM_API:-}
   restart: unless-stopped

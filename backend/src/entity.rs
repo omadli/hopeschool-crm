@@ -529,6 +529,21 @@ pub mod form_sent {
     }
     no_relations!();
 }
+/// Saytdan olingan arizalar: qayta kelsa, ikkinchi marta yozilmaydi.
+pub mod site_lead {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "site_lead")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        /// Saytdagi raqami va vaqti: «17-1766650000»
+        pub site_id: String,
+        pub lead_id: i64,
+        pub at: DateTimeUtc,
+    }
+    no_relations!();
+}
 /// Lid tarixi. Yozuv o'chmaydi, izohning oldingi matni ham saqlanadi.
 pub mod lead_event {
     use sea_orm::entity::prelude::*;
