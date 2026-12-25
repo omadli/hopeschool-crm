@@ -82,5 +82,9 @@ test("lidlar: ko'piga birdan, Excel, tahlil", async ({ page }) => {
   await page.locator('label', { hasText: 'Tahlil' }).click();
   await expect(page.getByText('2 ta liddan')).toBeVisible();
   await expect(page.getByRole('progressbar', { name: stage.name })).toHaveAttribute('aria-valuenow', '100');
+  // Xodim qatori: shu davrdagi lidlari ochiladi, davrni olib tashlasa bo'ladi
+  await page.getByRole('table').getByRole('button').first().click();
+  const span = page.getByRole('button', { name: 'Davrni olib tashlash' }); await expect(span).toContainText('Shu oy'); await span.click(); await expect(span).toHaveCount(0);
+  await page.locator('label', { hasText: 'Tahlil' }).click();
   await page.getByRole('button', { name: "O'tgan oy" }).click(); await expect(page.getByText('Bu davrda lid kelmagan')).toBeVisible();
 });

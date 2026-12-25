@@ -4630,6 +4630,36 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
     assert!(log.contains("Telefoni o'zgardi"), "{log}");
     assert!(!log.contains("98111"), "{log}");
 
+    // Sinovi to'xtagan bola keyin o'quvchi sahifasidan qabul qilinsa, lidi ham o'quvchi bo'ladi.
+    let mut ids = vec![];
+    for n in 1..=12 {
+        let body = form(&format!("Kop {n:02}"), &format!("9811107{n:02}"), &s.here);
+        ids.push(clerk.send("POST", uri, body).await.1);
+    }
+    let body = json!({"ids": ids, "what": "teg", "to": tag});
+    assert_eq!(clerk.send("POST", many, body).await.1["done"], 12);
+    let (_, trail) = owner.get("/api/audit").await;
+    let last = trail["rows"][0]["changes"].to_string();
+    assert!(last.contains("va yana 2 ta"), "{last}");
+    let third = format!("{uri}/{}", ids[0]);
+    let body = json!({"group_id": g, "trial": true});
+    let (_, kid) = clerk.send("POST", &format!("{third}/join"), body).await;
+    let page = format!("/api/students/{kid}");
+    let enroll = owner.get(&page).await.1["enrolls"][0]["id"].clone();
+    let stop = format!("/api/enrolls/{enroll}/leave");
+    let left = json!({"left": true});
+    assert_eq!(owner.send("POST", &stop, left).await.0, OK);
+    assert_eq!(clerk.get(&third).await.1["lead"]["stage_id"], new);
+    let body = json!({"group_id": second, "trial": false});
+    let enrolls = format!("{page}/enrolls");
+    assert_eq!(owner.send("POST", &enrolls, body).await.0, OK);
+    assert_eq!(clerk.get(&third).await.1["lead"]["stage_id"], done);
+    for x in &ids {
+        let shut = format!("{uri}/{x}/archive");
+        let body = json!({"archived": true});
+        assert_eq!(owner.send("POST", &shut, body).await.0, OK);
+    }
+
     // Filial xodimi o'zinikini ko'radi, raqamsiz xodim raqamni ko'rmaydi va o'chirib yubormaydi.
     let can = json!({"lidlar": 2});
     let mut lola = hire(owner, "Lola", "971119999", can, &s.here).await;
@@ -4656,7 +4686,10 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
         owner.send("POST", &shut, json!({"archived": true})).await.0,
         OK
     );
-    assert_eq!(names(&mut clerk, "archived=true").await, ["Lid Birinchi"]);
+    assert_eq!(
+        names(&mut clerk, "archived=true&q=lid").await,
+        ["Lid Birinchi"]
+    );
     let note = json!({"text": "kech", "result_id": null, "next": null});
     assert_eq!(clerk.send("POST", &notes, note).await.0, CONFLICT);
 }

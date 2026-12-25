@@ -6,7 +6,7 @@ import { addDays, today, useMine } from '../lib';
 import { Card, Empty, Load } from '../ui';
 import { useItems } from './Leads';
 
-const SPANS = [['', 'Shu oy'], ['otgan', "O'tgan oy"], ['uch', '3 oy'], ['hammasi', 'Hammasi']] as const;
+export const SPANS = [['shu', 'Shu oy'], ['otgan', "O'tgan oy"], ['uch', '3 oy'], ['hammasi', 'Hammasi']] as const;
 /** Lid kelgan kun bo'yicha. */
 export function period(span?: string): { from?: string; to?: string } {
   const first = `${today().slice(0, 7)}-01`; const back = (n: number) => { const d = new Date(`${first}T00:00Z`); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 10); };
@@ -20,11 +20,11 @@ const Bar = ({ name, n, of, sub }: { name?: string; n: number; of: number; sub?:
   return <div><Row justify="space-between" wrap="nowrap" mb={5}><Text size="sm" fw={500}>{name}</Text><Text size="sm" fw={600} style={{ whiteSpace: 'nowrap' }}>{n} ta, {share}%</Text></Row><Progress value={share} size="md" radius="xl" aria-label={name} />{sub && <Text size="xs" c="dimmed" mt={4}>{sub}</Text>}</div>;
 };
 
-export function LeadStats({ filter, span, onSpan, onStaff }: { filter: LeadsParams; span?: string; onSpan: (x: string | null) => void; onStaff: (id: string) => void }) {
+export function LeadStats({ filter, span, onSpan, onStaff }: { filter: LeadsParams; span?: string; onSpan: (x: string) => void; onStaff: (id: string) => void }) {
   const items = useItems(); const { can } = useMine(); const stats = useLeadStats(filter, { query: { placeholderData: keepPreviousData } });
   return (
     <>
-      <div className="pick" style={{ marginBottom: 14 }} role="group" aria-label="Qachon kelgan lidlar">{SPANS.map(([k, label]) => <button key={k} type="button" className="chip" aria-pressed={(span ?? '') === k} onClick={() => onSpan(k || null)}>{label}</button>)}</div>
+      <div className="pick" style={{ marginBottom: 14 }} role="group" aria-label="Qachon kelgan lidlar">{SPANS.map(([k, label]) => <button key={k} type="button" className="chip" aria-pressed={(span ?? 'shu') === k} onClick={() => onSpan(k)}>{label}</button>)}</div>
       <Load of={stats}>{(d) => (!d.total ? <Card><Empty>Bu davrda lid kelmagan</Empty></Card> : (
         <Grid gap={{ base: 'sm', sm: 'md' }}>
           <Grid.Col span={{ base: 12, md: 7 }}><Card title="Qayergacha yetdi" hint={`${d.total} ta liddan`}><Stack gap="md">{d.stages.map((x) => <Bar key={x.stage_id} name={items.of(x.stage_id)?.name} n={x.reached} of={d.total} sub={x.hours == null ? undefined : `Bu bosqichda o'rtacha ${long(x.hours)} turgan`} />)}</Stack></Card></Grid.Col>

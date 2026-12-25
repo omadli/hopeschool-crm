@@ -218,16 +218,18 @@ pub(crate) async fn follow(txn: &DatabaseTransaction, me: &Me) -> Result<(), DbE
     for l in own {
         let mut mine = study.iter().filter(|e| Some(e.student_id) == l.student_id);
         let tries = mine.clone().any(|e| e.trial);
-        if tries == (l.stage_id == trial) {
-            continue;
-        }
         let (to, text) = if tries {
+            if l.stage_id == trial {
+                continue;
+            }
             (trial, "Sinov darsiga yozildi")
         } else if mine.any(|e| !e.trial) {
             (
                 stage_by_key(txn, "student").await?,
                 "Boshqa guruhda o'qiyapti",
             )
+        } else if l.stage_id != trial {
+            continue;
         } else {
             let last = lead_event::Entity::find()
                 .filter(lead_event::Column::LeadId.eq(l.id))
@@ -812,7 +814,14 @@ pub async fn many_leads(
     }
     if out.done > 0 {
         let what = format!("Lid: {} tasi birdan", out.done);
-        let changes = vec![format!("{field}: {value}"), names.join(", ")];
+        // Tarix va guruhdagi xabar uzayib ketmasin, har lidning o'z tarixida baribir bor.
+        let more = names.len().saturating_sub(10);
+        names.truncate(10);
+        let mut list = names.join(", ");
+        if more > 0 {
+            list += &format!(" va yana {more} ta");
+        }
+        let changes = vec![format!("{field}: {value}"), list];
         audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
     }
     txn.commit().await?;

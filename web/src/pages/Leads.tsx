@@ -1,6 +1,6 @@
 // Lidlar: arizadan o'quvchigacha. Bosqich, manba, teg va sabablar Sozlamalardagi ro'yxatlardan keladi.
 import { ActionIcon, Alert, Badge, Button, Checkbox, Group as Row, Indicator, Menu, MultiSelect, Popover, SegmentedControl, Select, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
-import { IconChartBar, IconDots, IconDownload, IconFilter, IconLayoutKanban, IconPlus, IconTable } from '@tabler/icons-react';
+import { IconChartBar, IconDots, IconDownload, IconFilter, IconLayoutKanban, IconPlus, IconTable, IconX } from '@tabler/icons-react';
 import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { type DragEvent, useState } from 'react';
 import { createLead, type ItemRow, joinLead, leadLookup, type LeadForm, type LeadRow, leads, LeadsState, type List, lookup, manyLeads, ManyWhat, moveLead, type TodoPerson, updateLead, useBranches, useCourses, useLeadOne, useLeads, useLists } from '../api.gen';
@@ -8,7 +8,7 @@ import { dayText, daysText, nearDay, phoneText, useMine, useMyGroups, ok, today,
 import { GroupTag } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Phone, Search, Sheet, usePhone, useQuery } from '../ui';
 import { LeadCard } from './LeadCard';
-import { LeadStats, period } from './LeadStats';
+import { LeadStats, period, SPANS } from './LeadStats';
 
 /** Ro'yxat elementlari: ishlatilayotganlari va id bo'yicha topish (arxivdagisi ham). */
 export function useItems() {
@@ -185,7 +185,7 @@ function Many({ ids, people, clear }: { ids: number[]; people: TodoPerson[]; cle
 export default function Leads() {
   const q = useQuery(); const phone = usePhone(); const { me, can } = useMine(); const items = useItems(); const courses = useCourses().data; const view = q.get('korinish'); const table = view === 'jadval'; const stats = view === 'tahlil'; const id = (k: string) => (q.get(k) ? Number(q.get(k)) : undefined);
   const state = Object.values(LeadsState).find((x) => x === q.get('holat'));
-  const filter = { q: q.get('q'), source: id('manba'), course: id('kurs'), staff: id('masul'), tag: id('teg'), state }; const rowsOf = { ...filter, stage: id('bosqich') };
+  const filter = { q: q.get('q'), source: id('manba'), course: id('kurs'), staff: id('masul'), tag: id('teg'), state }; const span = q.get('davr'); const rowsOf = { ...filter, stage: id('bosqich'), ...(span && period(span)) };
   const list = useLeads(table ? { ...rowsOf, page: q.page } : { ...filter, board: true }, { query: { placeholderData: keepPreviousData, refetchInterval: 60_000 } });
   // Filtr o'zgarsa tanlov tushib qoladi: ko'rinmay turgan lid o'zgarib ketmasin.
   const now = JSON.stringify(rowsOf); const [chosen, setChosen] = useState<{ of: string; ids: number[] }>({ of: '', ids: [] }); const ids = chosen.of === now ? chosen.ids : []; const choose = (x: number[]) => setChosen({ of: now, ids: x });
@@ -207,9 +207,10 @@ export default function Leads() {
         <Filters people={people} board={!table} />
         <SegmentedControl aria-label="Ko'rinish" ml={{ sm: 'auto' }} value={table || stats ? view : 'doska'} onChange={(v) => q.put({ korinish: v === 'doska' ? null : v, sahifa: null })} data={[{ value: 'doska', label: <Row gap={6} wrap="nowrap"><IconLayoutKanban size={17} />Doska</Row> }, { value: 'jadval', label: <Row gap={6} wrap="nowrap"><IconTable size={17} />Jadval</Row> }, { value: 'tahlil', label: <Row gap={6} wrap="nowrap"><IconChartBar size={17} />Tahlil</Row> }]} />
       </Row>
-      {!stats && <div className="pick" style={{ marginBottom: 14 }}>{quick.map(([label, set]) => <button key={label} type="button" className="chip" aria-pressed={(q.get('holat') ?? null) === set.holat && (q.get('masul') ?? null) === set.masul} onClick={() => q.put({ ...set, sahifa: null })}>{label}</button>)}</div>}
+      {!stats && <div className="pick" style={{ marginBottom: 14 }}>{quick.map(([label, set]) => <button key={label} type="button" className="chip" aria-pressed={(q.get('holat') ?? null) === set.holat && (q.get('masul') ?? null) === set.masul} onClick={() => q.put({ ...set, sahifa: null })}>{label}</button>)}
+        {table && span && span !== 'hammasi' && <button type="button" className="chip" aria-pressed aria-label="Davrni olib tashlash" onClick={() => q.put({ davr: null, sahifa: null })}>{SPANS.find((x) => x[0] === span)?.[1]} kelganlari<IconX size={15} /></button>}</div>}
       {(save.error || file.error) && <div style={{ marginBottom: 12 }}><Fail text={save.error || file.error} /></div>}
-      {stats ? <LeadStats filter={{ ...filter, state: undefined, ...period(q.get('davr')) }} span={q.get('davr')} onSpan={(davr) => q.put({ davr })} onStaff={(masul) => q.put({ masul, korinish: 'jadval', holat: null, sahifa: null })} /> : <Load of={list}>{(d) => {
+      {stats ? <LeadStats filter={{ ...filter, state: undefined, ...period(span) }} span={span} onSpan={(davr) => q.put({ davr })} onStaff={(masul) => q.put({ masul, korinish: 'jadval', davr: span ?? 'shu', holat: null, sahifa: null })} /> : <Load of={list}>{(d) => {
         const n = (s: number) => d.counts.find((c) => c.stage_id === s)?.n ?? 0;
         // Arxivlangan bosqichda lid qolgan bo'lsa, u ham ko'rinadi.
         const lanes = items.all.filter((x) => x.list === 'stages' && (!x.archived || n(x.id) > 0)); const cur = lanes.find((x) => x.id === picked) ?? lanes[0];
