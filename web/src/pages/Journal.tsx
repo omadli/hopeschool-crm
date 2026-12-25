@@ -212,11 +212,13 @@ function Grades({ g }: { g: GroupRow }) {
 }
 
 function Moments({ g }: { g: GroupRow }) {
-  const now = today(); const q = useJournal(g.id, { from: addDays(now, -60), to: now }); const [day, setDay] = useState<string>();
+  // Botdagi havola eski kunni ochishi ham mumkin.
+  const now = today(); const { get, put } = useQuery(); const day = get('kun') ?? ''; const old = /^\d{4}-\d\d-\d\d$/.test(day) && day < addDays(now, -60);
+  const q = useJournal(g.id, old ? { from: day, to: addDays(day, 60) } : { from: addDays(now, -60), to: now });
   return (
     <Load of={q}>{(j) => {
-      const days = past(j); const cur = day && days.includes(day) ? day : days.at(-1); if (!cur) return <Empty>Hali dars bo'lmagan</Empty>;
-      return <><Strip days={days} value={cur} now={j.today} onPick={setDay} /><Box mt="sm"><Shots key={cur} g={g} day={cur} /></Box></>;
+      const near = past(j); const days = j.days.some((d) => d.day === day && day <= j.today) && !near.includes(day) ? [day, ...near] : near; const cur = days.includes(day) ? day : days.at(-1); if (!cur) return <Empty>Hali dars bo'lmagan</Empty>;
+      return <><Strip days={days} value={cur} now={j.today} onPick={(kun) => put({ kun })} /><Box mt="sm"><Shots key={cur} g={g} day={cur} /></Box></>;
     }}</Load>
   );
 }
@@ -232,16 +234,16 @@ export default function JournalPage() {
         const row = (id: number) => lessons.find((l) => l.group_id === id); const at = (g: GroupRow) => row(g.id)?.start ?? '99';
         const all = [...live].sort((a, b) => at(a).localeCompare(at(b)) || a.name.localeCompare(b.name)); if (!all.length) return <Card><Empty>Guruh yo'q</Empty></Card>;
         first.current ??= (all.find((g) => row(g.id) && !row(g.id)!.marked && at(g) <= time()) ?? all[0]).id;
-        const g = all.find((x) => x.id === Number(get('guruh') ?? first.current)) ?? all[0]; const parts = [{ value: 'davomat', label: 'Davomat' }, { value: 'baho', label: 'Vazifa va baho' }, ...(can('xabarlar') ? [{ value: 'lavha', label: 'Lavhalar' }] : [])]; const part = parts.find((p) => p.value === get('qism'))?.value ?? 'davomat'; const l = row(g.id);
+        const g = all.find((x) => x.id === Number(get('guruh') ?? first.current)) ?? all[0]; const parts = [{ value: 'davomat', label: 'Davomat' }, { value: 'baho', label: 'Vazifa va baho' }, ...(me.teacher || me.shares ? [{ value: 'lavha', label: 'Lavhalar' }] : [])]; const part = parts.find((p) => p.value === get('qism'))?.value ?? 'davomat'; const l = row(g.id);
         return (
           <>
             <div className="pick" style={{ marginBottom: 12 }}>{all.map((x) => { const t = row(x.id); return (
-              <UnstyledButton key={x.id} className="card gpick" aria-pressed={x === g} ref={x === g ? show : undefined} onClick={() => put({ guruh: String(x.id) })}>
+              <UnstyledButton key={x.id} className="card gpick" aria-pressed={x === g} ref={x === g ? show : undefined} onClick={() => put({ guruh: String(x.id), kun: null })}>
                 <GroupTag g={x} />
                 <Row gap={8} mt={4}><Text size="xs" c="dimmed">{t?.start ?? x.plan.start}</Text>{t && <Badge size="sm" variant="light" tt="none" color={t.marked ? 'green' : 'yellow'}>{t.marked ? 'Kiritilgan' : 'Bugun'}</Badge>}</Row>
               </UnstyledButton>); })}</div>
             <Card title={g.name} hint={[!me.teacher && g.teacher, l ? `Bugun ${l.start}–${l.end}, ${l.room}` : "Bugun dars yo'q"].filter(Boolean).join('. ')}>
-              <SegmentedControl mb="md" w={{ base: '100%', sm: 'auto' }} aria-label="Bo'lim" value={part} onChange={(v) => put({ qism: v === 'davomat' ? null : v })} data={parts} />
+              <SegmentedControl mb="md" w={{ base: '100%', sm: 'auto' }} aria-label="Bo'lim" value={part} onChange={(v) => put({ qism: v === 'davomat' ? null : v, kun: null })} data={parts} />
               {part === 'lavha' ? <Moments key={g.id} g={g} /> : part === 'baho' ? <Grades key={g.id} g={g} /> : phone ? <DayMarks key={g.id} g={g} /> : <MonthMarks key={g.id} g={g} />}
             </Card>
           </>

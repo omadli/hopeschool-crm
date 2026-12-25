@@ -29,6 +29,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0018),
             Box::new(M0019),
             Box::new(M0020),
+            Box::new(M0021),
         ]
     }
 }
@@ -939,6 +940,28 @@ impl MigrationTrait for M0013 {
             "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
             "CREATE INDEX ix_expense_day ON expense (day)",
             "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0021;
+
+impl MigrationName for M0021 {
+    fn name(&self) -> &str {
+        "m0021_lavha_ruxsati"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0021 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        for sql in [
+            "ALTER TABLE staff ADD COLUMN shares BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE album ADD COLUMN saved_at TIMESTAMP WITH TIME ZONE",
+            "ALTER TABLE album ADD COLUMN tell BOOLEAN NOT NULL DEFAULT FALSE",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

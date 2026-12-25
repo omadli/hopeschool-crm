@@ -459,7 +459,7 @@ pub async fn create_pause(
     if gone > 0 {
         changes.push(format!("{gone} ta «kelmadi» belgisi olindi"));
     }
-    let what = format!("O'quvchi muzlatildi: {}", person.name);
+    let what = format!("O'qishi muzlatildi: {}", person.name);
     audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
     Ok(txn.commit().await?)
 }
@@ -495,7 +495,7 @@ pub async fn end_pause(
         row.update(&txn).await?;
     }
     settle(&txn, pair(person.id, g.id), Settle::Again).await?;
-    let what = format!("O'quvchi muzlatishdan qaytdi: {}", person.name);
+    let what = format!("Muzlatish tugatildi: {}", person.name);
     audit::write(&txn, Some(&me), Kind::Edit, what, vec![change]).await?;
     Ok(txn.commit().await?)
 }

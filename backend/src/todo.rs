@@ -16,7 +16,7 @@ use crate::{
     entity::{staff, todo},
     look::BOLD,
     notice,
-    timetable::{tashkent, valid_time},
+    timetable::{long_day, tashkent, valid_time},
 };
 
 #[derive(
@@ -334,11 +334,22 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
         .all(db)
         .await?;
     for t in rows {
-        let mut text = format!("{BOLD}⏰ Eslatma\n\n{}", t.text);
+        let mut text = format!("{BOLD}🔔 Eslatma\n\n📌 {}\n", t.text);
+        if let Some(at) = t.next_at {
+            let (day, time) = tashkent(at);
+            text += &format!("\n⏰ {}, soat {time}", long_day(day));
+        }
+        let again = match t.repeat {
+            Repeat::Bir => "",
+            Repeat::Kun => "\n🔄 Har kuni eslatiladi",
+            Repeat::Hafta => "\n🔄 Har hafta eslatiladi",
+            Repeat::Oy => "\n🔄 Har oy eslatiladi",
+        };
+        text += again;
         if t.author_id != t.staff_id {
             let author = staff::Entity::find_by_id(t.author_id).one(db).await?;
             let author = author.map_or(String::new(), |a| a.name);
-            text += &format!("\n\n👤 {author} topshirgan");
+            text += &format!("\n👤 {author} topshirgan");
         }
         for to in notice::staff_chats(db, t.staff_id).await? {
             let open = match t.lead_id {

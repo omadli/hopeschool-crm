@@ -597,7 +597,7 @@ pub async fn archive_item(
     }
     if item.key.is_some() {
         return Err(ApiError::Conflict(
-            "Bu element tizimga kerak, nomini o'zgartirsa bo'ladi",
+            "Bu yozuv tizimga kerak, faqat nomini o'zgartirsa bo'ladi",
         ));
     }
     if !a.archived {

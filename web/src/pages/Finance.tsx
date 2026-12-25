@@ -35,7 +35,7 @@ function ExpenseSheet({ onClose }: { onClose: () => void }) {
   const submit = () => {
     if (!kind) return save.setError('Turini tanlang');
     if (!(Number(amount) > 0)) return save.setError('Summani yozing');
-    if (!from) return save.setError('Qaysi puldan berilganini tanlang');
+    if (!from) return save.setError('Pul qayerdan olinganini tanlang');
     save.run(() => createExpense({ kind_id: kind, amount: Number(amount), cash, branch_id: cash ? Number(from) : only ?? (place ? Number(place) : null), day, note, key }), `${som(Number(amount))} yozildi`, onClose);
   };
   return (
@@ -43,7 +43,7 @@ function ExpenseSheet({ onClose }: { onClose: () => void }) {
       <Form save={save} submit={submit}>
         <NumberInput size="md" label="Summa" placeholder="500 000" withAsterisk data-autofocus min={0} step={10_000} allowDecimal={false} allowNegative={false} thousandSeparator=" " suffix=" so'm" value={amount} onChange={setAmount} />
         <Chips label="Turi" list={costs.live} value={kind} onPick={setKind} />
-        <Chips label="Qaysi puldan" list={boxesOf(places.live)} value={from} onPick={setFrom} />
+        <Chips label="Pul qayerdan olindi" list={boxesOf(places.live)} value={from} onPick={setFrom} />
         {from === 'karta' && places.all && places.live.length > 1 && <Select label="Qaysi filial uchun" placeholder="Umumiy" clearable data={places.live.map((b) => ({ value: String(b.id), label: b.name }))} value={place} onChange={setPlace} />}
         <Day label="Sana" value={day} min={addDays(today(), -31)} max={today()} onChange={setDay} />
         <TextInput label="Izoh" placeholder="Printer qog'ozi" maxLength={300} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
@@ -72,7 +72,7 @@ export function Finance() {
   const list = useExpenses({ ...filter, page }, { query: { placeholderData: keepPreviousData } });
   const excel = () => save.run(async () => {
     const rows: ExpenseRow[] = []; for (let i = 1, pages = 1; i <= pages; i++) { const d = await expenses({ ...filter, page: i }); rows.push(...d.rows); pages = d.pages; }
-    await (await import('../excel')).toExcel('Xarajatlar', ['Sana', 'Turi', 'Kimga', 'Filial', 'Qaysi puldan', "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((x) => [dayText(x.day), costs.of(x.kind_id)?.name, x.person, places.of(x.branch_id), x.cash ? 'Kassadan' : 'Karta yoki hisobdan', x.reversal ? -x.amount : x.amount, x.note, x.who]));
+    await (await import('../excel')).toExcel('Xarajatlar', ['Sana', 'Turi', 'Kimga', 'Filial', 'Pul qayerdan olindi', "Summa, so'm", 'Izoh', 'Kim yozdi'], rows.map((x) => [dayText(x.day), costs.of(x.kind_id)?.name, x.person, places.of(x.branch_id), x.cash ? 'Kassadan' : 'Karta yoki hisobdan', x.reversal ? -x.amount : x.amount, x.note, x.who]));
   });
   return (
     <>

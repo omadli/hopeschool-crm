@@ -43,7 +43,7 @@ function RateSheet({ w, onClose }: { w: WagePerson; onClose: () => void }) {
           ? <NumberInput size="md" label="Foiz" description="Shu oyda guruhlariga tushgan puldan" placeholder="40" withAsterisk min={0} max={100} allowDecimal={false} allowNegative={false} suffix="%" value={value} onChange={setValue} />
           : <NumberInput {...sumInput} min={0} allowNegative={false} label={kind === Pay.lesson ? 'Bitta dars uchun' : 'Bir oy uchun'} description={kind === Pay.lesson ? 'Faqat davomati kiritilgan dars sanaladi' : undefined} placeholder={kind === Pay.lesson ? '50 000' : '3 000 000'} withAsterisk value={value} onChange={setValue} />)}
         <Text size="sm" c="dimmed">Yopilmagan oylar ham shu stavkada hisoblanadi. Eski oylar o'zgarmasin desangiz, avval ularni yoping.</Text>
-        {w.kind && <Button variant="default" disabled={save.busy} onClick={() => save.run(() => saveRate(w.id, { kind: null, value: 0 }), 'Stavka olindi', onClose)}>Maosh hisoblanmasin</Button>}
+        {w.kind && <Button variant="default" disabled={save.busy} onClick={() => save.run(() => saveRate(w.id, { kind: null, value: 0 }), 'Stavka olib tashlandi', onClose)}>Maosh hisoblanmasin</Button>}
       </Form>
     </Sheet>
   );
@@ -54,7 +54,7 @@ function PaySheet({ w, m, onClose }: { w: WagePerson; m: WageMonth; onClose: () 
   const cash = from !== 'karta'; const over = Number(amount) > left(m);
   const submit = () => {
     if (!(Number(amount) > 0)) return save.setError('Summani yozing');
-    if (!from) return save.setError('Qaysi puldan berilganini tanlang');
+    if (!from) return save.setError('Pul qayerdan olinganini tanlang');
     save.run(() => payWage(w.id, { month: m.month, amount: Number(amount), cash, branch_id: cash ? Number(from) : null, day, note, key }), `${som(Number(amount))} berildi`, onClose);
   };
   return (
@@ -62,7 +62,7 @@ function PaySheet({ w, m, onClose }: { w: WagePerson; m: WageMonth; onClose: () 
       <Form save={save} submit={submit}>
         <div className="note"><Text size="sm">{monthText(m.month.slice(0, 7))} uchun qoldi</Text><Text fw={700} size="xl">{signed(left(m))}</Text></div>
         <NumberInput {...sumInput} min={0} allowNegative={false} label="Summa" placeholder="1 000 000" withAsterisk data-autofocus value={amount} onChange={setAmount} description={over && Number(amount) > 0 ? "Hisoblanganidan ko'p, avans bo'lib yoziladi" : undefined} />
-        <Chips label="Qaysi puldan" list={boxesOf(places.live)} value={from} onPick={setFrom} />
+        <Chips label="Pul qayerdan olindi" list={boxesOf(places.live)} value={from} onPick={setFrom} />
         <Day label="Sana" value={day} min={addDays(today(), -31)} max={today()} onChange={setDay} />
         <TextInput label="Izoh" placeholder="Avans" maxLength={300} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
       </Form>

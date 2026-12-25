@@ -8,7 +8,7 @@ import { GroupTag, Streak } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, Line, Load, Search, Sheet, useQuery } from '../ui';
 import { LetterSheet } from './Letters';
 
-const QUICK = ['Darsga keladi', 'Kasal ekan', "Ko'tarmadi", "O'qishni to'xtatmoqchi"];
+const QUICK = ['Darsga keladi', 'Kasal ekan', "Telefonni ko'tarmadi", "O'qishni to'xtatmoqchi"];
 function Contacted({ x, onClose }: { x: Risk; onClose: () => void }) {
   const save = useSave(); const [text, setText] = useState('');
   return (

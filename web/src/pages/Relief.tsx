@@ -60,7 +60,7 @@ function GiveFields({ who, groups, group, onClose }: { who: Who; groups: number[
 function PauseSheet({ name, e, onClose }: { name: string; e: EnrollRow; onClose: () => void }) {
   const save = useSave(); const kinds = useKinds('pauses'); const now = today(); const month = `${now.slice(0, 7)}-01`;
   const [from, setFrom] = useState(now); const [to, setTo] = useState(addDays(now, 13)); const [picked, setPicked] = useState<number>(); const kind = picked ?? kinds.live[0]?.id;
-  const submit = () => (!kind ? save.setError('Sababini tanlang') : to < from ? save.setError("Oxirgi kuni boshlanishidan keyin bo'lsin") : save.run(() => createPause(e.id, { from, to, kind_id: kind }), `${name} muzlatildi`, onClose));
+  const submit = () => (!kind ? save.setError('Sababini tanlang') : to < from ? save.setError("Oxirgi kuni boshlanishidan keyin bo'lsin") : save.run(() => createPause(e.id, { from, to, kind_id: kind }), `${name}: o'qishi muzlatildi`, onClose));
   return (
     <Sheet opened onClose={onClose} title={`${name}: muzlatish`}>
       <Form save={save} submit={submit} label="Muzlatish">

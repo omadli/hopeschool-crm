@@ -83,6 +83,9 @@ test('lavhalar: avval saqlanadi, tasdiqlansa ota-onalarga boradi', async ({ page
   await input.setInputFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo, 'base64') }, { name: 'b.mp4', mimeType: 'video/mp4', buffer: Buffer.from(film, 'base64') }]);
   await expect(page.locator('.shot')).toHaveCount(2);
   await page.getByLabel('Izoh').fill('Bugun rasm chizdik');
+  await expect(page.getByText('Hali saqlanmagan')).toBeVisible();
+  await page.getByRole('button', { name: 'Saqlash', exact: true }).click();
+  await expect(page.getByText('Ota-onalarga hali yuborilmagan')).toBeVisible();
   const send = page.getByRole('button', { name: 'Ota-onalarga yuborish' });
   await expect(send).toBeEnabled({ timeout: 60_000 });
   await fits(page);
@@ -104,4 +107,44 @@ test('50 MB dan katta video olinmaydi', async ({ page }) => {
   });
   await expect(page.getByText('Video 50 MB dan katta')).toBeVisible();
   await expect(page.locator('.shot')).toHaveCount(0);
+});
+
+test("o'qituvchi lavhani saqlaydi, administrator tuzatib yuboradi", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const s = await school(page); const { page: t, done } = await person(browser); const id = 710_000_000 + Number(s.t);
+  await write(id, { contact: { phone_number: `998${s.pupils[0].parent_phone}`, user_id: id } });
+  await firstSignIn(t, s.teacher.phone);
+  await t.goto(`/davomat?guruh=${s.group.id}&qism=lavha`);
+  const photo = await t.evaluate(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 360; c.getContext('2d')!.fillRect(0, 0, 640, 360); return c.toDataURL('image/jpeg').split(',')[1]; });
+  await t.locator('input[type=file]').setInputFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo, 'base64') }]);
+  await expect(t.locator('.shot')).toHaveCount(1);
+  await t.getByLabel('Izoh').fill('Tajriba qildik');
+  await expect(t.getByRole('button', { name: 'Ota-onalarga yuborish' })).toHaveCount(0);
+  await t.getByRole('button', { name: 'Saqlash', exact: true }).click();
+  await expect(t.getByText("Saqlandi. Administrator ko'rib chiqib")).toBeVisible();
+  await fits(t);
+
+  await page.goto('/');
+  await page.getByRole('link', { name: new RegExp(`${s.group.name}.*1 ta`) }).last().click();
+  await expect(page).toHaveURL(new RegExp(`qism=lavha&kun=${today()}`));
+  await page.getByRole('button', { name: '1-rasmni kattalashtirish' }).click({ timeout: 60_000 });
+  await expect.poll(() => page.getByRole('dialog').getByRole('img', { name: '1-rasm' }).evaluate((x: HTMLImageElement) => x.naturalWidth)).toBeGreaterThan(300);
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Izoh').fill('Bugun tajriba qildik');
+  await page.getByRole('button', { name: 'Ota-onalarga yuborish' }).click();
+  await page.getByRole('button', { name: '1 kishiga yuborish' }).click();
+  await expect(page.getByText('Yuborilgan', { exact: true })).toBeVisible();
+  await t.reload();
+  await expect(t.getByText('Yuborilgan', { exact: true })).toBeVisible();
+  await expect(t.getByText('Bugun tajriba qildik')).toBeVisible();
+
+  // Ishonchli o'qituvchiga ruxsat uning o'ziga beriladi
+  await page.goto('/xodimlar');
+  await page.getByRole('button', { name: `${s.teacher.name}: tahrirlash` }).click();
+  await page.getByRole('switch', { name: "Lavhalarni ota-onalarga o'zi yuboradi" }).click();
+  await page.getByRole('button', { name: 'Saqlash', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await t.reload();
+  await expect(t.getByText('Ota-onalarga faqat')).toBeVisible();
+  await done();
 });

@@ -484,6 +484,14 @@ pub async fn create_receipt(
     })
     .exec(&txn)
     .await?;
+    let owes = dues(&txn, Some(f.student_id)).await?;
+    let owes = owes.iter().find(|d| d.group_id == f.group_id);
+    let owes = owes.map_or(0, |d| d.debt + d.left);
+    changes.push(if owes > 0 {
+        format!("Qolgan to'lovi: {} so'm", money(owes))
+    } else {
+        "Shu guruhga qarzi qolmadi".into()
+    });
     let what = if f.back {
         "To'lov qaytarildi"
     } else {

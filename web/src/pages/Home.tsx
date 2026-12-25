@@ -1,8 +1,8 @@
 import { Badge, Box, SimpleGrid, Text, ThemeIcon } from '@mantine/core';
-import { IconBell, IconCalendarEvent, IconCheck, IconChevronRight, IconPhoneCall, IconRocket } from '@tabler/icons-react';
+import { IconBell, IconCalendarEvent, IconCheck, IconChevronRight, IconPhoneCall, IconPhoto, IconRocket } from '@tabler/icons-react';
 import { Link } from 'react-router';
-import { useBranches, useCenter, usePeople, useRisks, useSchedule, useStudents, useTodos } from '../api.gen';
-import { time, today, useMine, useMyGroups } from '../lib';
+import { useBranches, useCenter, usePeople, useRisks, useSchedule, useStudents, useTodos, useWaiting } from '../api.gen';
+import { dayText, time, today, useMine, useMyGroups } from '../lib';
 import { Card, Empty, Face, Head, Line, Load } from '../ui';
 import { Streak } from '../study';
 import { MoneyNow } from './Money';
@@ -38,7 +38,7 @@ function Today() {
   const now = today(); const week = useSchedule({ from: now, to: now }); const { q, of } = useMyGroups(); const { me, can } = useMine(); const marks = can('davomat'); const off = week.data?.holidays[0];
   return (
     <Card icon={IconCalendarEvent} title="Bugungi darslar" hint={off ? `Bugun bayram: ${off.name}` : week.data && `${week.data.lessons.length} ta dars`} right={<Text component={Link} to="/jadval" size="sm" c="brand" fw={600}>Jadval</Text>}>
-      <Load of={{ data: q.data && week.data, error: q.error ?? week.error, refetch: () => { q.refetch(); week.refetch(); } }}>{(d) => (d.lessons.length ? d.lessons.map((l) => { const g = of(l.group_id); return g && <Line key={g.id} to={marks ? `/davomat?guruh=${g.id}` : `/guruhlar/${g.id}`} left={<span style={{ width: 4, height: 34, borderRadius: 3, background: g.color, flex: 'none' }} />} title={g.name} sub={[l.room, !me.teacher && g.teacher].filter(Boolean).join(', ')} right={<><Text size="sm" fw={600}>{l.start}–{l.end}</Text>{marks && (l.marked || l.start <= time()) && <Badge size="sm" variant="light" tt="none" color={l.marked ? 'green' : 'yellow'}>{l.marked ? 'Davomat kiritilgan' : "Davomat yo'q"}</Badge>}</>} />; }) : <Empty>Bugun dars yo'q</Empty>)}</Load>
+      <Load of={{ data: q.data && week.data, error: q.error ?? week.error, refetch: () => { q.refetch(); week.refetch(); } }}>{(d) => (d.lessons.length ? d.lessons.map((l) => { const g = of(l.group_id); return g && <Line key={g.id} to={marks ? `/davomat?guruh=${g.id}` : `/guruhlar/${g.id}`} left={<span style={{ width: 4, height: 34, borderRadius: 3, background: g.color, flex: 'none' }} />} title={g.name} sub={[l.room, !me.teacher && g.teacher].filter(Boolean).join(', ')} right={<><Text size="sm" fw={600}>{l.start}–{l.end}</Text>{marks && (l.marked || l.start <= time()) && <Badge size="sm" variant="light" tt="none" color={l.marked ? 'green' : 'yellow'}>{l.marked ? 'Davomat kiritilgan' : 'Davomat belgilanmagan'}</Badge>}</>} />; }) : <Empty>Bugun dars yo'q</Empty>)}</Load>
     </Card>
   );
 }
@@ -59,6 +59,16 @@ function Due() {
   return <Card icon={IconBell} title="Eslatmalar" hint={`${rows.length} ta ish kutmoqda`} right={<Text component={Link} to="/eslatmalar" size="sm" c="brand" fw={600}>Hammasi</Text>}>{rows.slice(0, 5).map((x) => <Todo key={x.id} x={x} />)}</Card>;
 }
 
+/** Saqlangan, lekin ota-onalarga yuborilmagan lavhalar. */
+function Waiting() {
+  const rows = useWaiting().data ?? []; if (!rows.length) return null;
+  return (
+    <Card icon={IconPhoto} title="Darsdan lavhalar" hint="Ota-onalarga hali yuborilmagan, ko'rib chiqing">
+      {rows.map((x) => <Line key={x.id} to={`/davomat?guruh=${x.group_id}&qism=lavha&kun=${x.day}`} title={x.group} sub={`${dayText(x.day)}, ${x.who}`} right={<Text size="sm" fw={600}>{x.count} ta</Text>} />)}
+    </Card>
+  );
+}
+
 export function Home() {
   const { me, can, study, settings } = useMine(); const branch = useBranches().data?.find((b) => b.id === me.branch_id);
   return (
@@ -67,6 +77,7 @@ export function Home() {
       {can('tolovlar') && <Box mb="md"><MoneyNow /></Box>}
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
         <Due />
+        {me.shares && can('davomat') && <Waiting />}
         {settings && <Start />}
         {study && <Today />}
         {can('davomat') && <Missing />}

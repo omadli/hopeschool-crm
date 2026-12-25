@@ -1635,7 +1635,32 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
         .exec(txn)
         .await?;
     }
-    let facts = vec![format!("Forma: {}", c.title)];
+    let mut facts = vec![format!("Forma: {}", c.title)];
+    // Telefon raqami tarixga va guruhga chiqmaydi.
+    if let Some(l) = lead::Entity::find_by_id(id).one(txn).await? {
+        if let Some(x) = l.course_id {
+            let course = course::Entity::find_by_id(x).one(txn).await?;
+            facts.extend(course.map(|c| format!("Kursi: {}", c.name)));
+        }
+        // Saytdagi nomi CRM'da topilmagan bo'lsa, o'zi yozgani. Raqam aralashgan gap olinmaydi.
+        let safe = |x: &&String| x.chars().filter(char::is_ascii_digit).count() < 7;
+        for line in c.told.iter().filter(safe) {
+            let course = line.starts_with("Kursi: ") && l.course_id.is_none();
+            if course || line.starts_with("Reklama: ") {
+                facts.push(line.clone());
+            }
+        }
+        if let Some(x) = l.branch_id {
+            let branch = branch::Entity::find_by_id(x).one(txn).await?;
+            facts.extend(branch.map(|b| format!("Filiali: {}", b.name)));
+        }
+        let source = list_item::Entity::find_by_id(l.source_id).one(txn).await?;
+        facts.extend(source.map(|s| format!("Manbasi: {}", s.name)));
+        if let Some(x) = l.staff_id {
+            let staff = staff::Entity::find_by_id(x).one(txn).await?;
+            facts.extend(staff.map(|p| format!("Mas'ul: {}", p.name)));
+        }
+    }
     audit::write(txn, None, Kind::Add, format!("Lid: {name}"), facts).await?;
     Ok(id)
 }
@@ -1726,7 +1751,8 @@ pub struct StageForm {
     /// Rad etilsa majburiy
     pub reject_id: Option<i64>,
 }
-const STUDIES: &str = "U o'quvchi bo'lgan. Ketgan bo'lsa, o'z sahifasida guruhdan chiqaring";
+const STUDIES: &str =
+    "Bu lid o'quvchi bo'lgan. Ketgan bo'lsa, o'quvchi sahifasida guruhdan chiqaring";
 /// Oddiy bosqich yoki rad etish. Sinov va qabul uchun `join_lead`: unga guruh kerak.
 #[utoipa::path(post, path = "/api/leads/{id}/stage", params(("id" = i64, Path)), request_body = StageForm, responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
 pub async fn move_lead(
@@ -1771,7 +1797,7 @@ pub async fn move_lead(
         }
         _ if !study.is_empty() => {
             return Err(ApiError::Conflict(
-                "U sinov darsida. Avval qabul qiling yoki rad eting",
+                "Bu lid sinov darsida. Avval qabul qiling yoki rad eting",
             ));
         }
         _ => {}
@@ -1801,7 +1827,7 @@ pub async fn join_lead(
     let txn = groups::lock(&s.db).await?;
     let l = live(&txn, &me, id).await?;
     if l.stage_id == stage_by_key(&txn, "student").await? {
-        return Err(ApiError::Conflict("U allaqachon o'quvchi bo'lgan"));
+        return Err(ApiError::Conflict("Bu lid allaqachon o'quvchi bo'lgan"));
     }
     let Some(group) = f.group_id else {
         let tried = enroll::Entity::find()
@@ -1812,7 +1838,7 @@ pub async fn join_lead(
         let e = tried.one(&txn).await?;
         let e = e.ok_or(ApiError::Invalid("Guruhni tanlang"))?;
         if f.trial {
-            return Err(ApiError::Conflict("U hozir ham sinov darsida"));
+            return Err(ApiError::Conflict("Bu lid hozir ham sinov darsida"));
         }
         students::accept(&txn, &me, e.id).await?;
         txn.commit().await?;

@@ -2432,8 +2432,8 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         after.split("\r\n\r\n").nth(1).unwrap()[..3].to_owned()
     };
     let topics: std::collections::BTreeSet<_> = [
-        find("O'quvchi: Guruhga Xabar"),
-        find("Rol: Xabarchi"),
+        find("Yangi o'quvchi</b>\n<b>Guruhga Xabar</b>"),
+        find("Yangi rol</b>\n<b>Xabarchi</b>"),
         find("Ali"),
     ]
     .iter()
@@ -2461,7 +2461,10 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let paid = fake.take("sendMessage");
     assert!(
-        paid.len() == 1 && paid[0].contains("To'lov: Pul Ikki"),
+        paid.len() == 1
+            && paid[0].contains("To'lov qabul qilindi</b>\n<b>Pul Ikki</b>")
+            && paid[0].contains("5 000 so'm")
+            && (paid[0].contains("Qolgan to'lovi: ") || paid[0].contains("qarzi qolmadi")),
         "{paid:?}"
     );
     let row = crm::entity::bot_state::Entity::find_by_id("topic:-100:pul");
@@ -2482,7 +2485,9 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let shut = fake.take("sendMessage");
     assert!(
-        shut.len() == 1 && shut[0].contains("Kassa yopildi:") && shut[0].contains("sinov sababi"),
+        shut.len() == 1
+            && shut[0].contains("Kassa yopildi</b>")
+            && shut[0].contains("sinov sababi"),
         "{shut:?}"
     );
     assert_eq!(thread(&shut[0]), row.value.to_string());
@@ -2495,7 +2500,7 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let spent = fake.take("sendMessage");
     assert!(
-        spent.len() == 1 && spent[0].contains("Xarajat:"),
+        spent.len() == 1 && spent[0].contains("Xarajat yozildi</b>"),
         "{spent:?}"
     );
     assert_eq!(thread(&spent[0]), row.value.to_string());
@@ -2506,7 +2511,7 @@ async fn group_chat(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     tick().await.unwrap();
     let rate = fake.take("sendMessage");
     assert!(
-        rate.len() == 1 && rate[0].contains("Maosh stavkasi:") && !rate[0].contains("210"),
+        rate.len() == 1 && rate[0].contains("Maosh stavkasi</b>") && !rate[0].contains("210"),
         "{rate:?}"
     );
     assert_eq!(thread(&rate[0]), row.value.to_string());
@@ -2854,7 +2859,7 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     }
     let (text, _) = press(506, "Bugungi darslar").await;
     assert!(
-        text.contains("davomat belgilanmagan") && text.contains("davomati yo'q"),
+        text.contains("davomat belgilanmagan") && text.contains("tugagan, lekin davomat"),
         "{text}"
     );
     for table in ["group_plan", "lesson"] {
@@ -2944,13 +2949,23 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let got = sent();
     assert_eq!(to(&got), [501, 502, 504], "{got:?}");
     assert!(got[0].2.contains("Nodira darsga keldi") && !got[0].2.contains("Tuzatildi"));
-    assert!(
-        got[2]
-            .2
-            .contains("Begona darsga kelmadi</b>\nSababi: kasal"),
-        "{got:?}"
-    );
+    assert!(got[2].2.contains("Begona darsga kelmadi</b>"), "{got:?}");
+    assert!(got[2].2.contains("Sababi: kasal"), "{got:?}");
+    for part in [
+        "Oila",
+        "O'qituvchi: Ali",
+        "20:00–21:00",
+        "Shu oyda: ",
+        "Keyingi dars: ",
+    ] {
+        assert!(got[0].2.contains(part), "{part}: {got:?}");
+    }
     after(3).await.unwrap();
+    assert_eq!(sent(), []);
+    // Keyingi dars sanasi o'zgargani tuzatish emas: xabar qayta bormaydi.
+    let again = "UPDATE message SET sent_at = NULL WHERE kind = 'davomat'";
+    db.execute_unprepared(again).await.unwrap();
+    after(3 * 24 * 60).await.unwrap();
     assert_eq!(sent(), []);
     // Yuborilgandan keyin tuzatildi. O'zgarmagani takror bormaydi.
     mark(
@@ -2970,7 +2985,7 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     after(2).await.unwrap();
     let got = sent();
     assert!(
-        to(&got) == [504] && got[0].2.contains("belgisi olib tashlandi"),
+        to(&got) == [504] && got[0].2.contains("xabari bekor qilindi"),
         "{got:?}"
     );
     // Eski kunni to'ldirish hech kimga xabar bermaydi.
@@ -3056,7 +3071,7 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let got = remind(today, "19:05").await;
     assert_eq!(to(&got), [501, 502, 503], "{got:?}");
     assert!(
-        got[0].2.contains("Nodira: bugun soat 20:00 da dars"),
+        got[0].2.contains("Bugun soat 20:00 da dars bor") && got[0].2.contains("Nodira"),
         "{got:?}"
     );
     assert_eq!(remind(today, "19:06").await, []);
@@ -3163,8 +3178,9 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         );
     }
     assert!(
-        got.iter()
-            .all(|m| m.contains("Dars ko'chirildi: Oila") && m.contains("21:30")),
+        got.iter().all(|m| m.contains("Dars ko'chirildi</b>")
+            && m.contains("Oila")
+            && m.contains("21:30")),
         "{got:?}"
     );
     let sql = "SELECT id FROM lesson_move WHERE cancelled_at IS NULL ORDER BY id DESC LIMIT 1";
@@ -3324,7 +3340,9 @@ async fn letters(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
 async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     use crm::{bot::Bot, letter};
     let (fake, url) = Fake::start().await;
-    let bot = Arc::new(Bot::new(&url, "TOKEN", Some(-100)).unwrap());
+    let mut bot = Bot::new(&url, "TOKEN", Some(-100)).unwrap();
+    bot.site = Some("https://sinov.example".into());
+    let bot = Arc::new(bot);
     let app = router(AppState {
         db: db.clone(),
         webhook_secret: "sir".into(),
@@ -3381,7 +3399,30 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let album = list[0]["id"].clone();
     let send = format!("/api/albums/{album}/send");
     let note = format!("/api/albums/{album}");
-    assert_eq!(ali.send("POST", &send, json!({})).await.0, CONFLICT);
+    let now = async |b: &mut Browser, note: &str| {
+        let (_, list) = b.get(&uri).await;
+        let ids = list[0]["shots"].as_array().unwrap().iter();
+        json!({"note": note, "shots": ids.map(|x| x["id"].clone()).collect::<Vec<_>>()})
+    };
+
+    // O'qituvchi yuborolmaydi, rahbar shu odamning o'ziga ruxsat bersa yuboradi.
+    let body = now(&mut ali, "").await;
+    let got = ali.send("POST", &send, body.clone()).await.0;
+    assert_eq!(got, StatusCode::FORBIDDEN);
+    assert_eq!(ali.get("/api/shots").await.0, StatusCode::FORBIDDEN);
+    let (_, people_list) = owner.get("/api/staff").await;
+    let me = people_list.as_array().unwrap().iter();
+    let me = me.clone().find(|p| p["name"] == "Ali").unwrap().clone();
+    let trust = async |owner: &mut Browser, on: bool| {
+        let mut f = me.clone();
+        f["shares"] = json!(on);
+        let uri = format!("/api/staff/{}", me["id"]);
+        let (status, got) = owner.send("PUT", &uri, f).await;
+        assert_eq!(status, OK, "{got}");
+    };
+    trust(owner, true).await;
+    assert_eq!(ali.get("/api/me").await.1["shares"], true);
+    assert_eq!(ali.send("POST", &send, body).await.0, CONFLICT); // hali yuklanyapti
 
     // Guruhga yuklanadi, bazada faqat file_id qoladi.
     group().await;
@@ -3429,24 +3470,31 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let (_, list) = ali.get(&uri).await;
     assert_eq!(list[0]["shots"].as_array().unwrap().len(), 3, "{list}");
     assert!(
-        list[0]["shots"][2]["error"].to_string().contains("olmadi"),
+        list[0]["shots"][2]["error"]
+            .to_string()
+            .contains("qabul qilmadi"),
         "{list}"
     );
-    assert_eq!(ali.send("POST", &send, json!({})).await.0, CONFLICT);
+    let body = now(&mut ali, "").await;
+    assert_eq!(ali.send("POST", &send, body).await.0, CONFLICT);
     let gone = format!("/api/shots/{broken}");
     assert_eq!(ali.send("DELETE", &gone, json!({})).await.0, OK);
 
     // Izoh yoziladi, lekin tasdiqlanmaguncha hech kimga bormaydi.
-    let body = json!({"note": " Bugun <o'yin> \u{1}bo'ldi "});
-    assert_eq!(ali.send("PUT", &note, body).await.0, OK);
+    let body = now(&mut ali, " Bugun <o'yin> \u{1}bo'ldi ").await;
+    // Ekranda ko'rinmagan lavha qo'shilib qolgan bo'lsa, saqlanmaydi ham, yuborilmaydi ham.
+    let stale = json!({"note": "", "shots": [body["shots"][0]]});
+    assert_eq!(ali.send("PUT", &note, stale.clone()).await.0, CONFLICT);
+    assert_eq!(ali.send("POST", &send, stale).await.0, CONFLICT);
+    assert_eq!(ali.send("PUT", &note, body.clone()).await.0, OK);
     people().await;
     fake.take("sendVideo");
     let (a, b) = {
         let mut twin = Browser::new(&app, "10.0.0.7");
         twin.cookie.clone_from(&ali.cookie);
         tokio::join!(
-            ali.send("POST", &send, json!({})),
-            twin.send("POST", &send, json!({}))
+            ali.send("POST", &send, body.clone()),
+            twin.send("POST", &send, body.clone())
         )
     };
     let mut both = [a.0, b.0];
@@ -3464,10 +3512,7 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         );
     }
     // Yuborilgani o'zgarmaydi, keyingisi yangi albom. Bittasi o'zi boradi, albom emas.
-    assert_eq!(
-        ali.send("PUT", &note, json!({"note": "x"})).await.0,
-        CONFLICT
-    );
+    assert_eq!(ali.send("PUT", &note, body).await.0, CONFLICT);
     assert_eq!(ali.send("DELETE", &one, json!({})).await.0, CONFLICT);
     let small = &film[..20];
     let (_, next) = ali.send("POST", &uri, form(true, 20)).await;
@@ -3477,7 +3522,8 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let (_, list) = ali.get(&uri).await;
     assert_eq!(list.as_array().unwrap().len(), 2, "{list}");
     let send = format!("/api/albums/{}/send", list[0]["id"]);
-    assert_eq!(ali.send("POST", &send, json!({})).await.0, OK);
+    let body = now(&mut ali, "").await;
+    assert_eq!(ali.send("POST", &send, body).await.0, OK);
     people().await;
     let got = fake.take("sendVideo");
     assert!(got.len() == 2 && got[0].contains("video-"), "{got:?}");
@@ -3488,7 +3534,7 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         "{page}"
     );
 
-    // Qabul xodimi (jurnalni faqat ko'radi) ham qo'sha oladi, xabar huquqi yo'q odam qo'sha olmaydi.
+    // Qabul xodimi (jurnalni faqat ko'radi) ham qo'sha oladi, o'qituvchi ham, xabar yuboruvchi ham bo'lmagan odam qo'sha olmaydi.
     let mut role = async |can: Value| {
         let body =
             json!({"name": format!("Lavhachi {can}").replace('"', ""), "note": "", "can": can});
@@ -3511,6 +3557,78 @@ async fn shots(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         assert_eq!(status, OK, "{got}");
         assert_eq!(vali.send("POST", &uri, form(true, 20)).await.0, want);
     }
+
+    // Ruxsatsiz o'qituvchi saqlaydi: yubora oladigan xodimga albom va tugma boradi, ota-onaga hech narsa.
+    db.execute_unprepared("DELETE FROM shot; DELETE FROM album")
+        .await
+        .unwrap();
+    trust(owner, false).await;
+    let link = json!({"update_id": 9_000_001, "message": {"chat": {"id": 611, "type": "private"}, "from": {"id": 611},
+        "contact": {"phone_number": "998966660011", "user_id": 611}}});
+    let hook = "/api/telegram/webhook";
+    assert_eq!(vali.send_from("sir", "POST", hook, link).await.0, OK);
+    let (_, film_id) = ali.send("POST", &uri, form(true, 20)).await;
+    assert_eq!(put(&ali, part(&film_id, 1), &film[..20]).await, OK);
+    let (_, list) = ali.get(&uri).await;
+    let one = format!("/api/albums/{}", list[0]["id"]);
+    let tell = async || crm::shot::tell(db, &bot, chrono::Utc::now()).await;
+    let body = now(&mut ali, "Mashq qildik").await;
+    fake.take("");
+    assert_eq!(ali.send("PUT", &one, body.clone()).await.0, OK);
+    tell().await.unwrap();
+    assert!(fake.take("sendVideo").is_empty(), "hali Telegram'da emas");
+    group().await;
+    fake.take("");
+    // Telegram kutishni so'rasa, xabar yo'qolmaydi.
+    let slow = json!({"ok": false, "error_code": 429, "description": "Too Many Requests", "parameters": {"retry_after": 1}});
+    *fake.next.lock().unwrap() = Some(slow);
+    assert!(tell().await.is_err());
+    fake.take("");
+    tell().await.unwrap();
+    let calls = fake.calls.lock().unwrap().clone();
+    let to = |m: &str| {
+        let own = calls.iter().filter(|c| c.0 == m && c.1.contains("611"));
+        own.map(|c| c.1.clone()).collect::<Vec<_>>()
+    };
+    let (films, asks) = (to("sendVideo"), to("sendMessage"));
+    assert!(
+        films.len() == 1 && films[0].contains("Mashq qildik"),
+        "{calls:?}"
+    );
+    let path = format!("/davomat?guruh={oila}&qism=lavha&kun={day}");
+    assert!(asks.len() == 1 && asks[0].contains(&path), "{calls:?}");
+    people().await;
+    fake.take("");
+    tell().await.unwrap();
+    people().await;
+    assert!(fake.calls.lock().unwrap().is_empty(), "bir marta aytiladi");
+
+    // Yuboradiganlar ro'yxatida turadi. O'qituvchi o'zgartirsa, qayta saqlaguncha chiqib turadi.
+    assert_eq!(vali.login("966660011", PASSWORD).await, OK);
+    let (_, wait) = vali.get("/api/shots").await;
+    assert!(
+        wait.to_string().contains(&format!("\"group_id\":{oila}")),
+        "{wait}"
+    );
+    let (_, extra) = ali.send("POST", &uri, form(true, 20)).await;
+    assert_eq!(vali.get("/api/shots").await.1, json!([]));
+    let gone = format!("/api/shots/{extra}");
+    assert_eq!(ali.send("DELETE", &gone, json!({})).await.0, OK);
+    assert_eq!(ali.send("PUT", &one, body.clone()).await.0, OK);
+    assert_eq!(vali.get("/api/shots").await.1[0]["count"], 1);
+
+    // Administrator izohni o'zgartirib yuboradi: ota-onaga o'qituvchi nomidan boradi.
+    let mut body = body;
+    body["note"] = json!("Tuzatilgan izoh");
+    let send = format!("{one}/send");
+    assert_eq!(vali.send("POST", &send, body).await.0, OK);
+    assert_eq!(vali.get("/api/shots").await.1, json!([]));
+    fake.take("");
+    people().await;
+    people().await;
+    let got = fake.take("sendVideo");
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(got[0].contains("Tuzatilgan izoh") && got[0].contains("Ali"));
 }
 
 /// Eslatma: faqat egasi va bergan odam ko'radi, vaqti kelganda bir marta boradi, takrorlanadigani davom etadi.
@@ -3735,7 +3853,7 @@ async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
     };
     let got = write(json!({"contact": {"phone_number": "998955550077", "user_id": 507}})).await;
     assert!(
-        got["text"].as_str().unwrap().contains("Siz kimsiz?"),
+        got["text"].as_str().unwrap().contains("Siz ota-onamisiz"),
         "{got}"
     );
     let got = write(json!({"text": "👪 Ota-onasiman"})).await;
@@ -5405,6 +5523,9 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
         let (_, card) = b.get(&format!("{uri}/{}", pair[2])).await;
         card["lead"]["todos"].as_array().unwrap().clone()
     };
+    // Guruhda bugun ham dars bo'lsin: test hafta kuniga bog'lanib qolmaydi.
+    let sql = format!("UPDATE group_plan SET days = '1234567' WHERE group_id = {g}");
+    db.execute_unprepared(&sql).await.unwrap();
     let (status, got) = owner.send("PUT", &marks, came("keldi")).await;
     assert_eq!(status, OK, "{got}");
     assert!(tasks(&mut clerk).await.is_empty());

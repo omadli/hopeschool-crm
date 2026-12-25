@@ -27,6 +27,8 @@ import { http } from './http';
 import type { ErrorType } from './http';
 export interface AlbumForm {
   note: string;
+  /** Ekranda ko'rinib turgan lavhalar: shu orada o'zgargan bo'lsa, ko'rilmagani ketib qolmaydi */
+  shots: number[];
 }
 
 export interface ShotRow {
@@ -45,6 +47,8 @@ export interface ShotRow {
 export interface AlbumRow {
   id: number;
   note: string;
+  /** @nullable */
+  saved_at?: string | null;
   /** @nullable */
   sent_at?: string | null;
   shots: ShotRow[];
@@ -1560,6 +1564,8 @@ export interface Profile {
   password: boolean;
   phone: string;
   role: string;
+  /** Lavhalarni ota-onalarga yubora oladi */
+  shares: boolean;
   teacher: boolean;
 }
 
@@ -1771,6 +1777,7 @@ export interface StaffForm {
   password?: string | null;
   phone: string;
   role_id: number;
+  shares?: boolean;
 }
 
 export interface StaffRow {
@@ -1783,6 +1790,8 @@ export interface StaffRow {
   name: string;
   phone: string;
   role_id: number;
+  /** O'qituvchi lavhalarni ota-onalarga o'zi yuboradi */
+  shares: boolean;
   telegram: boolean;
 }
 
@@ -1987,6 +1996,16 @@ export interface WageRow {
   id: number;
   name: string;
   now: WageMonth;
+}
+
+export interface WaitRow {
+  /** @minimum 0 */
+  count: number;
+  day: string;
+  group: string;
+  group_id: number;
+  id: number;
+  who: string;
 }
 
 export type ActionsParams = {
@@ -2287,6 +2306,14 @@ export type ScheduleParams = {
   group?: number | null;
 };
 
+export type ShotParams = {
+  /**
+   * Rasmning o'zi. Videoda faqat muqova
+   * @nullable
+   */
+  full?: boolean | null;
+};
+
 export type StudentsParams = {
   /**
    * Ism, raqam ko'rinadigan xodimga telefon ham
@@ -2397,6 +2424,9 @@ export const getSaveAlbumUrl = (id: number,) => {
   return `/api/albums/${id}`
 }
 
+/**
+ * @summary Yuborishga ruxsati bo'lmagan o'qituvchi saqlasa, administratorga xabar boradi.
+ */
 export const saveAlbum = async (id: number,
     albumForm: AlbumForm, options?: Parameters<typeof http>[1]): Promise<void> => {
 
@@ -2447,7 +2477,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SaveAlbumMutationError = ErrorType<ErrorBody>
     export type SaveAlbumMutationVariables = {id: number;data: AlbumForm}
 
-    export const useSaveAlbum = <TError = ErrorType<ErrorBody>,
+    /** @summary Yuborishga ruxsati bo'lmagan o'qituvchi saqlasa, administratorga xabar boradi. */
+export const useSaveAlbum = <TError = ErrorType<ErrorBody>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveAlbum>>, TError,SaveAlbumMutationVariables, TContext>, request?: SecondParameter<typeof http>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof saveAlbum>>,
@@ -2469,14 +2500,15 @@ export const getSendAlbumUrl = (id: number,) => {
 /**
  * @summary Tasdiqlangach chaqiriladi. Xabarlar navbatiga qo'yiladi, tarixi ham o'sha yerda.
  */
-export const sendAlbum = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+export const sendAlbum = async (id: number,
+    albumForm: AlbumForm, options?: Parameters<typeof http>[1]): Promise<void> => {
 
   return http<void>(getSendAlbumUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(albumForm)
   }
 );}
 
@@ -2501,9 +2533,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendAlbum>>, SendAlbumMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,data} = props ?? {};
 
-          return  sendAlbum(id,requestOptions)
+          return  sendAlbum(id,data,requestOptions)
         }
 
 
@@ -2514,9 +2546,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type SendAlbumMutationResult = NonNullable<Awaited<ReturnType<typeof sendAlbum>>>
-
+    export type SendAlbumMutationBody = AlbumForm
     export type SendAlbumMutationError = ErrorType<ErrorBody>
-    export type SendAlbumMutationVariables = {id: number}
+    export type SendAlbumMutationVariables = {id: number;data: AlbumForm}
 
     /** @summary Tasdiqlangach chaqiriladi. Xabarlar navbatiga qo'yiladi, tarixi ham o'sha yerda. */
 export const useSendAlbum = <TError = ErrorType<ErrorBody>,
@@ -10495,20 +10527,20 @@ export const useEndSession = <TError = ErrorType<ErrorBody>,
       return useMutation(getEndSessionMutationOptions(options), queryClient);
     }
 
-export const getShotUrl = (id: number,) => {
+export const getWaitingUrl = () => {
 
 
 
 
-  return `/api/shots/${id}`
+  return `/api/shots`
 }
 
 /**
- * @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi.
+ * @summary Saqlangan, lekin hali yuborilmagan lavhalar: yubora oladigan xodimga.
  */
-export const shot = async (id: number, options?: Parameters<typeof http>[1]): Promise<Blob> => {
+export const waiting = async ( options?: Parameters<typeof http>[1]): Promise<WaitRow[]> => {
 
-  return http<Blob>(getShotUrl(id),
+  return http<WaitRow[]>(getWaitingUrl(),
   {
     ...options,
     method: 'GET'
@@ -10521,24 +10553,137 @@ export const shot = async (id: number, options?: Parameters<typeof http>[1]): Pr
 
 
 
-export const getShotQueryKey = (id: number,) => {
+export const getWaitingQueryKey = () => {
     const queryKey = [
-    `/api/shots/${id}`
+    `/api/shots`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof waiting>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getWaitingQueryOptions = <TData = Awaited<ReturnType<typeof waiting>>, TError = ErrorType<ErrorBody>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waiting>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getWaitingQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof waiting>>> = ({ signal }) => waiting({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof waiting>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof waiting>>, TError> }
+}
+
+export type WaitingQueryResult = NonNullable<Awaited<ReturnType<typeof waiting>>>
+export type WaitingQueryError = ErrorType<ErrorBody>
+
+
+/** @summary Saqlangan, lekin hali yuborilmagan lavhalar: yubora oladigan xodimga. */
+export function useWaiting<TData = Awaited<ReturnType<typeof waiting>>, TError = ErrorType<ErrorBody>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof waiting>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof waiting>>,
+          TError,
+          Awaited<ReturnType<typeof waiting>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof waiting>>, TError> }
+/** @summary Saqlangan, lekin hali yuborilmagan lavhalar: yubora oladigan xodimga. */
+export function useWaiting<TData = Awaited<ReturnType<typeof waiting>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waiting>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof waiting>>,
+          TError,
+          Awaited<ReturnType<typeof waiting>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof waiting>>, TError> }
+/** @summary Saqlangan, lekin hali yuborilmagan lavhalar: yubora oladigan xodimga. */
+export function useWaiting<TData = Awaited<ReturnType<typeof waiting>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waiting>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof waiting>>, TError> }
+/** @summary Saqlangan, lekin hali yuborilmagan lavhalar: yubora oladigan xodimga. */
+export function useWaiting<TData = Awaited<ReturnType<typeof waiting>>, TError = ErrorType<ErrorBody>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof waiting>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof waiting>>, TError> } {
+
+  const queryOptions = getWaitingQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof waiting>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getShotUrl = (id: number,
+    params?: ShotParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/shots/${id}?${stringifiedParams}` : `/api/shots/${id}`
+}
+
+/**
+ * @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi.
+ */
+export const shot = async (id: number,
+    params?: ShotParams, options?: Parameters<typeof http>[1]): Promise<Blob> => {
+
+  return http<Blob>(getShotUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getShotQueryKey = (id: number,
+    params?: ShotParams,) => {
+    const queryKey = [
+    `/api/shots/${id}`, ...(params ? [params] : [])
     ] as const;
     return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof shot>>, ErrorType<ErrorBody>>;
     }
 
 
-export const getShotQueryOptions = <TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
+export const getShotQueryOptions = <TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(id: number,
+    params?: ShotParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getShotQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getShotQueryKey(id,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof shot>>> = ({ signal }) => shot(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof shot>>> = ({ signal }) => shot(id,params, { signal, ...requestOptions });
 
 
 
@@ -10553,7 +10698,8 @@ export type ShotQueryError = ErrorType<ErrorBody>
 
 /** @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
 export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(
- id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>> & Pick<
+ id: number,
+    params: undefined |  ShotParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof shot>>,
           TError,
@@ -10564,7 +10710,8 @@ export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = Error
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> }
 /** @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
 export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>> & Pick<
+ id: number,
+    params?: ShotParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof shot>>,
           TError,
@@ -10575,16 +10722,18 @@ export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = Error
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> }
 /** @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
 export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ id: number,
+    params?: ShotParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> }
 /** @summary Kichik ko'rinishi. Ochiq havola emas: har safar kirish va guruhga ruxsat tekshiriladi. */
 export function useShot<TData = Awaited<ReturnType<typeof shot>>, TError = ErrorType<ErrorBody>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ id: number,
+    params?: ShotParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof shot>>, TError, TData>>, request?: SecondParameter<typeof http>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> } {
 
-  const queryOptions = getShotQueryOptions(id,options)
+  const queryOptions = getShotQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof shot>>, TError> };
 

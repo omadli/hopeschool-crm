@@ -16,7 +16,7 @@ export function Profile() {
           <Line left={<Face name={me.name} size={48} />} title={me.name} sub={<>{me.role}<br />{phoneText(me.phone)}</>} />
           {me.password ? <Button variant="default" mt="md" onClick={() => setChange(true)}>Parolni almashtirish</Button> : <Text size="sm" c="dimmed" mt="md">Telegram bot orqali parolsiz kirasiz</Text>}
         </Card>
-        <Card icon={IconDevices} title="Qayerdan kirganman" hint="Tanimagan qurilma bo'lsa, darrov chiqaring va parolni almashtiring">
+        <Card icon={IconDevices} title="Kirgan qurilmalarim" hint="Tanimagan qurilma bo'lsa, darrov chiqaring va parolni almashtiring">
           <Fail text={save.error} />
           <Load of={open}>{(list) => (
             <>

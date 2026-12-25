@@ -91,7 +91,7 @@ impl Person {
     pub fn ask_who(&self) -> Option<(String, Value)> {
         let names = self.alone();
         let text = format!(
-            "{BOLD}👋 Siz kimsiz?\n\nBu raqam markazda o'quvchining raqami deb yozilgan: {}",
+            "{BOLD}👋 Siz ota-onamisiz yoki o'quvchimisiz?\n\nMarkazda bu raqam shu o'quvchiga yozilgan: {}",
             names.join(", ")
         );
         let keys = json!({"keyboard": [[blue(key('👤', PARENT)), key('🎓', PUPIL)]], "resize_keyboard": true});
@@ -130,14 +130,19 @@ impl Person {
         let (children, own) = (list(true), list(false));
         if !children.is_empty() {
             format!(
-                "{BOLD}✅ Ulandi\n\nFarzandingiz: {children}\n\nDavomat, baho va uyga vazifa shu yerga keladi."
+                "{BOLD}🎉 Ulandi\n\n🎓 Farzandingiz: {children}\n\nShu yerga o'zi keladi:\n✅ darsga kelgani yoki kelmagani\n⭐ baho va o'qituvchi izohi\n📝 uyga vazifa\n🔔 dars va to'lov eslatmasi\n🖼 darsdan rasm va videolar\n\n👇 Pastdagi tugmalar bilan istalgan payt ko'rasiz."
             )
         } else if !own.is_empty() {
-            format!("{BOLD}✅ Ulandi\n\n{own}, baho va uyga vazifa shu yerga keladi.")
+            format!(
+                "{BOLD}🎉 Ulandi\n\n🎓 {own}\n\nShu yerga o'zi keladi:\n⭐ baholaringiz\n📝 uyga vazifa\n🔔 dars eslatmasi\n\n👇 Pastdagi tugmalar bilan istalgan payt ko'rasiz."
+            )
         } else if let Some((w, _)) = &self.worker {
-            format!("{BOLD}✅ Ulandi\n\nAssalomu alaykum, {}!", w.name)
+            format!(
+                "{BOLD}🎉 Ulandi\n\n👋 Assalomu alaykum, {}!\n\n🔔 Ishingizga oid eslatmalar shu yerga keladi.\n🔐 Kabinet pastdagi tugma bilan parolsiz ochiladi.",
+                w.name
+            )
         } else {
-            "Raqamingiz saqlandi, lekin markaz ro'yxatida topilmadi. Markazga shu raqamingizni ayting, qo'shilgach xabarlar o'zi kela boshlaydi.".into()
+            "⚠️ Raqamingiz saqlandi, lekin markaz ro'yxatida topilmadi. Markazga shu raqamingizni ayting, qo'shilgach xabarlar o'zi kela boshlaydi.".into()
         }
     }
     /// Davomat va baholar chizma bo'lib boradi, har farzandga alohida.
@@ -391,7 +396,7 @@ async fn lessons<C: ConnectionTrait>(
         );
     }
     if late > 0 {
-        head += &format!("\n⛔ {late} tasi tugagan, davomati yo'q");
+        head += &format!("\n⛔ {late} ta dars tugagan, lekin davomat belgilanmagan");
     }
     let mut text = format!("{head}\n\n{}", or(lines, "Bugun dars yo'q"));
     let gone = marks.iter().filter(|m| m.2 == Came::Kelmadi);
@@ -415,7 +420,7 @@ async fn lessons<C: ConnectionTrait>(
     Ok(short(&text, 3900))
 }
 /// Shu kungi belgilar: guruh, o'quvchi, keldimi, sababi.
-async fn came<C: ConnectionTrait>(
+pub(crate) async fn came<C: ConnectionTrait>(
     db: &C,
     day: chrono::NaiveDate,
     groups: impl Iterator<Item = i64>,

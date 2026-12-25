@@ -25,7 +25,7 @@ export function LetterSheet({ to, onClose }: { to?: { scope: Scope; ids: number[
       <Form save={save} submit={submit} label={r?.people ? `${r.people} kishiga yuborish` : 'Yuborish'}>
         {!to && <SegmentedControl fullWidth aria-label="Kimga" data={[{ value: 'guruhlar', label: 'Tanlangan guruhlarga' }, { value: 'hamma', label: me.teacher ? 'Hamma guruhimga' : 'Hammaga' }]} value={scope} onChange={(v) => setScope(v as Scope)} />}
         {!to && scope === 'guruhlar' && <MultiSelect label="Guruhlar" placeholder={picked.length ? undefined : 'Guruhni tanlang'} searchable data={live.map((g) => ({ value: String(g.id), label: g.name }))} value={picked} onChange={setPicked} />}
-        <SegmentedControl fullWidth aria-label="Kim o'qiydi" data={SIDES} value={side} onChange={(v) => setSide(v as Side)} />
+        <SegmentedControl fullWidth aria-label="Kimga boradi" data={SIDES} value={side} onChange={(v) => setSide(v as Side)} />
         {ready.length > 0 && <Select label="Tayyor matn" placeholder="Tanlasangiz, pastga yoziladi" data={ready.map((x) => ({ value: String(x.id), label: x.name }))} value={null} onChange={(v) => setText(ready.find((x) => String(x.id) === v)?.name ?? text)} />}
         <Textarea label="Xabar" description="{ism} deb yozsangiz, o'rniga o'quvchining ismi qo'yiladi" autosize minRows={4} maxRows={12} maxLength={1000} withAsterisk value={text} onChange={(e) => setText(e.currentTarget.value)} />
         {some && <Fail text={reach.error?.message} />}
