@@ -406,6 +406,7 @@ pub async fn save_marks(
         .await?;
         touched.push(item.enroll_id);
     }
+    crate::lead::tried(&at.txn, &touched).await?;
     at.tell(notice::Kind::Davomat, Some(touched)).await?;
     at.done(&me, changes).await
 }

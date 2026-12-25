@@ -489,10 +489,12 @@ pub mod lead {
         pub stage_at: DateTimeUtc,
         pub created_at: DateTimeUtc,
         pub archived_at: Option<DateTimeUtc>,
+        /// Boshqa lidga birlashtirilgan bo'lsa, o'shaning raqami
+        pub merged_to: Option<i64>,
     }
     no_relations!();
 }
-/// Lid tarixi, faqat qo'shiladi.
+/// Lid tarixi. Yozuv o'chmaydi, izohning oldingi matni ham saqlanadi.
 pub mod lead_event {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -509,6 +511,11 @@ pub mod lead_event {
         pub staff_id: i64,
         pub who: String,
         pub at: DateTimeUtc,
+        /// Tepaga qadalgan
+        pub pinned: bool,
+        /// Tahrirdan oldingi matnlari, JSON ro'yxat
+        pub was: String,
+        pub archived_at: Option<DateTimeUtc>,
     }
     no_relations!();
 }

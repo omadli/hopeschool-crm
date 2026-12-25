@@ -144,6 +144,8 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(lead::lead_lookup))
         .routes(routes!(lead::lead_stats))
         .routes(routes!(lead::many_leads))
+        .routes(routes!(lead::edit_event))
+        .routes(routes!(lead::merge_leads))
         .routes(routes!(lead::lead_one, lead::update_lead))
         .routes(routes!(lead::archive_lead))
         .routes(routes!(lead::note_lead))
