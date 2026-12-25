@@ -2338,7 +2338,14 @@ impl Fake {
         let me = fake.clone();
         let api = axum::routing::post(move |uri: axum::http::Uri, body: axum::body::Bytes| {
             let method = uri.path().rsplit('/').next().unwrap().to_owned();
+            // Tasodifiy ajratkich olib tashlanadi: ichida qidirilgan raqam chiqib qolishi mumkin.
             let text = String::from_utf8_lossy(&body).into_owned();
+            let edge = text.lines().next().unwrap_or_default().to_owned();
+            let text = if edge.starts_with("--") {
+                text.replace(&edge, "--")
+            } else {
+                text
+            };
             let mut calls = me.calls.lock().unwrap();
             calls.push((method.clone(), text));
             let n = calls.len();
