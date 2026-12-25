@@ -143,6 +143,21 @@ async fn log(txn: &DatabaseTransaction, me: &Me, lead_id: i64, e: Entry) -> Resu
     .await?;
     Ok(())
 }
+/// Yopilgan yoki arxivlangan lid bo'yicha endi eslatilmaydi.
+async fn hush(txn: &DatabaseTransaction, lead_id: i64) -> Result<(), DbErr> {
+    todo::Entity::update_many()
+        .col_expr(todo::Column::ArchivedAt, Expr::value(Utc::now()))
+        .col_expr(
+            todo::Column::NextAt,
+            Expr::value(Option::<DateTime<Utc>>::None),
+        )
+        .filter(todo::Column::LeadId.eq(lead_id))
+        .filter(todo::Column::DoneAt.is_null())
+        .filter(todo::Column::ArchivedAt.is_null())
+        .exec(txn)
+        .await?;
+    Ok(())
+}
 /// Bosqichni almashtiradi va tarixga yozadi.
 async fn shift(
     txn: &DatabaseTransaction,
@@ -153,6 +168,10 @@ async fn shift(
     text: String,
 ) -> Result<(), DbErr> {
     let (id, from) = (l.id, l.stage_id);
+    let stage = list_item::Entity::find_by_id(to).one(txn).await?;
+    if stage.is_some_and(|s| closed(&s)) {
+        hush(txn, id).await?;
+    }
     let mut row: lead::ActiveModel = l.into();
     row.stage_id = Set(to);
     row.reject_id = Set(reject);
@@ -826,6 +845,9 @@ pub async fn archive_lead(
     let mut row: lead::ActiveModel = old.into();
     row.archived_at = Set(a.archived.then(Utc::now));
     lead::Entity::update(row).exec(&txn).await?;
+    if a.archived {
+        hush(&txn, id).await?;
+    }
     let text = if a.archived {
         "Arxivga solindi"
     } else {
@@ -963,6 +985,9 @@ pub struct JoinForm {
     /// Bo'sh: sinovdagi guruhiga qabul qilinadi
     pub group_id: Option<i64>,
     pub trial: bool,
+    /// Lidning raqami ota-onasiniki: bolaning o'z telefoni yo'q
+    #[serde(default)]
+    pub parents: bool,
 }
 /// Sinov darsiga yozadi yoki o'qishga qabul qiladi. O'quvchi kartasi shu yerda ochiladi.
 #[utoipa::path(post, path = "/api/leads/{id}/join", params(("id" = i64, Path)), request_body = JoinForm, responses((status = 200, description = "Bajarildi", body = i64), (status = 403, description = "Xato", body = ErrorBody), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
@@ -998,11 +1023,16 @@ pub async fn join_lead(
         Some(x) => student::Entity::find_by_id(x).one(&txn).await?,
         None => None,
     };
+    // Davomat va to'lov xabarlari ota-ona raqamiga boradi, shuning uchun kimniki ekani muhim.
+    let (phone, parent_phone) = match &l.parent_phone {
+        None if f.parents => (String::new(), l.phone.clone()),
+        other => (l.phone.clone(), other.clone().unwrap_or_default()),
+    };
     let form = StudentForm {
         name: l.name.clone(),
-        phone: l.phone.clone(),
+        phone,
         parent_name: l.parent_name.clone(),
-        parent_phone: l.parent_phone.clone().unwrap_or_default(),
+        parent_phone,
     };
     let (student, change) = students::admit(&txn, &me, person, form, group, f.trial).await?;
     let to = stage_by_key(&txn, if f.trial { "trial" } else { "student" }).await?;

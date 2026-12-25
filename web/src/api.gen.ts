@@ -736,6 +736,8 @@ export interface JoinForm {
      * @nullable
      */
   group_id?: number | null;
+  /** Lidning raqami ota-onasiniki: bolaning o'z telefoni yo'q */
+  parents?: boolean;
   trial: boolean;
 }
 

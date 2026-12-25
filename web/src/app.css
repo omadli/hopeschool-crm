@@ -183,9 +183,12 @@ button.grade-add { display: none; font-weight: 500; font-size: 13px; min-height:
 [data-mantine-color-scheme='dark'] :is(.cal, .cal-key) .out { background: #5c1c22; color: #ffb3b6; }
 [data-mantine-color-scheme='dark'] :is(.cal, .cal-key) .hol { background: #3b2b66; color: #cdbbff; }
 .kpi { display: block; padding: 14px 18px; } a.kpi:hover { border-color: var(--mantine-color-brand-5); }
-.pickline { width: 100%; border-width: 0 0 1px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .pickline:hover { background: var(--page); }
+.pickline { width: 100%; border: 0 solid var(--line); border-bottom-width: 1px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .pickline:hover { background: var(--page); }
 
 /* Lidlar */
+.choose { width: 100%; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.choose[aria-pressed='true'] { border-color: var(--mantine-color-brand-5); box-shadow: inset 0 0 0 1px var(--mantine-color-brand-5); }
+.choose:disabled { opacity: .55; cursor: not-allowed; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; align-items: start; }
 .sumbox { padding: 13px 15px; border-radius: 12px; background: var(--page); }
 .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(204px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 10px; align-items: start; }

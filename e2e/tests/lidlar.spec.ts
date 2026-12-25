@@ -31,6 +31,7 @@ test('lid: qo\'shish, qo\'ng\'iroq, sinov, qabul', async ({ page, browser }) => 
   await box.getByRole('button', { name: 'Sinov darsiga' }).click();
   const join = page.getByRole('dialog', { name: /sinov darsiga yozish/ });
   await join.getByRole('button', { name: new RegExp(s.group.name) }).click();
+  await join.getByText('Ota-onasi', { exact: true }).click();
   await join.getByRole('button', { name: 'Yozish', exact: true }).click();
   await expect(join).toHaveCount(0);
   await expect(box.locator('.path button[aria-pressed=true]')).toHaveText(/Sinov/);
@@ -41,6 +42,9 @@ test('lid: qo\'shish, qo\'ng\'iroq, sinov, qabul', async ({ page, browser }) => 
   await expect(box.getByRole('button', { name: 'Qabul qilish' })).toHaveCount(0);
   await box.getByRole('link', { name: "O'quvchi sahifasi" }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
+  // Bolaning o'z telefoni yo'q: raqam ota-onasiniki bo'lib yozildi
+  const kid = await must(page, 'GET', `/api/students/${page.url().split("/").pop()}`);
+  expect([kid.phone, kid.parent_phone]).toEqual([null, phone]);
 
   // Telefonda: rad etish
   const source = (await must(page, 'GET', '/api/lists')).find((x: any) => x.list === 'sources').id;

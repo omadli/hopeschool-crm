@@ -4496,13 +4496,16 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
     let (status, second) = owner.send("POST", "/api/groups", other).await;
     assert_eq!(status, OK, "{second}");
     let join = format!("{one}/join");
-    let try_it = json!({"group_id": g, "trial": true});
+    let try_it = json!({"group_id": g, "trial": true, "parents": true});
     let (status, kid) = clerk.send("POST", &join, try_it.clone()).await;
     assert_eq!(status, OK, "{kid}");
     assert_eq!(
         clerk.send("POST", &stage, to(&talk, &none)).await.0,
         CONFLICT
     );
+    let (_, student) = owner.get(&format!("/api/students/{kid}")).await;
+    let phones = (&student["phone"], &student["parent_phone"]);
+    assert_eq!(phones, (&Value::Null, &json!("981110009")), "{student}");
     // Shu bola boshqa guruhda haqiqiy o'qiyapti: rad etish unga tegmaydi.
     let enrolls = format!("/api/students/{kid}/enrolls");
     let body = json!({"group_id": second, "trial": false});
@@ -4510,6 +4513,11 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
     assert_eq!(clerk.send("POST", &stage, to(&lost, &why)).await.0, OK);
     let (_, card) = clerk.get(&one).await;
     assert_eq!(card["lead"]["reject_id"], why);
+    assert_eq!(
+        card["lead"]["todos"],
+        json!([]),
+        "yopilgan lid eslatilmaydi"
+    );
     assert_eq!(
         card["groups"],
         json!([{"group_id": second, "trial": false}])

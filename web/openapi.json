@@ -7414,6 +7414,10 @@
             "format": "int64",
             "description": "Bo'sh: sinovdagi guruhiga qabul qilinadi"
           },
+          "parents": {
+            "type": "boolean",
+            "description": "Lidning raqami ota-onasiniki: bolaning o'z telefoni yo'q"
+          },
           "trial": {
             "type": "boolean"
           }
