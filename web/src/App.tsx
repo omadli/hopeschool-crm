@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Box, Center, Group as Row, Image, Loader, Menu, Modal, NavLink, ScrollArea, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconArchive, IconArrowsExchange, IconBell, IconCalendarWeek, IconCashRegister, IconChecklist, IconDiscount2, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMessage2, IconMoon, IconReceipt, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserDollar, IconUserOff, IconUsers, IconWallet, type Icon } from '@tabler/icons-react';
+import { IconArchive, IconArrowsExchange, IconBell, IconCalendarWeek, IconCashRegister, IconChecklist, IconDiscount2, IconGridDots, IconHeart, IconHistory, IconHome, IconLogout, IconMessage2, IconMoon, IconReceipt, IconSchool, IconSettings, IconShieldCheck, IconStar, IconSun, IconUserCircle, IconUserDollar, IconUserOff, IconUserSearch, IconUsers, IconWallet, type Icon } from '@tabler/icons-react';
 import { type ReactNode, useEffect } from 'react';
 import { Link, Navigate, NavLink as RouteLink, Route, Routes, useLocation } from 'react-router';
 import { useCenter, useMe } from './api.gen';
@@ -14,6 +14,7 @@ import Groups, { GroupPage } from './pages/Groups';
 import History from './pages/History';
 import { Home } from './pages/Home';
 import Journal from './pages/Journal';
+import Leads from './pages/Leads';
 import Letters from './pages/Letters';
 import { Login, NewPassword } from './pages/Login';
 import { Debtors, Payments } from './pages/Money';
@@ -42,6 +43,7 @@ function useMenu(): { title?: string; items: Item[] }[] {
   ] }];
   return [
     { items: [{ to: '/', label: 'Bosh sahifa', icon: IconHome, page: <Home />, tab: true, show: true }, { to: '/eslatmalar', label: 'Eslatmalar', icon: IconBell, page: <Todos />, show: true }] },
+    { title: 'Qabul', items: [{ to: '/lidlar', label: 'Lidlar', icon: IconUserSearch, page: <Leads />, show: can('lidlar') }] },
     {
       title: "O'quv",
       items: [

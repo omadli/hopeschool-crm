@@ -31,8 +31,10 @@ test.describe('rad javoblar', () => {
 });
 
 test("bitta darsni ko'chirish va qaytarish", async ({ page }) => {
-  // Ertadan keyingi hafta: dars hali boshlanmagan
-  const s = await school(page); const next = new Date(Date.parse(today()) + 7 * 864e5).toISOString().slice(0, 10);
+  // Kamida bir hafta keyin: dars hali boshlanmagan. Bayramda dars bo'lmaydi, undan keyingi kun olinadi.
+  const s = await school(page); const off: { from: string; to: string; archived: boolean }[] = await must(page, 'GET', '/api/holidays');
+  const days = Array.from({ length: 60 }, (_, i) => new Date(Date.parse(today()) + (7 + i) * 864e5).toISOString().slice(0, 10));
+  const next = days.find((d) => !off.some((h) => !h.archived && h.from <= d && d <= h.to))!;
   await must(page, 'PUT', `/api/groups/${s.group.id}`, { ...s.body, plan: { ...s.body.plan, days: [((new Date(next).getUTCDay() + 6) % 7) + 1], start: '10:00', end: '11:00' } });
   await page.goto(`/jadval?kun=${next}`);
   const slot = page.locator('button.slot', { hasText: s.group.name }); const box = page.getByRole('dialog');

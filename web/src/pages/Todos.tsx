@@ -2,22 +2,23 @@
 import { ActionIcon, Badge, Button, Group as Row, Select, Stack, Text, Textarea } from '@mantine/core';
 import { IconBell, IconCheck, IconEdit, IconPlus, IconTrash, IconUserShare } from '@tabler/icons-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { createTodo, finishTodo, removeTodo, type Repeat, type TodoPerson, type TodoRow, updateTodo, useTodos } from '../api.gen';
-import { nearDay, today, useSave } from '../lib';
+import { nearDay, today, useMine, useSave } from '../lib';
 import { Day, Time } from '../study';
 import { Card, Empty, Form, Head, IconBtn, Load, Sheet } from '../ui';
 
 const REPEATS: { value: Repeat; label: string }[] = [{ value: 'bir', label: 'Bir marta' }, { value: 'kun', label: 'Har kuni' }, { value: 'hafta', label: 'Har hafta' }, { value: 'oy', label: 'Har oy' }];
 
-function TodoSheet({ row, people, onClose }: { row?: TodoRow; people: TodoPerson[]; onClose: () => void }) {
+export function TodoSheet({ row, lead, start = '', people, onClose }: { row?: TodoRow; lead?: number; start?: string; people: TodoPerson[]; onClose: () => void }) {
   const save = useSave();
-  const [f, setF] = useState({ text: row?.text ?? '', day: row && !row.due ? row.day : row ? '' : today(), time: row?.time ?? '', repeat: row?.repeat ?? 'bir' as Repeat, staff_id: row?.who ? row.staff_id : null });
+  const [f, setF] = useState({ text: row?.text ?? start, day: row && !row.due ? row.day : row ? '' : today(), time: row?.time ?? '', repeat: row?.repeat ?? 'bir' as Repeat, staff_id: row?.who ? row.staff_id : null });
   const put = (x: Partial<typeof f>) => { save.setError(''); setF({ ...f, ...x }); };
   const submit = () => {
     if (!f.text.trim()) return save.setError('Nimani eslatishni yozing');
     if (!f.day) return save.setError('Kunni tanlang');
     if (!f.time) return save.setError('Vaqtni tanlang');
-    save.run(() => (row ? updateTodo(row.id, f) : createTodo(f)), 'Saqlandi', onClose);
+    save.run(() => (row ? updateTodo(row.id, f) : createTodo({ ...f, lead_id: lead })), 'Saqlandi', onClose);
   };
   return (
     <Sheet opened onClose={onClose} title={row ? "Eslatmani o'zgartirish" : 'Yangi eslatma'}>
@@ -33,7 +34,7 @@ function TodoSheet({ row, people, onClose }: { row?: TodoRow; people: TodoPerson
 
 /** Bosh sahifada ham shu qator turadi. */
 export function Todo({ x, mine = true, onEdit, onRemove }: { x: TodoRow; mine?: boolean; onEdit?: () => void; onRemove?: () => void }) {
-  const save = useSave(); const repeat = x.repeat !== 'bir' && REPEATS.find((r) => r.value === x.repeat)!.label.toLowerCase();
+  const save = useSave(); const { can } = useMine(); const repeat = x.repeat !== 'bir' && REPEATS.find((r) => r.value === x.repeat)!.label.toLowerCase();
   const sub = [x.done ? 'Bajarildi' : `${nearDay(x.day)}, ${x.time}`, repeat, x.who && (mine ? `${x.who} topshirgan` : x.who)].filter(Boolean).join(', ');
   return (
     <Row gap="sm" wrap="nowrap" align="flex-start" py={8} data-todo>
@@ -41,6 +42,7 @@ export function Todo({ x, mine = true, onEdit, onRemove }: { x: TodoRow; mine?: 
       <div style={{ flex: 1, minWidth: 0 }}>
         <Text size="sm" fw={600} c={x.done ? 'dimmed' : undefined} td={x.done ? 'line-through' : undefined} style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{x.text}</Text>
         <Text size="xs" c={x.due ? 'red.8' : 'dimmed'}>{sub}</Text>
+        {x.lead_id && can('lidlar') && <Text component={Link} to={`/lidlar?lid=${x.lead_id}`} size="xs" className="link">Lidni ochish</Text>}
         {save.error && <Text size="xs" c="red.8" role="alert">{save.error}</Text>}
       </div>
       {!x.done && onEdit && <IconBtn label="O'zgartirish" icon={IconEdit} onClick={onEdit} />}

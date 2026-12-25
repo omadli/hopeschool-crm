@@ -20,6 +20,7 @@ use crate::{
     clean,
     entity::{chat, enroll, student, student_note, study_group},
     groups::{self, Side, close_or_reopen},
+    lead,
     money::{Settle, pair, settle},
     relief,
     timetable::{day_text, today},
@@ -749,19 +750,64 @@ pub async fn accept_trial(
 ) -> Result<(), ApiError> {
     me.need(Area::Oquvchilar, 2)?;
     let txn = groups::lock(&s.db).await?;
-    let (e, person, g) = find_enroll(&txn, &me, id).await?;
+    accept(&txn, &me, id).await?;
+    Ok(txn.commit().await?)
+}
+/// `groups::lock` ichida. Lidi bo'lsa, u ham o'quvchi bosqichiga o'tadi.
+pub(crate) async fn accept(txn: &DatabaseTransaction, me: &Me, id: i64) -> Result<(), ApiError> {
+    let (e, person, g) = find_enroll(txn, me, id).await?;
     if !e.trial || e.to_day.is_some() {
         return Err(ApiError::Conflict("Bu o'quvchi sinovda emas"));
     }
     let mut row: enroll::ActiveModel = e.into();
     row.trial = Set(false);
     row.paid_from = Set(Some(today()));
-    enroll::Entity::update(row).exec(&txn).await?;
-    settle(&txn, pair(person.id, g.id), Settle::Again).await?;
+    enroll::Entity::update(row).exec(txn).await?;
+    settle(txn, pair(person.id, g.id), Settle::Again).await?;
     let what = format!("O'quvchi: {}", person.name);
-    let changes = vec![format!("«{}» guruhiga sinovdan qabul qilindi", g.name)];
-    audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
-    Ok(txn.commit().await?)
+    let change = format!("«{}» guruhiga sinovdan qabul qilindi", g.name);
+    lead::accepted(txn, me, person.id, &change).await?;
+    audit::write(txn, Some(me), Kind::Edit, what, vec![change]).await?;
+    Ok(())
+}
+/// Rad etilgan lid sinovdagi guruhidan chiqadi.
+pub(crate) async fn leave(txn: &DatabaseTransaction, me: &Me, id: i64) -> Result<(), ApiError> {
+    let (e, person, g) = find_enroll(txn, me, id).await?;
+    let mut row: enroll::ActiveModel = e.into();
+    row.to_day = Set(Some(today()));
+    row.closed_by = Set(None);
+    enroll::Entity::update(row).exec(txn).await?;
+    settle(txn, pair(person.id, g.id), Settle::Again).await?;
+    let what = format!("O'quvchi: {}", person.name);
+    let change = format!("«{}» guruhidan chiqdi, {}", g.name, day_text(today()));
+    audit::write(txn, Some(me), Kind::Edit, what, vec![change]).await?;
+    Ok(())
+}
+/// Lidni guruhga yozadi. O'quvchi kartasi bo'lsa o'shani oladi, bo'lmasa ochadi.
+pub(crate) async fn admit(
+    txn: &DatabaseTransaction,
+    me: &Me,
+    card: Option<student::Model>,
+    form: StudentForm,
+    group: i64,
+    trial: bool,
+) -> Result<(i64, String), ApiError> {
+    let person = form.check()?;
+    let card = match card {
+        Some(c) => Some(c),
+        None => person.known(txn).await?,
+    };
+    let (id, name, kind) = match card {
+        Some(c) if c.archived_at.is_some() => {
+            return Err(ApiError::Conflict("O'quvchi arxivda, avval uni qaytaring"));
+        }
+        Some(c) => (c.id, c.name, Kind::Edit),
+        None => (person.insert(txn).await?, person.name.clone(), Kind::Add),
+    };
+    let change = join(txn, me, id, group, trial, 0).await?;
+    let what = format!("O'quvchi: {name}");
+    audit::write(txn, Some(me), kind, what, vec![change.clone()]).await?;
+    Ok((id, change))
 }
 
 #[derive(Deserialize, ToSchema)]

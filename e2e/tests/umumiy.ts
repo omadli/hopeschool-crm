@@ -18,6 +18,8 @@ export function watch(page: Page, rad = false) {
 }
 export const test = base.extend<{ rad: boolean }>({
   rad: [false, { option: true }],
+  // Yonma-yon testlar turli odamlardek: har biri o'z manzilidan, aks holda bitta IP chegarasiga (429) uriladi.
+  extraHTTPHeaders: async ({}, use, info) => use({ 'X-Real-IP': `10.90.0.${info.parallelIndex + 1}` }),
   page: async ({ page, rad }, use) => { const errors = watch(page, rad); await use(page); expect(errors).toEqual([]); },
 });
 

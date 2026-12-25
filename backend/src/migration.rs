@@ -23,6 +23,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0012),
             Box::new(M0013),
             Box::new(M0014),
+            Box::new(M0015),
         ]
     }
 }
@@ -933,6 +934,75 @@ impl MigrationTrait for M0013 {
             "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
             "CREATE INDEX ix_expense_day ON expense (day)",
             "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0015;
+
+impl MigrationName for M0015 {
+    fn name(&self) -> &str {
+        "m0015_lidlar"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0015 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        let lead = Table::create()
+            .table("lead")
+            .col(id())
+            .col(string("name"))
+            .col(string("phone"))
+            .col(string("parent_name"))
+            .col(string_null("parent_phone"))
+            .col(big_integer_null("course_id"))
+            .col(big_integer_null("branch_id"))
+            .col(big_integer("source_id"))
+            .col(big_integer("stage_id"))
+            .col(big_integer_null("reject_id"))
+            .col(big_integer_null("staff_id"))
+            .col(big_integer_null("student_id"))
+            .col(string("tags"))
+            .col(text("note"))
+            .col(timestamp_with_time_zone("stage_at"))
+            .col(timestamp_with_time_zone("created_at"))
+            .col(timestamp_with_time_zone_null("archived_at"))
+            .foreign_key(&mut link("course_id", "course"))
+            .foreign_key(&mut link("branch_id", "branch"))
+            .foreign_key(&mut link("source_id", "list_item"))
+            .foreign_key(&mut link("stage_id", "list_item"))
+            .foreign_key(&mut link("reject_id", "list_item"))
+            .foreign_key(&mut link("staff_id", "staff"))
+            .foreign_key(&mut link("student_id", "student"))
+            .to_owned();
+        let event = Table::create()
+            .table("lead_event")
+            .col(id())
+            .col(big_integer("lead_id"))
+            .col(string("kind"))
+            .col(text("text"))
+            .col(big_integer_null("from_stage"))
+            .col(big_integer_null("to_stage"))
+            .col(big_integer_null("result_id"))
+            .col(big_integer("staff_id"))
+            .col(string("who"))
+            .col(timestamp_with_time_zone("at"))
+            .foreign_key(&mut link("lead_id", "lead"))
+            .foreign_key(&mut link("staff_id", "staff"))
+            .to_owned();
+        m.create_table(lead).await?;
+        m.create_table(event).await?;
+        for sql in [
+            "CREATE INDEX ix_lead_stage ON lead (stage_id, stage_at)",
+            "CREATE INDEX ix_lead_phone ON lead (phone)",
+            "CREATE INDEX ix_lead_student ON lead (student_id)",
+            "CREATE INDEX ix_lead_event ON lead_event (lead_id, id)",
+            "ALTER TABLE todo ADD COLUMN lead_id BIGINT",
+            "CREATE INDEX ix_todo_lead ON todo (lead_id)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

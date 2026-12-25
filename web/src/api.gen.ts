@@ -730,6 +730,17 @@ export interface ItemRow {
   value?: number | null;
 }
 
+export interface JoinForm {
+  /**
+     * Bo'sh: sinovdagi guruhiga qabul qilinadi
+     * @nullable
+     */
+  group_id?: number | null;
+  /** Lidning raqami ota-onasiniki: bolaning o'z telefoni yo'q */
+  parents?: boolean;
+  trial: boolean;
+}
+
 export interface JournalDay {
   day: string;
   end: string;
@@ -776,6 +787,162 @@ export interface Kid {
   name: string;
   /** Kirgan odam ota-onasi. Yo'q bo'lsa, o'quvchining o'zi */
   parent: boolean;
+}
+
+export type What = typeof What[keyof typeof What];
+
+
+export const What = {
+  ariza: 'ariza',
+  bosqich: 'bosqich',
+  izoh: 'izoh',
+  qongiroq: 'qongiroq',
+  tahrir: 'tahrir',
+} as const;
+
+export interface LeadEvent {
+  at: string;
+  /** @nullable */
+  from_stage?: number | null;
+  id: number;
+  kind: What;
+  /**
+     * Qo'ng'iroq natijasi
+     * @nullable
+     */
+  result_id?: number | null;
+  text: string;
+  /** @nullable */
+  to_stage?: number | null;
+  who: string;
+}
+
+export interface LeadGroup {
+  group_id: number;
+  trial: boolean;
+}
+
+export interface LeadTodo {
+  day: string;
+  /** Vaqti kelgan */
+  due: boolean;
+  id: number;
+  /** O'zimniki: faqat egasi yopadi */
+  mine: boolean;
+  text: string;
+  time: string;
+  who: string;
+}
+
+export interface LeadRow {
+  archived: boolean;
+  /** @nullable */
+  branch_id?: number | null;
+  /** @nullable */
+  course_id?: number | null;
+  created_at: string;
+  id: number;
+  name: string;
+  note: string;
+  parent_name: string;
+  /** @nullable */
+  parent_phone?: string | null;
+  /**
+     * Telefon ruxsati bo'lmasa bo'sh
+     * @nullable
+     */
+  phone?: string | null;
+  /** @nullable */
+  reject_id?: number | null;
+  source_id: number;
+  /** Mas'ulning ismi */
+  staff: string;
+  /** @nullable */
+  staff_id?: number | null;
+  /** Shu bosqichga tushgan vaqti */
+  stage_at: string;
+  stage_id: number;
+  /** @nullable */
+  student_id?: number | null;
+  tags: number[];
+  /** Bajarilmaganlari, yaqini oldinda */
+  todos: LeadTodo[];
+}
+
+export interface Twin {
+  id: number;
+  name: string;
+  stage_id: number;
+}
+
+export interface LeadCard {
+  /** Yangisi oldinda */
+  events: LeadEvent[];
+  /** Hozir o'qiyotgan guruhlari */
+  groups: LeadGroup[];
+  lead: LeadRow;
+  /** Shu raqamdan kelgan boshqa lidlar */
+  twins: Twin[];
+}
+
+export interface LeadForm {
+  /** @nullable */
+  branch_id?: number | null;
+  /** @nullable */
+  course_id?: number | null;
+  name: string;
+  note: string;
+  parent_name: string;
+  /** Bo'sh bo'lishi mumkin */
+  parent_phone: string;
+  phone: string;
+  source_id: number;
+  /** @nullable */
+  staff_id?: number | null;
+  tags: number[];
+}
+
+export interface NextStep {
+  day: string;
+  time: string;
+}
+
+export interface LeadNote {
+  next?: NextStep | null;
+  /**
+     * Qo'ng'iroq natijasi. Bo'sh: oddiy izoh
+     * @nullable
+     */
+  result_id?: number | null;
+  /** Qo'ng'iroqda ixtiyoriy */
+  text: string;
+}
+
+export interface StageCount {
+  /** @minimum 0 */
+  n: number;
+  stage_id: number;
+}
+
+export interface TodoPerson {
+  id: number;
+  name: string;
+}
+
+export interface LeadPage {
+  /** Bosqich filtrisiz */
+  counts: StageCount[];
+  /** @minimum 0 */
+  pages: number;
+  /** Mas'ul bo'la oladiganlar */
+  people: TodoPerson[];
+  rows: LeadRow[];
+  /** @minimum 0 */
+  total: number;
+}
+
+export interface LeadPhone {
+  phone: string;
 }
 
 export interface LeaveForm {
@@ -1221,6 +1388,15 @@ export interface StaffRow {
   telegram: boolean;
 }
 
+export interface StageForm {
+  /**
+     * Rad etilsa majburiy
+     * @nullable
+     */
+  reject_id?: number | null;
+  stage_id: number;
+}
+
 export type Status = typeof Status[keyof typeof Status];
 
 
@@ -1317,6 +1493,11 @@ export interface Till {
 
 export interface TodoForm {
   day: string;
+  /**
+     * Lid kartasidan qo'yilsa. Keyin o'zgarmaydi
+     * @nullable
+     */
+  lead_id?: number | null;
   repeat: Repeat;
   /**
      * Kimga. Bo'sh: o'ziga
@@ -1327,17 +1508,14 @@ export interface TodoForm {
   time: string;
 }
 
-export interface TodoPerson {
-  id: number;
-  name: string;
-}
-
 export interface TodoRow {
   day: string;
   done: boolean;
   /** Vaqti kelgan, bajarilishini kutmoqda */
   due: boolean;
   id: number;
+  /** @nullable */
+  lead_id?: number | null;
   repeat: Repeat;
   staff_id: number;
   text: string;
@@ -1535,6 +1713,48 @@ export type SuggestParams = {
   /** @nullable */
   group?: number | null;
 };
+
+export type LeadsParams = {
+  /**
+   * Ism, raqam ko'rinadigan xodimga telefon ham
+   * @nullable
+   */
+  q?: string | null;
+  /** @nullable */
+  stage?: number | null;
+  /** @nullable */
+  source?: number | null;
+  /** @nullable */
+  course?: number | null;
+  /**
+   * Mas'ul. 0: belgilanmagan
+   * @nullable
+   */
+  staff?: number | null;
+  /** @nullable */
+  tag?: number | null;
+  state?: LeadsState;
+  /** @nullable */
+  archived?: boolean | null;
+  /**
+   * Har bosqichdan bir bo'lagi, sahifalarsiz
+   * @nullable
+   */
+  board?: boolean | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  page?: number | null;
+};
+
+export type LeadsState = typeof LeadsState[keyof typeof LeadsState] | null;
+
+
+export const LeadsState = {
+  turib: 'turib',
+  vazifasiz: 'vazifasiz',
+} as const;
 
 export type LettersParams = {
   /**
@@ -5228,6 +5448,696 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getArchiveHolidayMutationOptions(options), queryClient);
+    }
+
+export const getLeadsUrl = (params?: LeadsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/leads?${stringifiedParams}` : `/api/leads`
+}
+
+export const leads = async (params?: LeadsParams, options?: Parameters<typeof http>[1]): Promise<LeadPage> => {
+
+  return http<LeadPage>(getLeadsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getLeadsQueryKey = (params?: LeadsParams,) => {
+    const queryKey = [
+    `/api/leads`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof leads>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getLeadsQueryOptions = <TData = Awaited<ReturnType<typeof leads>>, TError = ErrorType<ErrorBody>>(params?: LeadsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leads>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getLeadsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof leads>>> = ({ signal }) => leads(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof leads>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leads>>, TError> }
+}
+
+export type LeadsQueryResult = NonNullable<Awaited<ReturnType<typeof leads>>>
+export type LeadsQueryError = ErrorType<ErrorBody>
+
+
+export function useLeads<TData = Awaited<ReturnType<typeof leads>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  LeadsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof leads>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof leads>>,
+          TError,
+          Awaited<ReturnType<typeof leads>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leads>>, TError> }
+export function useLeads<TData = Awaited<ReturnType<typeof leads>>, TError = ErrorType<ErrorBody>>(
+ params?: LeadsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leads>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof leads>>,
+          TError,
+          Awaited<ReturnType<typeof leads>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leads>>, TError> }
+export function useLeads<TData = Awaited<ReturnType<typeof leads>>, TError = ErrorType<ErrorBody>>(
+ params?: LeadsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leads>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leads>>, TError> }
+export function useLeads<TData = Awaited<ReturnType<typeof leads>>, TError = ErrorType<ErrorBody>>(
+ params?: LeadsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leads>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leads>>, TError> } {
+
+  const queryOptions = getLeadsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leads>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateLeadUrl = () => {
+
+
+
+
+  return `/api/leads`
+}
+
+export const createLead = async (leadForm: LeadForm, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getCreateLeadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(leadForm)
+  }
+);}
+
+
+
+
+
+export const getCreateLeadMutationKey = () => ['createLead'] as const;
+
+export const getCreateLeadMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLead>>, TError,CreateLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof createLead>>, TError,CreateLeadMutationVariables, TContext> => {
+
+const mutationKey = getCreateLeadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createLead>>, CreateLeadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createLead(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateLeadMutationResult = NonNullable<Awaited<ReturnType<typeof createLead>>>
+    export type CreateLeadMutationBody = LeadForm
+    export type CreateLeadMutationError = ErrorType<ErrorBody>
+    export type CreateLeadMutationVariables = {data: LeadForm}
+
+    export const useCreateLead = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLead>>, TError,CreateLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createLead>>,
+        TError,
+        CreateLeadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateLeadMutationOptions(options), queryClient);
+    }
+
+export const getLeadLookupUrl = () => {
+
+
+
+
+  return `/api/leads/lookup`
+}
+
+/**
+ * @summary Yangi lid yozilayotganda: shu raqam oldin ham yozganmi.
+ */
+export const leadLookup = async (leadPhone: LeadPhone, options?: Parameters<typeof http>[1]): Promise<Twin[]> => {
+
+  return http<Twin[]>(getLeadLookupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(leadPhone)
+  }
+);}
+
+
+
+
+
+export const getLeadLookupMutationKey = () => ['leadLookup'] as const;
+
+export const getLeadLookupMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof leadLookup>>, TError,LeadLookupMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof leadLookup>>, TError,LeadLookupMutationVariables, TContext> => {
+
+const mutationKey = getLeadLookupMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof leadLookup>>, LeadLookupMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  leadLookup(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LeadLookupMutationResult = NonNullable<Awaited<ReturnType<typeof leadLookup>>>
+    export type LeadLookupMutationBody = LeadPhone
+    export type LeadLookupMutationError = ErrorType<ErrorBody>
+    export type LeadLookupMutationVariables = {data: LeadPhone}
+
+    /** @summary Yangi lid yozilayotganda: shu raqam oldin ham yozganmi. */
+export const useLeadLookup = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof leadLookup>>, TError,LeadLookupMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof leadLookup>>,
+        TError,
+        LeadLookupMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLeadLookupMutationOptions(options), queryClient);
+    }
+
+export const getLeadOneUrl = (id: number,) => {
+
+
+
+
+  return `/api/leads/${id}`
+}
+
+export const leadOne = async (id: number, options?: Parameters<typeof http>[1]): Promise<LeadCard> => {
+
+  return http<LeadCard>(getLeadOneUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getLeadOneQueryKey = (id: number,) => {
+    const queryKey = [
+    `/api/leads/${id}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof leadOne>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getLeadOneQueryOptions = <TData = Awaited<ReturnType<typeof leadOne>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadOne>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getLeadOneQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof leadOne>>> = ({ signal }) => leadOne(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof leadOne>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadOne>>, TError> }
+}
+
+export type LeadOneQueryResult = NonNullable<Awaited<ReturnType<typeof leadOne>>>
+export type LeadOneQueryError = ErrorType<ErrorBody>
+
+
+export function useLeadOne<TData = Awaited<ReturnType<typeof leadOne>>, TError = ErrorType<ErrorBody>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadOne>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof leadOne>>,
+          TError,
+          Awaited<ReturnType<typeof leadOne>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadOne>>, TError> }
+export function useLeadOne<TData = Awaited<ReturnType<typeof leadOne>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadOne>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof leadOne>>,
+          TError,
+          Awaited<ReturnType<typeof leadOne>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadOne>>, TError> }
+export function useLeadOne<TData = Awaited<ReturnType<typeof leadOne>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadOne>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadOne>>, TError> }
+export function useLeadOne<TData = Awaited<ReturnType<typeof leadOne>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadOne>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadOne>>, TError> } {
+
+  const queryOptions = getLeadOneQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadOne>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateLeadUrl = (id: number,) => {
+
+
+
+
+  return `/api/leads/${id}`
+}
+
+export const updateLead = async (id: number,
+    leadForm: LeadForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getUpdateLeadUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(leadForm)
+  }
+);}
+
+
+
+
+
+export const getUpdateLeadMutationKey = () => ['updateLead'] as const;
+
+export const getUpdateLeadMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLead>>, TError,UpdateLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateLead>>, TError,UpdateLeadMutationVariables, TContext> => {
+
+const mutationKey = getUpdateLeadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateLead>>, UpdateLeadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateLead(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateLeadMutationResult = NonNullable<Awaited<ReturnType<typeof updateLead>>>
+    export type UpdateLeadMutationBody = LeadForm
+    export type UpdateLeadMutationError = ErrorType<ErrorBody>
+    export type UpdateLeadMutationVariables = {id: number;data: LeadForm}
+
+    export const useUpdateLead = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLead>>, TError,UpdateLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateLead>>,
+        TError,
+        UpdateLeadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateLeadMutationOptions(options), queryClient);
+    }
+
+export const getArchiveLeadUrl = (id: number,) => {
+
+
+
+
+  return `/api/leads/${id}/archive`
+}
+
+export const archiveLead = async (id: number,
+    archive: Archive, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getArchiveLeadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(archive)
+  }
+);}
+
+
+
+
+
+export const getArchiveLeadMutationKey = () => ['archiveLead'] as const;
+
+export const getArchiveLeadMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveLead>>, TError,ArchiveLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveLead>>, TError,ArchiveLeadMutationVariables, TContext> => {
+
+const mutationKey = getArchiveLeadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveLead>>, ArchiveLeadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  archiveLead(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveLeadMutationResult = NonNullable<Awaited<ReturnType<typeof archiveLead>>>
+    export type ArchiveLeadMutationBody = Archive
+    export type ArchiveLeadMutationError = ErrorType<ErrorBody>
+    export type ArchiveLeadMutationVariables = {id: number;data: Archive}
+
+    export const useArchiveLead = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveLead>>, TError,ArchiveLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof archiveLead>>,
+        TError,
+        ArchiveLeadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getArchiveLeadMutationOptions(options), queryClient);
+    }
+
+export const getJoinLeadUrl = (id: number,) => {
+
+
+
+
+  return `/api/leads/${id}/join`
+}
+
+/**
+ * @summary Sinov darsiga yozadi yoki o'qishga qabul qiladi. O'quvchi kartasi shu yerda ochiladi.
+ */
+export const joinLead = async (id: number,
+    joinForm: JoinForm, options?: Parameters<typeof http>[1]): Promise<number> => {
+
+  return http<number>(getJoinLeadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(joinForm)
+  }
+);}
+
+
+
+
+
+export const getJoinLeadMutationKey = () => ['joinLead'] as const;
+
+export const getJoinLeadMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinLead>>, TError,JoinLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof joinLead>>, TError,JoinLeadMutationVariables, TContext> => {
+
+const mutationKey = getJoinLeadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof joinLead>>, JoinLeadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  joinLead(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type JoinLeadMutationResult = NonNullable<Awaited<ReturnType<typeof joinLead>>>
+    export type JoinLeadMutationBody = JoinForm
+    export type JoinLeadMutationError = ErrorType<ErrorBody>
+    export type JoinLeadMutationVariables = {id: number;data: JoinForm}
+
+    /** @summary Sinov darsiga yozadi yoki o'qishga qabul qiladi. O'quvchi kartasi shu yerda ochiladi. */
+export const useJoinLead = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinLead>>, TError,JoinLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof joinLead>>,
+        TError,
+        JoinLeadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getJoinLeadMutationOptions(options), queryClient);
+    }
+
+export const getNoteLeadUrl = (id: number,) => {
+
+
+
+
+  return `/api/leads/${id}/notes`
+}
+
+export const noteLead = async (id: number,
+    leadNote: LeadNote, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getNoteLeadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(leadNote)
+  }
+);}
+
+
+
+
+
+export const getNoteLeadMutationKey = () => ['noteLead'] as const;
+
+export const getNoteLeadMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof noteLead>>, TError,NoteLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof noteLead>>, TError,NoteLeadMutationVariables, TContext> => {
+
+const mutationKey = getNoteLeadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof noteLead>>, NoteLeadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  noteLead(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type NoteLeadMutationResult = NonNullable<Awaited<ReturnType<typeof noteLead>>>
+    export type NoteLeadMutationBody = LeadNote
+    export type NoteLeadMutationError = ErrorType<ErrorBody>
+    export type NoteLeadMutationVariables = {id: number;data: LeadNote}
+
+    export const useNoteLead = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof noteLead>>, TError,NoteLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof noteLead>>,
+        TError,
+        NoteLeadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getNoteLeadMutationOptions(options), queryClient);
+    }
+
+export const getMoveLeadUrl = (id: number,) => {
+
+
+
+
+  return `/api/leads/${id}/stage`
+}
+
+/**
+ * @summary Oddiy bosqich yoki rad etish. Sinov va qabul uchun `join_lead`: unga guruh kerak.
+ */
+export const moveLead = async (id: number,
+    stageForm: StageForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getMoveLeadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(stageForm)
+  }
+);}
+
+
+
+
+
+export const getMoveLeadMutationKey = () => ['moveLead'] as const;
+
+export const getMoveLeadMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveLead>>, TError,MoveLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof moveLead>>, TError,MoveLeadMutationVariables, TContext> => {
+
+const mutationKey = getMoveLeadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moveLead>>, MoveLeadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  moveLead(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MoveLeadMutationResult = NonNullable<Awaited<ReturnType<typeof moveLead>>>
+    export type MoveLeadMutationBody = StageForm
+    export type MoveLeadMutationError = ErrorType<ErrorBody>
+    export type MoveLeadMutationVariables = {id: number;data: StageForm}
+
+    /** @summary Oddiy bosqich yoki rad etish. Sinov va qabul uchun `join_lead`: unga guruh kerak. */
+export const useMoveLead = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveLead>>, TError,MoveLeadMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof moveLead>>,
+        TError,
+        MoveLeadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMoveLeadMutationOptions(options), queryClient);
     }
 
 export const getLettersUrl = (params?: LettersParams,) => {

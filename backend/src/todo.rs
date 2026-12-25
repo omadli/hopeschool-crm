@@ -63,6 +63,9 @@ pub struct TodoForm {
     pub repeat: Repeat,
     /// Kimga. Bo'sh: o'ziga
     pub staff_id: Option<i64>,
+    /// Lid kartasidan qo'yilsa. Keyin o'zgarmaydi
+    #[serde(default)]
+    pub lead_id: Option<i64>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct TodoRow {
@@ -77,6 +80,7 @@ pub struct TodoRow {
     pub staff_id: i64,
     /// O'zinikida kim bergani, berganida kimga. O'zi o'ziga qo'ygan bo'lsa bo'sh
     pub who: String,
+    pub lead_id: Option<i64>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct TodoPerson {
@@ -137,6 +141,7 @@ pub async fn todos(State(s): State<AppState>, me: Me) -> Result<Json<Todos>, Api
             time,
             repeat: t.repeat,
             staff_id: t.staff_id,
+            lead_id: t.lead_id,
         };
         if to_me { &mut mine } else { &mut given }.push(row);
     }
@@ -173,7 +178,7 @@ fn reachable(me: &Me) -> Select<staff::Entity> {
 }
 
 /// Tekshirilgan forma va boshqa xodimga bo'lsa, uning ismi.
-async fn check(
+pub(crate) async fn check(
     s: &AppState,
     me: &Me,
     form: TodoForm,
@@ -225,7 +230,13 @@ pub async fn create_todo(
     me: Me,
     Json(form): Json<TodoForm>,
 ) -> Result<(), ApiError> {
+    let lead_id = form.lead_id;
+    if let Some(id) = lead_id {
+        me.need(Area::Lidlar, 2)?;
+        crate::lead::find(&s.db, &me, id).await?;
+    }
     let (mut row, other) = check(&s, &me, form).await?;
+    row.lead_id = Set(lead_id);
     let open = todo::Entity::find()
         .filter(todo::Column::AuthorId.eq(me.staff_id))
         .filter(todo::Column::DoneAt.is_null())
@@ -330,7 +341,10 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
             text += &format!("\n\n👤 {author} topshirgan");
         }
         for to in notice::staff_chats(db, t.staff_id).await? {
-            let open = bot.open("Eslatmalar", "/eslatmalar");
+            let open = match t.lead_id {
+                Some(id) => bot.open("Lidni ochish", &format!("/lidlar?lid={id}")),
+                None => bot.open("Eslatmalar", "/eslatmalar"),
+            };
             match notice::send(bot, to, &text, &[], open, now).await {
                 Err(Fail::Refused(why)) if !why.contains("Unauthorized") => {
                     notice::refused(db, to, &why).await?;

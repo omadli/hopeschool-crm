@@ -40,7 +40,7 @@ impl Topic {
     fn of(a: &audit::Model) -> Self {
         let starts = |list: &[&str]| list.iter().any(|x| a.what.starts_with(x));
         let person = starts(&["O'quvchi", "Xodim", "Rahbar"]);
-        if starts(&["Kabinet", "Botga"]) || (a.kind == "add" && person) {
+        if starts(&["Kabinet", "Botga", "Lid:"]) || (a.kind == "add" && person) {
             PEOPLE
         } else if starts(&[
             "O'quvchi", "Guruh", "Dars", "Jurnal", "Bayram", "Kurs", "Xabar",

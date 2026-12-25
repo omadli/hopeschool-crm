@@ -97,10 +97,10 @@ export const Phone = ({ value, onChange, ...p }: PhoneProps) => (
   <TextInput {...p} data-autofocus={p.autoFocus} type="tel" inputMode="tel" leftSection="+998" leftSectionWidth="calc(var(--input-padding) + 4.6ch)" classNames={{ wrapper: 'phone' }} placeholder="90 123 45 67" value={mask(value)} onChange={(e) => onChange(digits(e.currentTarget.value))} />
 );
 
-/** Filtrlar manzilda turadi: sahifa yangilansa ham, havola yuborilsa ham saqlanadi. */
+/** Filtrlar manzilda turadi: sahifa yangilansa ham, havola yuborilsa ham saqlanadi. Hozirgi manzildan o'qiladi: kechikkan qidiruv keyingi bosishni o'chirib yubormaydi. */
 export function useQuery() {
   const [q, setQ] = useSearchParams();
-  const put = (p: Record<string, string | null | undefined>) => setQ((old) => { for (const [k, v] of Object.entries(p)) if (v) old.set(k, v); else old.delete(k); return old; }, { replace: true });
+  const put = (p: Record<string, string | null | undefined>) => { const now = new URLSearchParams(location.search); for (const [k, v] of Object.entries(p)) if (v) now.set(k, v); else now.delete(k); setQ(now, { replace: true }); };
   return { get: (k: string) => q.get(k) ?? undefined, put, page: Math.max(1, Number(q.get('sahifa')) || 1) };
 }
 /** Yozib bo'lguncha kutadi: har harfga so'rov ketmaydi. */
