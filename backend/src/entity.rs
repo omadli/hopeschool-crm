@@ -447,6 +447,8 @@ pub mod todo {
         /// Kimga
         pub staff_id: i64,
         pub author_id: i64,
+        /// Lid kartasidan qo'yilgan bo'lsa
+        pub lead_id: Option<i64>,
         pub text: String,
         pub repeat: crate::todo::Repeat,
         /// Birinchi navbat: takrorlanish shundan sanaladi
@@ -457,6 +459,56 @@ pub mod todo {
         pub due_at: Option<DateTimeUtc>,
         pub done_at: Option<DateTimeUtc>,
         pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+/// Ariza qoldirgan odam, o'quvchi bo'lguncha.
+pub mod lead {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "lead")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub name: String,
+        pub phone: String,
+        pub parent_name: String,
+        pub parent_phone: Option<String>,
+        pub course_id: Option<i64>,
+        pub branch_id: Option<i64>,
+        pub source_id: i64,
+        pub stage_id: i64,
+        pub reject_id: Option<i64>,
+        /// Mas'ul
+        pub staff_id: Option<i64>,
+        /// Sinovga yozilganda ochilgan karta
+        pub student_id: Option<i64>,
+        /// ",3,7,"
+        pub tags: String,
+        pub note: String,
+        pub stage_at: DateTimeUtc,
+        pub created_at: DateTimeUtc,
+        pub archived_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
+/// Lid tarixi, faqat qo'shiladi.
+pub mod lead_event {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "lead_event")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub lead_id: i64,
+        pub kind: crate::lead::What,
+        pub text: String,
+        pub from_stage: Option<i64>,
+        pub to_stage: Option<i64>,
+        pub result_id: Option<i64>,
+        pub staff_id: i64,
+        pub who: String,
+        pub at: DateTimeUtc,
     }
     no_relations!();
 }

@@ -6,6 +6,7 @@ pub mod entity;
 pub mod family;
 pub mod groups;
 pub mod journal;
+pub mod lead;
 pub mod letter;
 pub mod look;
 pub mod migration;
@@ -139,6 +140,13 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(journal::add_contact))
         .routes(routes!(letter::letters, letter::send_letter))
         .routes(routes!(letter::letter_reach))
+        .routes(routes!(lead::leads, lead::create_lead))
+        .routes(routes!(lead::lead_lookup))
+        .routes(routes!(lead::lead_one, lead::update_lead))
+        .routes(routes!(lead::archive_lead))
+        .routes(routes!(lead::note_lead))
+        .routes(routes!(lead::move_lead))
+        .routes(routes!(lead::join_lead))
         .routes(routes!(todo::todos, todo::create_todo))
         .routes(routes!(todo::update_todo))
         .routes(routes!(todo::finish_todo))

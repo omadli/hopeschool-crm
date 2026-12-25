@@ -1,0 +1,63 @@
+import { call, expect, fits, must, person, OWNER, school, signIn, test } from './umumiy';
+
+test('lid: qo\'shish, qo\'ng\'iroq, sinov, qabul', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const s = await school(page); const name = `Lid ${s.t}`; const phone = `88${s.t}5`;
+  await page.goto('/lidlar');
+  await page.getByRole('button', { name: "Lid qo'shish" }).click();
+  let box = page.getByRole('dialog');
+  await box.getByLabel('Telefon raqami').fill(phone);
+  await box.getByLabel('Ismi').fill(name);
+  await box.getByRole('combobox', { name: 'Filial' }).click(); await page.getByRole('option', { name: `Filial ${s.t}` }).click();
+  await box.getByRole('button', { name: 'Saqlash' }).click();
+  await expect(box.getByRole('alert')).toContainText('Qayerdan kelganini tanlang');
+  await box.getByRole('group', { name: 'Qayerdan keldi' }).getByRole('button').first().click();
+  await box.getByRole('button', { name: 'Saqlash' }).click();
+  await expect(box).toHaveCount(0);
+
+  await page.getByLabel('Qidiruv').fill(name);
+  const tile = page.locator('.lead', { hasText: name });
+  await expect(tile).toHaveCount(1); await expect(tile).toContainText("Vazifa yo'q");
+  await tile.getByRole('button', { name, exact: true }).dblclick();
+  box = page.getByRole('dialog', { name });
+  await box.getByText("Qo'ng'iroq", { exact: true }).first().click();
+  await box.getByRole('group', { name: "Qo'ng'iroq natijasi" }).getByRole('button').first().click();
+  await box.getByRole('combobox', { name: "Qayta qo'ng'iroqni eslatish" }).click(); await page.getByRole('option', { name: 'Ertaga' }).click();
+  await box.getByLabel("Qo'ng'iroq izohi").fill('Ertaga keladi');
+  await box.getByRole('button', { name: "Yozib qo'yish" }).click();
+  await expect(box.locator('.ev', { hasText: 'Ertaga keladi' })).toBeVisible();
+  await expect(box.getByText(`Qayta qo'ng'iroq: ${name}`)).toBeVisible();
+
+  await box.getByRole('button', { name: 'Sinov darsiga' }).click();
+  const join = page.getByRole('dialog', { name: /sinov darsiga yozish/ });
+  await join.getByRole('button', { name: new RegExp(s.group.name) }).click();
+  await join.getByRole('button', { name: 'Yozish', exact: true }).click();
+  await expect(join).toHaveCount(0);
+  await expect(box.locator('.path button[aria-pressed=true]')).toHaveText(/Sinov/);
+  await box.getByRole('button', { name: 'Qabul qilish' }).click();
+  const take = page.getByRole('dialog', { name: /qabul qilish/ });
+  await expect(take).toContainText(`«${s.group.name}» guruhida sinovda`);
+  await take.getByRole('button', { name: 'Qabul qilish' }).click();
+  await expect(box.getByRole('button', { name: 'Qabul qilish' })).toHaveCount(0);
+  await box.getByRole('link', { name: "O'quvchi sahifasi" }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+
+  // Telefonda: rad etish
+  const source = (await must(page, 'GET', '/api/lists')).find((x: any) => x.list === 'sources').id;
+  const second = `Rad ${s.t}`;
+  const id = await must(page, 'POST', '/api/leads', { name: second, phone, parent_name: '', parent_phone: '', course_id: null, branch_id: s.branch, source_id: source, staff_id: null, tags: [], note: '' });
+  const p = await person(browser); await signIn(p.page, OWNER.phone, OWNER.password);
+  await p.page.getByRole('button', { name: 'Yana' }).waitFor();
+  await p.page.goto(`/lidlar?lid=${id}&q=${encodeURIComponent(second)}`);
+  const card = p.page.getByRole('dialog', { name: second });
+  await expect(card.locator('.ev')).toHaveCount(1); await fits(p.page);
+  await card.getByText("Ma'lumot", { exact: true }).click();
+  await expect(card.getByText('Shu raqamdan yana 1 ta lid bor')).toBeVisible(); await fits(p.page);
+  await card.locator('.path button', { hasText: 'Rad' }).click();
+  const no = p.page.getByRole('dialog', { name: /rad etish/ });
+  await no.getByRole('group', { name: 'Sababi' }).getByRole('button').first().click();
+  await no.getByRole('button', { name: 'Rad etish' }).click();
+  await expect(no).toHaveCount(0);
+  expect((await call(page, 'GET', `/api/leads/${id}`)).data.lead.reject_id).toBeTruthy();
+  await p.done();
+});
