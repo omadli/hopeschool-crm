@@ -7,7 +7,8 @@ test("forma: shablondan tuziladi, begona odam to'ldiradi, ariza Lidlarga tushadi
   // Savol qo'shish, shart qo'yish
   await page.getByRole('button', { name: "Savol qo'shish" }).click(); await page.getByRole('button', { name: 'Uzun matn' }).click();
   await page.getByLabel('Savol', { exact: true }).fill('Nega kechqurun'); await page.getByRole('button', { name: "Qo'shimcha sozlash" }).click();
-  await page.getByRole('switch', { name: "Faqat shart bajarilsa ko'rinsin" }).click(); await page.getByRole('combobox', { name: 'Shu javob berilsa' }).click(); await page.getByRole('option', { name: 'Kechqurun' }).click(); await page.keyboard.press('Escape');
+  // Klaviaturadan: ochilish animatsiyasida surilayotgan tugmaga sichqoncha tegmay qolishi mumkin
+  await page.getByRole('switch', { name: "Faqat shart bajarilsa ko'rinsin" }).press('Space'); await page.getByRole('combobox', { name: 'Shu javob berilsa' }).click(); await page.getByRole('option', { name: 'Kechqurun' }).click(); await page.keyboard.press('Escape');
   // Jonli namunada shart ishlaydi
   const look = page.locator('.look'); await expect(look.getByText('Nega kechqurun')).toHaveCount(0); await look.getByRole('radio', { name: 'Kechqurun' }).click(); await expect(look.getByText('Nega kechqurun')).toBeVisible();
   await page.getByRole('button', { name: 'Saqlash' }).click();
