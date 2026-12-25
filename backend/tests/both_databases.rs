@@ -3070,12 +3070,17 @@ async fn parents_bot(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     write(off, json!({"text": "salom"})).await;
     // Telegram kutishni so'rasa, hech biri yo'qolmaydi.
     homework(owner, "Unit 13").await;
+    // Ishchi shu vaqtgacha uxlaydi, hammasi ketgach esa uyg'otadigan ish qolmaydi.
+    let next = async || notice::waiting(db).await.unwrap();
+    let left = next().await.unwrap() - chrono::Utc::now();
+    assert!((4..=5).contains(&left.num_minutes()), "{left}");
     let wait = json!({"ok": false, "error_code": 429, "description": "Too Many Requests", "parameters": {"retry_after": 7}});
     *fake.next.lock().unwrap() = Some(wait);
     assert!(after(6).await.is_err());
     sent();
     after(6).await.unwrap();
     assert_eq!(to(&sent()), [501, 502, 503, 504]);
+    assert_eq!(next().await, None);
 
     // Navbatda turganda raqam almashdi: eski egasiga bormaydi.
     homework(owner, "Unit 14").await;

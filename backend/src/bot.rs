@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use chrono::{DateTime, Datelike, FixedOffset, TimeDelta, Utc};
@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 
 use crate::auth::TELEGRAM;
+use crate::bell::Rest;
 use crate::entity::{
     album, audit, bot_state, lesson, login, photo, role, shot, staff, study_group,
 };
@@ -690,6 +691,14 @@ fn troubles() -> Option<String> {
     ))
 }
 
+/// Daqiqada bir marta qilinadigan ishlar uchun: bo'sh turgan ishchi ham daqiqada bir uyg'onadi, shuning uchun sal qisqaroq.
+pub(crate) const MINUTE: Duration = Duration::from_secs(55);
+/// Guruhga yuklanishini kutayotgan rasm yoki video bo'lsa, hozir.
+pub async fn uploads(db: &DatabaseConnection) -> Result<Option<DateTimeUtc>, DbErr> {
+    let photo = photo::Entity::find().filter(photo::Column::FileId.is_null());
+    let some = photo.count(db).await? > 0 || crate::shot::next(db).await?.is_some();
+    Ok(some.then(Utc::now))
+}
 /// Dastur bilan birga ishlaydi. Guruh kiritilmagan bo'lsa, hech narsa qilmaydi.
 pub async fn run(db: DatabaseConnection, bot: Arc<Bot>) {
     if bot.group.is_none() {
@@ -703,15 +712,23 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>) {
         .filter(missed)
         .exec(&db)
         .await;
-    let mut n = 0u64;
+    let mut rest = Rest::new(Duration::from_secs(4));
+    let mut told = Instant::now();
     loop {
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        n += 1;
-        if n.is_multiple_of(15)
+        let next = if rest.is_awake() {
+            None
+        } else {
+            uploads(&db).await.unwrap_or_default()
+        };
+        rest.wait(next).await;
+        if told.elapsed() >= MINUTE
             && let Some(text) = troubles()
             && let Err(e) = bot.say(&db, ERRORS, text).await
         {
             tracing::warn!("guruhga xato xabari ketmadi: {e:?}");
+        }
+        if told.elapsed() >= MINUTE {
+            told = Instant::now();
         }
         if !matches!(take_turn(&db, GROUP_TURN).await, Ok(true)) {
             continue;
