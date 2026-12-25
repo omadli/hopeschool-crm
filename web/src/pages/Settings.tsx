@@ -20,7 +20,7 @@ function CenterForm({ center }: { center: Center }) {
           <Phone label="Ikkinchi telefon" value={c.phone2 ?? ''} onChange={(phone2) => setC({ ...c, phone2 })} />
           <TextInput label="Telegram kanal" placeholder="https://t.me/kanal" {...text('channel')} />
           <TextInput label="Telegram guruh" placeholder="https://t.me/guruh" {...text('group')} />
-          <TextInput label="Sayt" placeholder="https://sayt.uz" {...text('site')} />
+          <TextInput label="Sayt" description="Forma havolalari ham shu manzil bilan beriladi" placeholder="https://sayt.uz" {...text('site')} />
           <div>
             <Text size="sm" fw={500} mb={6}>Asosiy rang</Text>
             <Row gap={8} role="group" aria-label="Asosiy rang">{Object.entries(PALETTES).map(([k, p]) => <button key={k} type="button" className="chip" aria-pressed={c.color === k} onClick={() => setC({ ...c, color: k })}><Box w={14} h={14} bg={p.colors[5]} style={{ borderRadius: 5, boxShadow: '0 0 0 1.5px #fff' }} />{p.name}</button>)}</Row>

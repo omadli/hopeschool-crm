@@ -40,8 +40,10 @@ const asks = (f: FormDef) => f.qs.filter((q) => !quiet(q)).length;
 
 const Copy = ({ value, label }: { value: string; label: string }) => <CopyButton value={value}>{({ copied, copy }) => <Button size="md" leftSection={copied ? <IconCheck size={18} /> : <IconCopy size={18} />} onClick={copy}>{copied ? 'Nusxalandi' : label}</Button>}</CopyButton>;
 function Share({ f, onClose }: { f: FormRow; onClose: () => void }) {
+  // Sayt formani o'z manzilida ochadi. Sayt yozilmagan bo'lsa, havola shu yerniki.
+  const home = useCenter().data?.site || location.origin;
   const items = useItems(); const sources = items.live('sources'); const [src, setSrc] = useState<string | null>(null); const [ad, setAd] = useState(''); const [tab, setTab] = useState('link');
-  const p = new URLSearchParams(); if (src) p.set('manba', src); if (ad.trim()) p.set('reklama', ad.trim()); const url = `${location.origin}/f/${f.def.slug}${p.size ? `?${p}` : ''}`;
+  const p = new URLSearchParams(); if (src) p.set('manba', src); if (ad.trim()) p.set('reklama', ad.trim()); const url = `${home.replace(/\/+$/, '')}/f/${f.def.slug}${p.size ? `?${p}` : ''}`;
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); const img = `data:image/svg+xml,${encodeURIComponent(qr.createSvgTag({ scalable: true, margin: 16 }))}`;
   return (
     <Sheet opened onClose={onClose} title={f.def.title}><Stack>
