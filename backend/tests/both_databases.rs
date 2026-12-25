@@ -4670,7 +4670,10 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
     let edit = format!("{uri}/events/{}", note["id"]);
     let set_text = |t: &str| json!({"text": t, "pinned": true});
     assert_eq!(clerk.send("PUT", &edit, set_text(" ")).await.0, BAD);
-    assert_eq!(clerk.send("PUT", &edit, set_text("Ikkinchi")).await.0, OK);
+    for _ in 0..2 {
+        // Ikkinchisida hech narsa o'zgarmaydi: xato ham, ortiqcha yozuv ham yo'q.
+        assert_eq!(clerk.send("PUT", &edit, set_text("Ikkinchi")).await.0, OK);
+    }
     let can = json!({"lidlar": 2, "arxiv": 2});
     let mut peer = hire(owner, "Hamkasb", "971119996", can, &Value::Null).await;
     assert_eq!(peer.send("PUT", &edit, set_text("begona")).await.0, NO);
@@ -4732,6 +4735,14 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
     );
     assert_eq!(peer.send("POST", &merge, from(&pair[2])).await.0, CONFLICT);
     assert_eq!(peer.send("POST", &merge, from(&pair[0])).await.0, CONFLICT);
+    // Yopilgan lidga ochig'i qo'shilmaydi.
+    let stage = format!("{uri}/{}/stage", pair[0]);
+    let body = to(&lost, &why);
+    assert_eq!(clerk.send("POST", &stage, body).await.0, OK);
+    let (status, _) = peer.send("POST", &merge, from(&pair[1])).await;
+    assert_eq!(status, CONFLICT);
+    let body = to(&new, &none);
+    assert_eq!(clerk.send("POST", &stage, body).await.0, OK);
     let (status, got) = peer.send("POST", &merge, from(&pair[1])).await;
     assert_eq!(status, OK, "{got}");
     let (_, card) = clerk.get(&format!("{uri}/{}", pair[0])).await;

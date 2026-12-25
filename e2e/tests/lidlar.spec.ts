@@ -83,7 +83,7 @@ test('lid kartasi: izoh tahriri, birlashtirish, Telegram', async ({ page }) => {
   await page.evaluate(() => { (window as any).open = (u: string) => { (window as any).opened = u; }; });
   await box.getByText('Telegram', { exact: true }).click(); await box.getByRole('button', { name: 'Tayyor javobni tanlash' }).click(); await page.getByRole('menuitem').first().click();
   await expect(box.getByLabel('Telegram xabari')).not.toHaveValue(/[{}]/); await box.getByRole('button', { name: "Telegram'da ochish" }).click();
-  await expect(box.locator('.ev', { hasText: "Telegram'dan yozildi" })).toBeVisible();
+  await expect(box.locator('.ev', { hasText: 'Telegram xabari ochildi' })).toBeVisible();
   expect(await page.evaluate(() => (window as any).opened)).toContain(`https://t.me/+99888${s.t}7?text=`);
 });
 

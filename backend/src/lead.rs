@@ -1341,9 +1341,9 @@ pub async fn edit_event(
             row.pinned = Set(false);
         }
     }
-    // Hech narsa o'zgarmasa ham xato emas.
-    row.id = Set(id);
-    lead_event::Entity::update(row).exec(&txn).await?;
+    if row.is_changed() {
+        lead_event::Entity::update(row).exec(&txn).await?;
+    }
     Ok(txn.commit().await?)
 }
 
@@ -1378,6 +1378,14 @@ pub async fn merge_leads(
     if other.student_id.is_some() && other.student_id != l.student_id {
         return Err(ApiError::Conflict(
             "Uning o'quvchi kartasi bor. O'sha lidni ochib, shunisini unga qo'shing",
+        ));
+    }
+    // Yopilgan kartaga qo'shilsa, yangi ariza ko'rinmay qoladi va vazifasi yopiq lidni eslatadi.
+    let stages = items(&txn, "stages").await?;
+    let shut = |x: &lead::Model| stages.iter().any(|s| s.id == x.stage_id && closed(s));
+    if shut(&l) && !shut(&other) {
+        return Err(ApiError::Conflict(
+            "Bu lid yopilgan. Ochiq lidni ochib, shunisini unga qo'shing",
         ));
     }
     let name = other.name.clone();
@@ -1438,8 +1446,13 @@ pub(crate) async fn tried(txn: &DatabaseTransaction, enrolls: &[i64]) -> Result<
         .filter(enroll::Column::Id.is_in(enrolls.iter().copied()))
         .filter(enroll::Column::Trial.eq(true))
         .filter(enroll::Column::ToDay.is_null());
+    // Odatdagi davomatda sinovdagi bola yo'q: boshqa hech narsa so'ralmaydi.
+    let tries = tries.all(txn).await?;
+    if tries.is_empty() {
+        return Ok(());
+    }
     let trial = stage_by_key(txn, "trial").await?;
-    for e in tries.all(txn).await? {
+    for e in tries {
         let came = mark::Entity::find()
             .filter(mark::Column::EnrollId.eq(e.id))
             .filter(mark::Column::Came.is_in([mark::Came::Keldi, mark::Came::Kechikdi]));

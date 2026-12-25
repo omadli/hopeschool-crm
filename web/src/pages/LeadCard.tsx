@@ -21,7 +21,7 @@ function Composer({ l }: { l: LeadRow }) {
   };
   const fill = (t: string) => t.replaceAll('{ism}', l.name.split(' ')[0]).replaceAll('{markaz}', center?.name ?? '');
   // Bot begona raqamga yoza olmaydi: xodimning o'z Telegram'i tayyor matn bilan ochiladi.
-  const chat = () => { if (!d.text.trim()) return save.setError('Xabarni yozing'); open(`https://t.me/+998${l.phone}?text=${encodeURIComponent(d.text.trim())}`, '_blank', 'noopener'); save.run(() => noteLead(l.id, { text: `Telegram'dan yozildi: ${d.text.trim()}`.slice(0, 1000), result_id: null, next: null }), 'Tarixga yozildi', () => setD(blank)); };
+  const chat = () => { if (!d.text.trim()) return save.setError('Xabarni yozing'); open(`https://t.me/+998${l.phone}?text=${encodeURIComponent(d.text.trim())}`, '_blank', 'noopener'); save.run(() => noteLead(l.id, { text: `Telegram xabari ochildi: ${d.text.trim()}`.slice(0, 1000), result_id: null, next: null }), 'Tarixga yozildi', () => setD(blank)); };
   return (
     <div className="sumbox"><Stack gap="sm">
       <SegmentedControl fullWidth value={mode} onChange={(v) => { save.setError(''); setMode(v); }} data={[{ value: 'note', label: 'Izoh' }, { value: 'call', label: "Qo'ng'iroq" }, ...(l.phone ? [{ value: 'tg', label: 'Telegram' }] : [])]} />
