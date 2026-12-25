@@ -945,6 +945,61 @@ export interface LeadPhone {
   phone: string;
 }
 
+export interface RejectStat {
+  /** @minimum 0 */
+  n: number;
+  reject_id: number;
+}
+
+export interface StaffStat {
+  /**
+     * O'zi qilgan ishlari
+     * @minimum 0
+     */
+  calls: number;
+  /** @minimum 0 */
+  late: number;
+  /**
+     * Mas'ul bo'lgan lidlari
+     * @minimum 0
+     */
+  leads: number;
+  /** @minimum 0 */
+  moves: number;
+  name: string;
+  /** @minimum 0 */
+  notes: number;
+  staff_id: number;
+  /** @minimum 0 */
+  won: number;
+}
+
+export interface StageStat {
+  /**
+     * Bosqichda o'rtacha turgan soati. Hali hech kim o'tmagan bo'lsa bo'sh
+     * @nullable
+     */
+  hours?: number | null;
+  /**
+     * Shu bosqichga yoki undan nariga yetganlari
+     * @minimum 0
+     */
+  reached: number;
+  stage_id: number;
+}
+
+export interface LeadStats {
+  /** @minimum 0 */
+  rejected: number;
+  rejects: RejectStat[];
+  /** Lidlarni o'zgartira oladigan xodimga */
+  staff: StaffStat[];
+  /** Rad etishdan tashqari, tartibi bilan */
+  stages: StageStat[];
+  /** @minimum 0 */
+  total: number;
+}
+
 export interface LeaveForm {
   /** false: bugun xato chiqarilgan bo'lsa, qaytaradi */
   left: boolean;
@@ -1091,6 +1146,32 @@ export interface LoginPage {
 export interface LookupForm {
   /** To'liq raqam */
   phone: string;
+}
+
+export interface ManyDone {
+  /** @minimum 0 */
+  done: number;
+  /**
+     * O'tmaganlari: sinovda yoki o'quvchi bo'lgan, yoki xodim boshqa filialdan
+     * @minimum 0
+     */
+  skipped: number;
+}
+
+export type ManyWhat = typeof ManyWhat[keyof typeof ManyWhat];
+
+
+export const ManyWhat = {
+  bosqich: 'bosqich',
+  masul: 'masul',
+  teg: 'teg',
+} as const;
+
+export interface ManyForm {
+  ids: number[];
+  /** Bosqich, xodim yoki teg raqami */
+  to: number;
+  what: ManyWhat;
 }
 
 export interface MarkItem {
@@ -1737,6 +1818,13 @@ export type LeadsParams = {
   /** @nullable */
   archived?: boolean | null;
   /**
+   * Kelgan kuni, ikkalasi ham kiradi
+   * @nullable
+   */
+  from?: string | null;
+  /** @nullable */
+  to?: string | null;
+  /**
    * Har bosqichdan bir bo'lagi, sahifalarsiz
    * @nullable
    */
@@ -1752,6 +1840,55 @@ export type LeadsState = typeof LeadsState[keyof typeof LeadsState] | null;
 
 
 export const LeadsState = {
+  turib: 'turib',
+  vazifasiz: 'vazifasiz',
+} as const;
+
+export type LeadStatsParams = {
+  /**
+   * Ism, raqam ko'rinadigan xodimga telefon ham
+   * @nullable
+   */
+  q?: string | null;
+  /** @nullable */
+  stage?: number | null;
+  /** @nullable */
+  source?: number | null;
+  /** @nullable */
+  course?: number | null;
+  /**
+   * Mas'ul. 0: belgilanmagan
+   * @nullable
+   */
+  staff?: number | null;
+  /** @nullable */
+  tag?: number | null;
+  state?: LeadStatsState;
+  /** @nullable */
+  archived?: boolean | null;
+  /**
+   * Kelgan kuni, ikkalasi ham kiradi
+   * @nullable
+   */
+  from?: string | null;
+  /** @nullable */
+  to?: string | null;
+  /**
+   * Har bosqichdan bir bo'lagi, sahifalarsiz
+   * @nullable
+   */
+  board?: boolean | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  page?: number | null;
+};
+
+export type LeadStatsState = typeof LeadStatsState[keyof typeof LeadStatsState] | null;
+
+
+export const LeadStatsState = {
   turib: 'turib',
   vazifasiz: 'vazifasiz',
 } as const;
@@ -5691,6 +5828,183 @@ export const useLeadLookup = <TError = ErrorType<ErrorBody>,
       > => {
       return useMutation(getLeadLookupMutationOptions(options), queryClient);
     }
+
+export const getManyLeadsUrl = () => {
+
+
+
+
+  return `/api/leads/many`
+}
+
+export const manyLeads = async (manyForm: ManyForm, options?: Parameters<typeof http>[1]): Promise<ManyDone> => {
+
+  return http<ManyDone>(getManyLeadsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(manyForm)
+  }
+);}
+
+
+
+
+
+export const getManyLeadsMutationKey = () => ['manyLeads'] as const;
+
+export const getManyLeadsMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manyLeads>>, TError,ManyLeadsMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof manyLeads>>, TError,ManyLeadsMutationVariables, TContext> => {
+
+const mutationKey = getManyLeadsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof manyLeads>>, ManyLeadsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  manyLeads(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ManyLeadsMutationResult = NonNullable<Awaited<ReturnType<typeof manyLeads>>>
+    export type ManyLeadsMutationBody = ManyForm
+    export type ManyLeadsMutationError = ErrorType<ErrorBody>
+    export type ManyLeadsMutationVariables = {data: ManyForm}
+
+    export const useManyLeads = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manyLeads>>, TError,ManyLeadsMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof manyLeads>>,
+        TError,
+        ManyLeadsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getManyLeadsMutationOptions(options), queryClient);
+    }
+
+export const getLeadStatsUrl = (params?: LeadStatsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/leads/stats?${stringifiedParams}` : `/api/leads/stats`
+}
+
+/**
+ * @summary Filtrga tushgan lidlarning yo'li: qayergacha yetgan, qayerda qancha turgan, kim nima qilgan.
+ */
+export const leadStats = async (params?: LeadStatsParams, options?: Parameters<typeof http>[1]): Promise<LeadStats> => {
+
+  return http<LeadStats>(getLeadStatsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getLeadStatsQueryKey = (params?: LeadStatsParams,) => {
+    const queryKey = [
+    `/api/leads/stats`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof leadStats>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getLeadStatsQueryOptions = <TData = Awaited<ReturnType<typeof leadStats>>, TError = ErrorType<ErrorBody>>(params?: LeadStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadStats>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getLeadStatsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof leadStats>>> = ({ signal }) => leadStats(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof leadStats>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadStats>>, TError> }
+}
+
+export type LeadStatsQueryResult = NonNullable<Awaited<ReturnType<typeof leadStats>>>
+export type LeadStatsQueryError = ErrorType<ErrorBody>
+
+
+/** @summary Filtrga tushgan lidlarning yo'li: qayergacha yetgan, qayerda qancha turgan, kim nima qilgan. */
+export function useLeadStats<TData = Awaited<ReturnType<typeof leadStats>>, TError = ErrorType<ErrorBody>>(
+ params: undefined |  LeadStatsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadStats>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof leadStats>>,
+          TError,
+          Awaited<ReturnType<typeof leadStats>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadStats>>, TError> }
+/** @summary Filtrga tushgan lidlarning yo'li: qayergacha yetgan, qayerda qancha turgan, kim nima qilgan. */
+export function useLeadStats<TData = Awaited<ReturnType<typeof leadStats>>, TError = ErrorType<ErrorBody>>(
+ params?: LeadStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadStats>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof leadStats>>,
+          TError,
+          Awaited<ReturnType<typeof leadStats>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadStats>>, TError> }
+/** @summary Filtrga tushgan lidlarning yo'li: qayergacha yetgan, qayerda qancha turgan, kim nima qilgan. */
+export function useLeadStats<TData = Awaited<ReturnType<typeof leadStats>>, TError = ErrorType<ErrorBody>>(
+ params?: LeadStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadStats>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadStats>>, TError> }
+/** @summary Filtrga tushgan lidlarning yo'li: qayergacha yetgan, qayerda qancha turgan, kim nima qilgan. */
+export function useLeadStats<TData = Awaited<ReturnType<typeof leadStats>>, TError = ErrorType<ErrorBody>>(
+ params?: LeadStatsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof leadStats>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadStats>>, TError> } {
+
+  const queryOptions = getLeadStatsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof leadStats>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getLeadOneUrl = (id: number,) => {
 

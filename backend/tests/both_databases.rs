@@ -4499,8 +4499,8 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
     let body = s.group("Lid guruhi", &s.ali, "06:00", "06:50", &s.rooms[0]);
     let (status, g) = owner.send("POST", "/api/groups", body).await;
     assert_eq!(status, OK, "{g}");
-    let other = s.group("Lid guruhi 2", &s.ali, "07:00", "07:50", &s.rooms[0]);
-    let (status, second) = owner.send("POST", "/api/groups", other).await;
+    let extra = s.group("Lid guruhi 2", &s.ali, "07:00", "07:50", &s.rooms[0]);
+    let (status, second) = owner.send("POST", "/api/groups", extra).await;
     assert_eq!(status, OK, "{second}");
     let join = format!("{one}/join");
     let try_it = json!({"group_id": g, "trial": true, "parents": true});
@@ -4539,6 +4539,25 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
     let open = student["enrolls"].as_array().unwrap().iter();
     let mut open = open.filter(|e| e["group_id"] == g && e["to"].is_null());
     let enroll = open.next().unwrap()["id"].clone();
+    // Sinov o'quvchi sahifasidan to'xtatildi: rad etilgani emas, «Yangi» bo'ladi. Qaytsa, yana sinov.
+    let stop = format!("/api/enrolls/{enroll}/leave");
+    let finish = async |owner: &mut Browser, who: &Value, on: bool| {
+        let (_, kid) = owner.get(&format!("/api/students/{who}")).await;
+        for e in kid["enrolls"].as_array().unwrap() {
+            if e["trial"] == false && e["to"].is_null() == on {
+                let uri = format!("/api/enrolls/{}/leave", e["id"]);
+                assert_eq!(owner.send("POST", &uri, json!({"left": on})).await.0, OK);
+            }
+        }
+    };
+    finish(owner, &kid, true).await;
+    for (left, stage) in [(true, &new), (false, &trial)] {
+        let (status, got) = owner.send("POST", &stop, json!({"left": left})).await;
+        assert_eq!(status, OK, "{got}");
+        let (_, card) = clerk.get(&one).await;
+        assert_eq!(&card["lead"]["stage_id"], stage, "{card}");
+    }
+    finish(owner, &kid, false).await;
     let accept = format!("/api/enrolls/{enroll}/accept");
     assert_eq!(owner.send("POST", &accept, json!({})).await.0, OK);
     let (_, card) = clerk.get(&one).await;
@@ -4551,7 +4570,61 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
     let steps = card["events"].as_array().unwrap().iter().rev();
     let steps = steps.filter(|e| e["kind"] == "bosqich");
     let steps: Vec<_> = steps.map(|e| e["to_stage"].clone()).collect();
-    assert_eq!(steps, [talk, trial.clone(), lost, trial, done]);
+    assert_eq!(
+        steps,
+        [&talk, &trial, &lost, &trial, &new, &trial, &done].map(Value::clone)
+    );
+
+    // Tahlil: rad etilib qaytgani ham yetgan bosqichida sanaladi.
+    let (status, stats) = clerk.get("/api/leads/stats").await;
+    assert_eq!((status, &stats["total"]), (OK, &json!(2)), "{stats}");
+    let reached = |id: &Value| {
+        let mut all = stats["stages"].as_array().unwrap().iter();
+        all.find(|x| &x["stage_id"] == id).unwrap()["reached"].clone()
+    };
+    assert_eq!(
+        (reached(&new), reached(&trial), reached(&done)),
+        (json!(2), json!(1), json!(1))
+    );
+    let mut team = stats["staff"].as_array().unwrap().iter();
+    let mine = team.find(|x| x["staff_id"] == kamola).unwrap();
+    assert_eq!(
+        (&mine["leads"], &mine["won"], &mine["calls"], &mine["moves"]),
+        (&json!(1), &json!(1), &json!(1), &json!(4)),
+        "{stats}"
+    );
+    let day = crm::timetable::today();
+    let past = format!("/api/leads/stats?to={}", day - Days::new(1));
+    assert_eq!(clerk.get(&past).await.1["total"], 0);
+    let now = format!("/api/leads/stats?from={day}&to={day}");
+    assert_eq!(clerk.get(&now).await.1["total"], 2);
+    assert_eq!(other.get("/api/leads/stats").await.0, NO);
+
+    // Ko'piga birdan: o'quvchi bo'lgani bosqichida qoladi, teg va mas'ul hammasiga qo'yiladi.
+    let many = "/api/leads/many";
+    let set = |what: &str, to: &Value| json!({"ids": [id, far], "what": what, "to": to});
+    assert_eq!(clerk.send("POST", many, set("bosqich", &lost)).await.0, BAD);
+    assert_eq!(clerk.send("POST", many, set("masul", &s.ali)).await.0, BAD);
+    let empty = json!({"ids": [], "what": "teg", "to": tag});
+    assert_eq!(clerk.send("POST", many, empty).await.0, BAD);
+    assert_eq!(other.send("POST", many, set("teg", &tag)).await.0, NO);
+    let (_, got) = clerk.send("POST", many, set("bosqich", &talk)).await;
+    assert_eq!(got, json!({"done": 1, "skipped": 1}));
+    for what in ["teg", "masul"] {
+        let to = if what == "teg" { &tag } else { &kamola };
+        let (_, got) = clerk.send("POST", many, set(what, to)).await;
+        assert_eq!(
+            got,
+            json!({"done": 1, "skipped": 0}),
+            "biriga oldin qo'yilgan"
+        );
+    }
+    let (_, card) = clerk.get(&format!("{uri}/{far}")).await;
+    let l = &card["lead"];
+    assert_eq!(
+        (&l["stage_id"], &l["staff_id"], &l["tags"]),
+        (&talk, &kamola, &json!([tag]))
+    );
     let (_, trail) = owner.get("/api/audit").await;
     let log = format!("{}{trail}", card["events"]);
     assert!(log.contains("Telefoni o'zgardi"), "{log}");
@@ -4576,6 +4649,9 @@ async fn leads(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser,
         lola.send("POST", &shut, json!({"archived": true})).await.0,
         NO
     );
+    // Boshqa filialning lidi jimgina chetda qoladi.
+    let (_, got) = lola.send("POST", many, set("bosqich", &new)).await;
+    assert_eq!(got, json!({"done": 0, "skipped": 1}));
     assert_eq!(
         owner.send("POST", &shut, json!({"archived": true})).await.0,
         OK

@@ -722,6 +722,7 @@ pub async fn enroll_student(
         return Err(ApiError::Conflict("O'quvchi arxivda, avval uni qaytaring"));
     }
     let change = join(&txn, &me, id, form.group_id, form.trial, 0).await?;
+    lead::follow(&txn, &me).await?;
     let what = format!("O'quvchi: {}", found.name);
     audit::write(&txn, Some(&me), Kind::Edit, what, vec![change]).await?;
     Ok(txn.commit().await?)
@@ -848,6 +849,7 @@ pub async fn leave_group(
     row.closed_by = Set(None);
     enroll::Entity::update(row).exec(&txn).await?;
     settle(&txn, pair(person.id, g.id), Settle::Again).await?;
+    lead::follow(&txn, &me).await?;
     let what = format!("O'quvchi: {}", person.name);
     let change = if form.left {
         format!("«{}» guruhidan chiqdi, {}", g.name, day_text(today()))

@@ -65,3 +65,22 @@ test('lid: qo\'shish, qo\'ng\'iroq, sinov, qabul', async ({ page, browser }) => 
   expect((await call(page, 'GET', `/api/leads/${id}`)).data.lead.reject_id).toBeTruthy();
   await p.done();
 });
+
+test("lidlar: ko'piga birdan, Excel, tahlil", async ({ page }) => {
+  const s = await school(page); const lists = await must(page, 'GET', '/api/lists'); const one = (list: string) => lists.find((x: any) => x.list === list && !x.key && !x.archived);
+  const source = one('sources') ?? lists.find((x: any) => x.list === 'sources' && !x.archived);
+  for (const n of ['A', 'B']) await must(page, 'POST', '/api/leads', { name: `Top ${s.t} ${n}`, phone: `88${s.t}6`, parent_name: '', parent_phone: '', course_id: null, branch_id: s.branch, source_id: source.id, staff_id: null, tags: [], note: '' });
+  await page.goto(`/lidlar?korinish=jadval&q=${encodeURIComponent(`Top ${s.t}`)}`);
+  await page.getByLabel('Sahifadagi hammasini tanlash').check();
+  await expect(page.getByText('2 ta tanlandi')).toBeVisible();
+  const stage = one('stages');
+  await page.getByRole('button', { name: 'Bosqich', exact: true }).click(); await page.getByRole('menuitem', { name: stage.name, exact: true }).click();
+  await expect(page.getByText("2 ta lid o'zgardi")).toBeVisible(); await expect(page.getByText('2 ta tanlandi')).toHaveCount(0);
+  await expect(page.locator('tbody tr', { hasText: stage.name })).toHaveCount(2);
+  const file = page.waitForEvent('download'); await page.getByRole('button', { name: 'Excel' }).click();
+  expect((await file).suggestedFilename()).toMatch(/^Lidlar \d\d\.\d\d\.\d{4}\.xlsx$/);
+  await page.locator('label', { hasText: 'Tahlil' }).click();
+  await expect(page.getByText('2 ta liddan')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: stage.name })).toHaveAttribute('aria-valuenow', '100');
+  await page.getByRole('button', { name: "O'tgan oy" }).click(); await expect(page.getByText('Bu davrda lid kelmagan')).toBeVisible();
+});
