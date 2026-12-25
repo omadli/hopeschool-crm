@@ -1,6 +1,6 @@
 //! hopeschool.uz saytidagi arizalar. Sayt har so'rovni umumiy kalit bilan imzolaydi va javob olmasa qayta yuboradi.
 use axum::{body::Bytes, extract::State, http::HeaderMap};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use sea_orm::{ActiveValue::Set, entity::prelude::*};
 use serde::Deserialize;
@@ -33,6 +33,8 @@ pub struct SiteLead {
     pub source_name: String,
     #[serde(default)]
     pub ad: String,
+    /// Ariza qoldirilgan payt, unix soniya: kechikib kelsa ham asl sanasi turadi
+    pub at: i64,
 }
 /// `X-Imzo: <unix vaqt>.<hmac-sha256(kalit, "vaqt.tana")>`. Besh daqiqadan keyin eskiradi.
 fn signed(key: &str, given: &str, body: &[u8], now: i64) -> bool {
@@ -80,6 +82,9 @@ pub async fn from_site(
         return Err(ApiError::Invalid("Ariza raqami noto'g'ri"));
     }
 
+    let at = DateTime::from_timestamp(f.at, 0).filter(|at| at.timestamp() > 0);
+    let at = at.ok_or(ApiError::Invalid("Ariza vaqti noto'g'ri"))?;
+
     let txn = groups::lock(&s.db).await?;
     let seen = site_lead::Entity::find().filter(site_lead::Column::SiteId.eq(f.id.as_str()));
     if seen.count(&txn).await? > 0 {
@@ -126,6 +131,7 @@ pub async fn from_site(
         staff_id: None,
         mins: 0,
         merge: true,
+        at: at.min(Utc::now()),
         author_id,
     };
     let lead_id = lead::receive(&txn, came).await?;

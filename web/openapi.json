@@ -10850,11 +10850,17 @@
         "required": [
           "id",
           "name",
-          "phone"
+          "phone",
+          "at"
         ],
         "properties": {
           "ad": {
             "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ariza qoldirilgan payt, unix soniya: kechikib kelsa ham asl sanasi turadi"
           },
           "course": {
             "type": "string",

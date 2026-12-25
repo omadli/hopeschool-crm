@@ -1674,6 +1674,8 @@ export interface SendForm {
 
 export interface SiteLead {
   ad?: string;
+  /** Ariza qoldirilgan payt, unix soniya: kechikib kelsa ham asl sanasi turadi */
+  at: number;
   /** Kurs va manba nomi: ikki tizimda raqami har xil */
   course?: string;
   /**

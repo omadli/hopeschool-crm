@@ -857,6 +857,7 @@ pub async fn send_form(State(s): State<AppState>, Json(f): Json<SendForm>) -> Re
         parent_phone: Some(text(Std::ParentPhone)).filter(|x| !x.is_empty()),
         note: text(Std::Note),
         told: vec![],
+        at: Utc::now(),
         course_id: d.course_id.or(id(Std::Course)),
         branch_id: d.branch_id.or(id(Std::Branch)),
         source_id: f.source,

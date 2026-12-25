@@ -4692,7 +4692,7 @@ async fn site(apps: &[Router; 2], owner: &mut Browser) {
     let mut courses = courses.as_array().unwrap().iter();
     let course = courses.find(|c| c["archived"] == false).unwrap();
     let ask = |id: i64, more: Value| {
-        let mut b = json!({"id": format!("{id}-1766650000"), "name": "Saytdan kelgan", "phone": "+998984440001", "note": "Kechqurun bo'lsin", "source": "telegram", "source_name": "Telegram"});
+        let mut b = json!({"id": format!("{id}-1766650000"), "name": "Saytdan kelgan", "phone": "+998984440001", "note": "Kechqurun bo'lsin", "source": "telegram", "source_name": "Telegram", "at": 1_781_000_000});
         b.as_object_mut()
             .unwrap()
             .extend(more.as_object().unwrap().clone());
@@ -4710,6 +4710,8 @@ async fn site(apps: &[Router; 2], owner: &mut Browser) {
         .await;
     assert_eq!(bare.0, NO, "imzosiz");
     let bad = ask(9, json!({"phone": "12"}));
+    assert_eq!(post(&apps[0], SITE_KEY, 0, &bad).await, BAD);
+    let bad = ask(9, json!({"at": 0}));
     assert_eq!(post(&apps[0], SITE_KEY, 0, &bad).await, BAD);
     let bad = ask(9, json!({"id": ""}));
     assert_eq!(post(&apps[0], SITE_KEY, 0, &bad).await, BAD);
@@ -4729,6 +4731,11 @@ async fn site(apps: &[Router; 2], owner: &mut Browser) {
     let (_, got) = owner.get(&card).await;
     let events = got["events"].as_array().unwrap();
     assert_eq!(events.len(), 1, "{got}");
+    // Kechikib kelgan ariza ham asl sanasi bilan turadi.
+    assert!(
+        events[0]["at"].as_str().unwrap().starts_with("2026-06-09"),
+        "{got}"
+    );
     let text = events[0]["text"].as_str().unwrap();
     assert!(
         text.contains("hopeschool.uz") && text.contains("Reklama: qish"),

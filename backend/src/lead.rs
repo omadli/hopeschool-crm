@@ -121,6 +121,7 @@ struct Entry {
     text: String,
     stages: Option<(i64, i64)>,
     result: Option<i64>,
+    at: DateTime<Utc>,
 }
 impl Entry {
     fn new(kind: What, text: String) -> Self {
@@ -129,6 +130,7 @@ impl Entry {
             text,
             stages: None,
             result: None,
+            at: Utc::now(),
         }
     }
 }
@@ -150,7 +152,7 @@ async fn log_as(
         result_id: Set(e.result),
         staff_id: Set(staff_id),
         who: Set(who.into()),
-        at: Set(Utc::now()),
+        at: Set(e.at),
         ..Default::default()
     })
     .exec(txn)
@@ -1485,6 +1487,8 @@ pub(crate) struct Came {
     pub mins: i64,
     pub merge: bool,
     pub author_id: i64,
+    /// Ariza qoldirilgan payt
+    pub at: DateTime<Utc>,
 }
 /// Ariza tushadigan bosqich: ishlatilayotgan, o'zi savol so'ramaydigan.
 fn takes(s: &list_item::Model) -> bool {
@@ -1542,6 +1546,10 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
     }
     let now = Utc::now();
     let author = (c.author_id, "Forma");
+    let came = |text| Entry {
+        at: c.at,
+        ..Entry::new(What::Ariza, text)
+    };
     let (id, name, task) = match old {
         Some(l) => {
             let mut text = format!("Yana ariza qoldirdi: «{}»", c.title);
@@ -1568,7 +1576,7 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
                 ..Default::default()
             };
             lead::Entity::update(row).exec(txn).await?;
-            log_as(txn, author, l.id, Entry::new(What::Ariza, text)).await?;
+            log_as(txn, author, l.id, came(text)).await?;
             (l.id, l.name, task)
         }
         None => {
@@ -1599,8 +1607,8 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
                 staff_id: Set(to),
                 tags: Set(String::new()),
                 note: Set(c.note),
-                stage_at: Set(now),
-                created_at: Set(now),
+                stage_at: Set(c.at),
+                created_at: Set(c.at),
                 ..Default::default()
             };
             let id = lead::Entity::insert(row).exec(txn).await?.last_insert_id;
@@ -1608,7 +1616,7 @@ pub(crate) async fn receive(txn: &DatabaseTransaction, c: Came) -> Result<i64, A
             for line in &c.told {
                 text += &format!("\n{line}");
             }
-            log_as(txn, author, id, Entry::new(What::Ariza, text)).await?;
+            log_as(txn, author, id, came(text)).await?;
             (id, c.name, to)
         }
     };
