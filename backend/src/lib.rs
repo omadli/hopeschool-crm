@@ -1,5 +1,6 @@
 pub mod audit;
 pub mod auth;
+pub mod bell;
 pub mod bot;
 mod dump;
 pub mod entity;
@@ -213,10 +214,15 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Serverdagi har bir xato guruhga xabar bo'lib boradi.
+/// Yozgan so'rovdan keyin orqadagi ishchilar uyg'onadi. Serverdagi har bir xato guruhga xabar bo'lib boradi.
 async fn watch(req: Request, next: Next) -> Response {
     let what = format!("{} {}", req.method(), req.uri().path());
+    let wrote = !req.method().is_safe();
     let answer = next.run(req).await;
+    // Tranzaksiya yopilgan: ishchi yangi ishni ko'radi.
+    if wrote {
+        bell::ring();
+    }
     if answer.status() == StatusCode::INTERNAL_SERVER_ERROR {
         bot::trouble(what);
     }

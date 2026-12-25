@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Nusxani tiklaydi. Maxfiy kalit serverga qo'yilmaydi, fayl o'z kompyuteringizda ochilib, shu yerga uzatiladi:
-#   age -d -i kalit.txt crm_....age | ssh SERVER sudo -u hopeschool /home/hopeschool/crm/scripts/tiklash.sh
+#   age -d -i kalit.txt crm_....bak | ssh SERVER sudo -u hopeschool /home/hopeschool/crm/scripts/tiklash.sh
 # Shu holda faqat yoniga tiklab, ichini sanab beradi. Ishlab turgan baza o'rniga qo'yish uchun: --almashtir
 # Almashtirilgan eski baza o'chmaydi, crm_eski_... nomi bilan qoladi.
 . "$(dirname "$0")/_crm.sh"
-[ -t 0 ] && { echo "Ochilgan nusxani uzating: age -d -i kalit.txt nusxa.age | ... tiklash.sh"; exit 1; }
+[ -t 0 ] && { echo "Ochilgan nusxani uzating: age -d -i kalit.txt nusxa.bak | ... tiklash.sh"; exit 1; }
 stamp=$(date +%Y%m%d_%H%M%S); new="crm_tiklangan_$stamp"
 db() { dc exec -T db "$@"; }
 sql() { db psql -qtA -v ON_ERROR_STOP=1 -U crm -d "$1" -c "$2" </dev/null; }

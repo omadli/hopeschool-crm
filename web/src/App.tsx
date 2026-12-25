@@ -100,8 +100,8 @@ function Shell() {
     <>
       <AppShell layout="alt" header={{ height: 64 }} navbar={{ width: 252, breakpoint: 'md', collapsed: { mobile: true } }} padding={{ base: 'sm', sm: 'xl' }}>
         <AppShell.Navbar className="shell" p="md" visibleFrom="md">
-          <Image src={logo} h={58} w="fit-content" className="logo" mb="lg" alt={name} />
-          <ScrollArea flex={1}>
+          <Image src={logo} h={64} w="fit-content" className="logo" mx="auto" mb="lg" alt={name} />
+          <ScrollArea flex={1} mr={-10} pr={10} scrollbarSize={6}>
             <nav aria-label="Bo'limlar">
               {sections.map((s, i) => (
                 <div key={i} className="menu-part">

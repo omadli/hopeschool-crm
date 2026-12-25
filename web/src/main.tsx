@@ -3,7 +3,7 @@ import '@mantine/core/styles.css';
 import '@mantine/dates/styles.css';
 import '@mantine/notifications/styles.css';
 import './app.css';
-import { createTheme, MantineProvider, mergeThemeOverrides } from '@mantine/core';
+import { Collapse, createTheme, MantineProvider, mergeThemeOverrides } from '@mantine/core';
 import 'dayjs/locale/uz-latn';
 import { DatesProvider } from '@mantine/dates';
 import { Notifications } from '@mantine/notifications';
@@ -24,6 +24,8 @@ const theme = createTheme({
   primaryColor: 'brand',
   primaryShade: { light: 5, dark: 5 },
   defaultRadius: 'md',
+  // Surilib ochilayotgan blok ichidagi ro'yxat yashirinib qolardi
+  components: { Collapse: Collapse.extend({ defaultProps: { transitionDuration: 0 } }) },
   cursorType: 'pointer',
 });
 

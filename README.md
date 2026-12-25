@@ -73,5 +73,5 @@ Serverda: `sudo -u hopeschool /home/hopeschool/crm/scripts/<nomi>`.
 Har kuni 02:00 da `backup` konteyneri nusxa oladi, uni sinov bazasiga tiklab ko'radi, `age` ochiq kaliti bilan shifrlab, 30 kun saqlaydi. `deploy/.env` da bot tokeni va chat raqami bo'lsa, nusxa Telegram'ga ham boradi, nusxa olinmasa ogohlantiradi. Botga `/backup` yozilsa, nusxa hozir olinadi va javob bo'lib keladi (faqat rahbar va guruh admini). Uyga vazifa rasmlari Telegram guruhida turadi, nusxada ularning `file_id`si bor. Maxfiy kalit serverda turmaydi. Tiklash:
 
 ```bash
-age -d -i kalit.txt crm_23.12.2026_02-00.age | ssh SERVER sudo -u hopeschool /home/hopeschool/crm/scripts/tiklash.sh
+age -d -i kalit.txt crm_23.12.2026_02-00.bak | ssh SERVER sudo -u hopeschool /home/hopeschool/crm/scripts/tiklash.sh
 ```

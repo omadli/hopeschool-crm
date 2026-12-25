@@ -1,7 +1,11 @@
 //! Ota-ona va o'quvchiga botdan boradigan xabarlar: davomat, baho va uyga vazifa.
 //! Navbatda faqat "kimga, qaysi dars haqida" turadi. Matn yuborish paytida bazadan yoziladi:
 //! o'qituvchi shu orada tuzatsa, to'g'risi boradi. Yuborilgandan keyin tuzatsa, "Tuzatildi" deb qayta boradi.
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use chrono::{DateTime, Timelike, Utc};
 use reqwest::multipart::Form;
@@ -14,10 +18,11 @@ use sea_orm::{
 use serde_json::{Value, json};
 
 use crate::{
+    bell::Rest,
     bot::{self, Bot, Fail},
     entity::{
-        account, branch, chat, enroll, lesson, mark, mark::Came, message, photo, reminder, staff,
-        student, study_group,
+        account, album, branch, chat, enroll, lesson, letter_to, mark, mark::Came, message, photo,
+        reminder, staff, student, study_group, todo,
     },
     groups, journal, letter,
     look::{BOLD, html, quote, whose},
@@ -647,6 +652,31 @@ pub async fn unmarked(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) ->
     Ok(())
 }
 
+/// Navbatdagi eng yaqin ish qachon: ishchi shungacha uxlaydi.
+pub async fn waiting(db: &DatabaseConnection) -> Result<Option<DateTime<Utc>>, DbErr> {
+    let letters = letter_to::Entity::find()
+        .filter(letter_to::Column::SentAt.is_null())
+        .filter(letter_to::Column::Error.eq(""));
+    let albums = album::Entity::find().filter(album::Column::Tell.eq(true));
+    if letters.count(db).await? > 0 || albums.count(db).await? > 0 {
+        return Ok(Some(Utc::now()));
+    }
+    let m = message::Entity::find()
+        .filter(message::Column::SentAt.is_null())
+        .filter(message::Column::Kind.is_in([Kind::Davomat.key(), Kind::Dars.key()]))
+        .filter(message::Column::Error.eq(""))
+        .order_by_asc(message::Column::Due)
+        .one(db)
+        .await?;
+    let t = todo::Entity::find()
+        .filter(todo::Column::NextAt.is_not_null())
+        .order_by_asc(todo::Column::NextAt)
+        .one(db)
+        .await?;
+    let m = m.and_then(|m| DateTime::from_timestamp_millis(m.due));
+    Ok(m.into_iter().chain(t.and_then(|t| t.next_at)).min())
+}
+
 /// `site`: tashqi manzil. Berilmasa, bot xabar qabul qilmaydi (kompyuterdagi nusxa saytnikini tortib olmasin).
 pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
     if let Some(site) = &bot.site {
@@ -674,10 +704,15 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
         }
     }
     // Jadval og'irroq o'qiladi, eslatmaga daqiqada bir marta yetadi.
-    let mut n = 0u64;
+    let mut minute = Instant::now();
+    let mut rest = Rest::new(Duration::from_secs(3));
     loop {
-        tokio::time::sleep(Duration::from_secs(3)).await;
-        n += 1;
+        let next = if rest.is_awake() {
+            None
+        } else {
+            waiting(&db).await.unwrap_or_default()
+        };
+        rest.wait(next).await;
         if !matches!(bot::take_turn(&db, bot::PEOPLE_TURN).await, Ok(true)) {
             continue;
         }
@@ -691,7 +726,8 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
         if result.is_ok() {
             result = crate::shot::tell(&db, &bot, Utc::now()).await;
         }
-        if result.is_ok() && n.is_multiple_of(20) {
+        if result.is_ok() && minute.elapsed() >= bot::MINUTE {
+            minute = Instant::now();
             result = remind(&db, &bot, Utc::now()).await;
             if result.is_ok() {
                 result = unmarked(&db, &bot, Utc::now()).await;

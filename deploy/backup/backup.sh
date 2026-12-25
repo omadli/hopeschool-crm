@@ -1,6 +1,6 @@
 #!/bin/sh
 # Baza nusxasi: olinadi, sinov bazasiga tiklab ko'riladi, shifrlanadi, 30 kun saqlanadi.
-# Ochish kaliti serverda yo'q, tiklash: age -d -i kalit.txt nusxa.age | pg_restore -d crm
+# Ochish kaliti serverda yo'q, tiklash: age -d -i kalit.txt nusxa.bak | pg_restore -d crm
 set -eu
 umask 077
 day=$(date +%d.%m.%Y) clock=$(date +%H:%M); stamp=${day}_$(echo $clock | tr : -)
@@ -20,9 +20,9 @@ got=$(psql -qtA -d "$check" -c "$rows")
 case "$got" in 0*|*' 0 '*) echo "XATO: tiklangan nusxa bo'sh ($got)"; exit 1;; esac
 
 age -r "$BACKUP_KEY" -o "/backups/.$stamp" "$tmp/db"
-mv "/backups/.$stamp" "/backups/crm_$stamp.age"
-find /backups -name 'crm_*.age' -mtime +30 -delete
-echo "Nusxa tayyor: crm_$stamp.age, $(stat -c %s "/backups/crm_$stamp.age") bayt, tiklab tekshirildi ($got)"
+mv "/backups/.$stamp" "/backups/crm_$stamp.bak"
+find /backups \( -name 'crm_*.bak' -o -name 'crm_*.age' \) -mtime +30 -delete
+echo "Nusxa tayyor: crm_$stamp.bak, $(stat -c %s "/backups/crm_$stamp.bak") bayt, tiklab tekshirildi ($got)"
 done=1
 # Serverdan tashqarida ham bitta nusxa tursin. Fayl shifrlangan.
-[ -z "${TELEGRAM_BOT_TOKEN:-}" ] || telegram.sh "Baza nusxasi, $day $clock" "/backups/crm_$stamp.age"
+[ -z "${TELEGRAM_BOT_TOKEN:-}" ] || telegram.sh "Baza nusxasi (parollangan), $day $clock" "/backups/crm_$stamp.bak"

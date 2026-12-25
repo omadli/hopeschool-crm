@@ -25,6 +25,7 @@ hmac = "0.13"
 futures-util = { version = "0.3", default-features = false }
 
 [dev-dependencies]
+tokio = { version = "1.55", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }
 
 [profile.release]
