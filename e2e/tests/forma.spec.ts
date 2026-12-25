@@ -44,3 +44,12 @@ test("ikki sahifali forma: orqaga qaytsa javob turadi, saqlanmagan formadan so'r
   await expect(p.getByText("Qo'shimcha ma'lumot")).toBeVisible(); await p.getByLabel('Ota-onangiz ismi').fill('Nodira'); await p.getByRole('button', { name: 'Orqaga' }).click(); await expect(p.getByLabel('Ism-familiya')).toHaveValue('Lola');
   await p.getByRole('button', { name: 'Davom etish' }).click(); await expect(p.getByLabel('Ota-onangiz ismi')).toHaveValue('Nodira'); await fits(p); await p.getByRole('button', { name: 'Ariza yuborish' }).click(); await expect(p.getByText('Arizangiz qabul qilindi')).toBeVisible(); await one.done();
 });
+
+test('forma havolasi sayt manzili bilan beriladi, boshqa sahifalar saytga joylanmaydi', async ({ page }) => {
+  const t = unique();
+  await page.route('**/api/center', async (r) => { const got = await r.fetch(); await r.fulfill({ response: got, json: { ...(await got.json()), site: 'https://hopeschool.uz/' } }); });
+  await page.goto('/formalar/yangi?shablon=bosh'); await page.getByLabel('Sarlavha').fill(`Havola ${t}`); await page.getByRole('button', { name: 'Saqlash' }).click();
+  await expect(page.getByRole('dialog', { name: `Havola ${t}` }).getByLabel('Havola', { exact: true }).last()).toHaveValue(`https://hopeschool.uz/f/havola-${t}`);
+  const who = async (url: string) => (await page.request.get(url)).headers()['content-security-policy'];
+  expect(await who(`/f/havola-${t}`)).toContain('frame-ancestors https://hopeschool.uz'); for (const url of ['/', '/formalar', '/api/center']) expect(await who(url)).toContain("frame-ancestors 'none'");
+});
