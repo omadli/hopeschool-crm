@@ -309,6 +309,17 @@ impl IntoResponse for ApiError {
                 StatusCode::BAD_GATEWAY,
                 "Rasm hozir ochilmadi, birozdan keyin qayta urinib ko'ring",
             ),
+            // Ko'rinmas belgi yoki imkonsiz sana: baza qabul qilmaydi, server aybdor emas.
+            Self::Db(e)
+                if ["0x00", "out of range"]
+                    .iter()
+                    .any(|t| e.to_string().contains(t)) =>
+            {
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "Ma'lumotda xato bor, tekshirib qayta yozing",
+                )
+            }
             Self::Db(e) => {
                 tracing::error!("baza xatosi: {e}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "Serverda xato")

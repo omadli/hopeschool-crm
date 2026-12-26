@@ -744,9 +744,7 @@ pub async fn logins(
         .order_by_desc(login::Column::Id)
         .paginate(&s.db, audit::PAGE);
     let count = pager.num_items_and_pages().await?;
-    let rows = pager
-        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
-        .await?;
+    let rows = pager.fetch_page(audit::nth(f.page)).await?;
     // Ism akkauntdan, kira olmagan urinishda raqamdan topiladi.
     let accounts = account::Entity::find()
         .filter(account::Column::Phone.is_in(rows.iter().map(|l| &l.phone)))

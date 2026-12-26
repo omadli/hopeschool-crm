@@ -568,7 +568,7 @@ pub async fn leads(
         }
         let rows = rows.paginate(&s.db, PAGE);
         let total = rows.num_items().await?;
-        let page = f.page.unwrap_or(1).saturating_sub(1);
+        let page = audit::nth(f.page);
         (rows.fetch_page(page).await?, total, total.div_ceil(PAGE))
     };
     let count = |(stage_id, n): (i64, i64)| StageCount {

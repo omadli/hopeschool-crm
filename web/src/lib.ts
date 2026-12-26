@@ -13,7 +13,7 @@ export const AREAS: Record<Area, { label: string; short?: string; hint: string; 
   guruhlar: { label: 'Guruhlar', hint: 'Jadval, xona, narx', three: true },
   oqituvchilar: { label: "O'qituvchilar", hint: "Ro'yxat va ma'lumotlari", three: true },
   tolovlar: { label: "To'lovlar va qarz", hint: "To'lov qabul qilish, qarzdorlar", three: true },
-  kassa: { label: 'Kassa', hint: 'Naqd pulni sanab yopish' },
+  kassa: { label: 'Kassa', hint: 'Naqd pulni sanab yopish, kassadan xarajat yozish' },
   moliya: { label: 'Kirim va chiqim', hint: 'Xarajat yozish, maosh berish, foyda' },
   xabarlar: { label: 'Xabar yuborish', hint: "Ota-ona, o'quvchi va o'qituvchilarga", teacher: true },
   sozlamalar: { label: 'Sozlamalar va bot', hint: "Markaz, filial, ro'yxatlar" },

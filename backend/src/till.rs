@@ -266,9 +266,7 @@ pub async fn till_closes(
         .order_by_desc(till_close::Column::Id)
         .paginate(&s.db, PAGE);
     let total = list.num_items().await?;
-    let rows = list
-        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
-        .await?;
+    let rows = list.fetch_page(audit::nth(f.page)).await?;
     let row = |c: till_close::Model| CloseRow {
         id: c.id,
         branch_id: c.branch_id,

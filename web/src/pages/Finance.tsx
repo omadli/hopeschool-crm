@@ -11,7 +11,7 @@ import { Card, Empty, Fail, Form, Head, Line, Load, Pages, Search, Sheet, useQue
 import { Kpi, som } from './Money';
 
 const signed = (n: number) => (n < 0 ? `−${som(-n)}` : som(n));
-function useCosts() {
+export function useCosts() {
   const { can } = useMine(); const all = useLists().data?.filter((x) => x.list === 'costs') ?? [];
   return { live: all.filter((x) => !x.archived && x.key !== 'salary'), shown: all.filter((x) => !x.archived && (x.key !== 'salary' || can('maosh'))), of: (id: number) => all.find((x) => x.id === id) };
 }
@@ -27,10 +27,12 @@ export const Chips = <T extends number | string>({ label, list, value, onPick }:
   <div role="group" aria-label={label}><Text size="sm" fw={500} mb={6}>{label}</Text><Row gap={8}>{list.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={x.id === value} onClick={() => onPick(x.id)}>{x.name}</button>)}</Row></div>
 );
 
-function ExpenseSheet({ onClose }: { onClose: () => void }) {
-  const save = useSave(); const costs = useCosts(); const places = usePlaces();
-  const [kind, setKind] = useState<number>(); const [amount, setAmount] = useState<number | string>(''); const [from, setFrom] = useState<string>(); const [place, setPlace] = useState<string | null>(null); const [day, setDay] = useState(today()); const [note, setNote] = useState('');
+export function ExpenseSheet({ onClose }: { onClose: () => void }) {
+  const save = useSave(); const costs = useCosts(); const places = usePlaces(); const { can } = useMine();
+  const boxes = boxesOf(places.live).filter((b) => b.id !== 'karta' || can('moliya')); // kassir faqat kassadan yozadi
+  const [kind, setKind] = useState<number>(); const [amount, setAmount] = useState<number | string>(''); const [picked, setFrom] = useState<string>(); const [place, setPlace] = useState<string | null>(null); const [day, setDay] = useState(today()); const [note, setNote] = useState('');
   const [key] = useState(() => crypto.randomUUID()); // qayta bosilsa ham bitta xarajat
+  const from = picked ?? (boxes.length === 1 ? boxes[0].id : undefined);
   const cash = from !== undefined && from !== 'karta'; const only = places.all ? undefined : places.live[0]?.id;
   const submit = () => {
     if (!kind) return save.setError('Turini tanlang');
@@ -43,7 +45,7 @@ function ExpenseSheet({ onClose }: { onClose: () => void }) {
       <Form save={save} submit={submit}>
         <NumberInput size="md" label="Summa" placeholder="500 000" withAsterisk data-autofocus min={0} step={10_000} allowDecimal={false} allowNegative={false} thousandSeparator=" " suffix=" so'm" value={amount} onChange={setAmount} />
         <Chips label="Turi" list={costs.live} value={kind} onPick={setKind} />
-        <Chips label="Pul qayerdan olindi" list={boxesOf(places.live)} value={from} onPick={setFrom} />
+        {boxes.length > 1 && <Chips label="Pul qayerdan olindi" list={boxes} value={from} onPick={setFrom} />}
         {from === 'karta' && places.all && places.live.length > 1 && <Select label="Qaysi filial uchun" placeholder="Umumiy" clearable data={places.live.map((b) => ({ value: String(b.id), label: b.name }))} value={place} onChange={setPlace} />}
         <Day label="Sana" value={day} min={addDays(today(), -31)} max={today()} onChange={setDay} />
         <TextInput label="Izoh" placeholder="Printer qog'ozi" maxLength={300} value={note} onChange={(e) => setNote(e.currentTarget.value)} />

@@ -5,7 +5,7 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use chrono::{NaiveDate, Utc};
+use chrono::{Months, NaiveDate, Utc};
 use sea_orm::QueryTrait;
 use sea_orm::{
     ActiveValue::Set, Condition, DatabaseTransaction, ExprTrait, QueryOrder, QuerySelect,
@@ -24,7 +24,7 @@ use crate::{
         setting, staff, student, study_group,
     },
     letter,
-    money::{Settle, settle},
+    money::{Settle, first, settle},
     panel::money,
     timetable::{
         Busy, Class, Held, MoveError, Plan, Slot, Table, WEEK, day_text, long_day, plus, tashkent,
@@ -341,7 +341,10 @@ fn digits(days: &str) -> Vec<u8> {
 }
 #[utoipa::path(get, path = "/api/groups", responses((status = 200, description = "Bajarildi", body = [GroupRow]), (status = 403, description = "Xato", body = ErrorBody)))]
 pub async fn groups(State(s): State<AppState>, me: Me) -> Result<Json<Vec<GroupRow>>, ApiError> {
-    may_look(&me)?;
+    // To'lov va qarz yonida guruhning nomi turadi.
+    if !me.can(Area::Tolovlar, 1) {
+        may_look(&me)?;
+    }
     let list = study_group::Entity::find()
         .filter(scope(&me))
         .order_by_asc(study_group::Column::Name)
@@ -744,6 +747,8 @@ async fn change_plan(
         let news = format!("{}dan: {}", day_text(from), plan_text(&plan, &rooms));
         letter::announce(txn, me, (id, c.teacher_id), title, vec![news]).await?;
     }
+    let all = Condition::all().add(enroll::Column::GroupId.eq(id));
+    settle(txn, all, Settle::Again).await?;
     Ok(format!(
         "Jadval {}dan: {before} → {}",
         day_text(from),
@@ -1308,6 +1313,14 @@ pub struct HolidayForm {
     pub from: NaiveDate,
     pub to: NaiveDate,
 }
+/// Shu oyning dars kunlari o'zgarsa, oy o'rtasida kelganlarning hisobi ham o'zgaradi.
+async fn resettle(txn: &DatabaseTransaction, from: NaiveDate, to: NaiveDate) -> Result<(), DbErr> {
+    let month = first(today());
+    if from >= month + Months::new(1) || to < month {
+        return Ok(());
+    }
+    settle(txn, Condition::all(), Settle::Again).await
+}
 /// Bayramga ko'chirilgan dars yo'qolib qolmasin.
 fn no_moves(t: &Table, from: NaiveDate, to: NaiveDate) -> Result<(), ApiError> {
     let hit = t.moves.iter().find(|m| from <= m.to_day && m.to_day <= to);
@@ -1346,6 +1359,7 @@ pub async fn create_holiday(
     .exec(&txn)
     .await?
     .last_insert_id;
+    resettle(&txn, form.from, form.to).await?;
     let days = vec![format!("{} – {}", day_text(form.from), day_text(form.to))];
     audit::write(&txn, Some(&me), Kind::Add, format!("Bayram: {name}"), days).await?;
     txn.commit().await?;
@@ -1387,9 +1401,11 @@ pub async fn archive_holiday(
         no_moves(&t, h.from_day, h.to_day)?;
     }
     let what = format!("Bayram: {}", h.name);
+    let (from, to) = (h.from_day, h.to_day);
     let mut row: holiday::ActiveModel = h.into();
     row.archived_at = Set(a.archived.then(Utc::now));
     holiday::Entity::update(row).exec(&txn).await?;
+    resettle(&txn, from, to).await?;
     audit::write(&txn, Some(&me), Kind::archived(a.archived), what, vec![]).await?;
     Ok(txn.commit().await?)
 }

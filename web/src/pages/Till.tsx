@@ -1,11 +1,12 @@
 // Kassa: naqd pul sanab yopiladi. Bo'lishi kerak summani server hisoblaydi va yopishda qayta tekshiradi.
 import { Alert, Badge, Button, Group as Row, NumberInput, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
-import { IconDownload, IconLock } from '@tabler/icons-react';
+import { IconDownload, IconLock, IconPlus } from '@tabler/icons-react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { closeTill, type CloseRow, type Till as TillRow, tillCloses, useBranches, useTillCloses, useTills } from '../api.gen';
+import { closeTill, type CloseRow, type Till as TillRow, tillCloses, useBranches, useExpenses, useTillCloses, useTills } from '../api.gen';
 import { dayText, num, today, useMine, useSave, when } from '../lib';
 import { Card, Empty, Fail, Form, Head, Line, Load, Pages, Sheet, useQuery } from '../ui';
+import { ExpenseSheet, useCosts } from './Finance';
 import { som } from './Money';
 
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${num(Math.abs(n))}`;
@@ -37,8 +38,18 @@ function CloseSheet({ t, name, onClose }: { t: TillRow; name: string; onClose: (
   );
 }
 
+/** Kassirning o'zi yozganlari ko'rinsin: "Kirim va chiqim" unga yopiq. */
+function Spent() {
+  const costs = useCosts(); const [page, setPage] = useState(1); const list = useExpenses({ page }, { query: { placeholderData: keepPreviousData } });
+  return (
+    <Card title="Kassadan xarajatlar"><Load of={list}>{(d) => (d.rows.length ? <><div className="rows">{d.rows.map((x) => (
+      <Line key={x.id} title={costs.of(x.kind_id)?.name} sub={<>{dayText(x.day)}, {x.who}{(x.reversal || x.note) && <><br />{[x.reversal && 'Bekor qilindi', x.note].filter(Boolean).join(': ')}</>}</>}
+        right={<Text size="sm" fw={600} td={x.cancelled ? 'line-through' : undefined}>{x.reversal ? '−' : ''}{num(x.amount)}</Text>} />))}</div><Pages total={d.pages} value={page} onChange={setPage} /></> : <Empty>Hali yozilmagan</Empty>)}</Load></Card>
+  );
+}
+
 export function Till() {
-  const { get, put, page } = useQuery(); const { can } = useMine(); const branches = useBranches().data; const list = useTills(); const save = useSave(); const [open, setOpen] = useState<number>();
+  const { get, put, page } = useQuery(); const { can } = useMine(); const branches = useBranches().data; const list = useTills(); const save = useSave(); const [open, setOpen] = useState<number>(); const [adding, setAdding] = useState(false);
   const nameOf = (id: number) => branches?.find((b) => b.id === id)?.name ?? ''; const now = today(); const many = (list.data?.length ?? 0) > 1; const wrong = get('farq') === 'ha';
   const filter = { branch: Number(get('filial')) || undefined, wrong: wrong || undefined };
   const closes = useTillCloses({ ...filter, page }, { query: { placeholderData: keepPreviousData } });
@@ -52,6 +63,7 @@ export function Till() {
     <>
       <Head title="Kassa" hint="Faqat naqd pul. Kun oxirida sanab yopiladi">
         {can('excel') && !!closes.data?.total && <Button variant="default" loading={save.busy} leftSection={<IconDownload size={18} />} onClick={excel}>Excel</Button>}
+        <Button leftSection={<IconPlus size={18} />} onClick={() => setAdding(true)}>Xarajat yozish</Button>
       </Head>
       <Stack gap="md">
         <Fail text={save.error} />
@@ -61,6 +73,7 @@ export function Till() {
             {row(t.last_day ? `${dayText(t.last_day)}da qolgan` : 'Boshida', num(t.opening))}{row('Naqd kirim', signed(t.income))}{row('Naqd qaytarilgan', signed(-t.outgo))}{row('Kassadan xarajat', signed(-t.spent))}
             <Button mt="md" size="md" fullWidth variant={done ? 'default' : 'filled'} leftSection={<IconLock size={18} />} onClick={() => setOpen(t.branch_id)}>{done ? 'Qayta sanash' : 'Kassani yopish'}</Button>
           </Card></div>); })}</SimpleGrid> : <Empty>Filial yo'q</Empty>)}</Load>
+        {!can('moliya') && <Spent />}
         <Card title="Yopilgan kassalar">
           <Row gap="sm" mb="sm">
             {many && <Select flex="1 1 160px" maw={{ sm: 240 }} aria-label="Filial" placeholder="Filial" clearable data={list.data?.map((t) => ({ value: String(t.branch_id), label: nameOf(t.branch_id) }))} value={get('filial') ?? null} onChange={(v) => put({ filial: v, sahifa: null })} />}
@@ -71,6 +84,7 @@ export function Till() {
               right={<Stack gap={5} align="flex-end"><Text size="sm" fw={700}>{som(c.counted)}</Text><Badge variant="light" tt="none" color={!c.diff ? 'green' : c.diff < 0 ? 'red' : 'yellow'}>{c.diff ? `Farq ${signed(c.diff)}` : "To'g'ri"}</Badge></Stack>} />))}</div><Pages total={d.pages} value={page} onChange={(n) => put({ sahifa: String(n) })} /></> : <Empty>{wrong ? "Farq chiqqani yo'q" : 'Hali yopilmagan'}</Empty>)}</Load>
         </Card>
       </Stack>
+      {adding && <ExpenseSheet onClose={() => setAdding(false)} />}
       {picked && <CloseSheet t={picked} name={nameOf(picked.branch_id)} onClose={() => setOpen(undefined)} />}
     </>
   );
