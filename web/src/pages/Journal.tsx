@@ -1,18 +1,18 @@
 // Davomat, uyga vazifa va baho. Belgi bosilgan zahoti ko'rinadi, orqada navbat bilan saqlanadi.
-import { ActionIcon, Badge, Box, Button, Group as Row, Popover, SegmentedControl, Select, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Group as Row, NumberInput, Popover, SegmentedControl, Select, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconCheck, IconChecks, IconChevronLeft, IconChevronRight, IconClock, IconDownload, IconSnowflake, IconX } from '@tabler/icons-react';
+import { IconAdjustments, IconCheck, IconChecks, IconChevronLeft, IconChevronRight, IconClock, IconDownload, IconSnowflake, IconX } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { addPhoto, Came, getJournalQueryKey, type GroupRow, type Journal, type JournalDay, type MarkRow, type Pupil, removePhoto, saveGrade, saveHomework, saveMarks, saveTaught, useJournal, useSchedule, useTeachers } from '../api.gen';
+import { addPhoto, Came, getJournalQueryKey, type GroupRow, type Journal, type JournalDay, type MarkRow, type Pupil, removePhoto, saveGrade, saveHomework, saveMarks, saveScale, saveTaught, useJournal, useSchedule, useTeachers } from '../api.gen';
 import { addDays, addMonths, DAYS, dayText, monthText, ok, share, time, today, useMine, useMyGroups, useSave, weekday } from '../lib';
 import { PhotoButtons, Photos, shrink } from '../photo';
-import { GroupTag, type Mark, MarkIcon } from '../study';
+import { Grade, GroupTag, type Mark, MarkIcon } from '../study';
 import { Card, Empty, Face, Form, Head, Load, Sheet, usePhone, useQuery } from '../ui';
 import { Shots } from './Shots';
 
-const NONE = { came: null, reason: '', grade: null, remark: '' };
+const NONE = { came: null, reason: '', grade: null, out_of: 5, remark: '' };
 const frozen = (e: Pupil, d: string) => e.pauses.some((p) => p.from <= d && d <= p.to);
 const inGroup = (e: Pupil, d: string) => e.from <= d && (!e.to || d <= e.to) && !frozen(e, d);
 const markOf = (j: Journal, e: Pupil, d: string): MarkRow => j.marks.find((m) => m.enroll_id === e.enroll_id && m.day === d) ?? { ...NONE, enroll_id: e.enroll_id, day: d };
@@ -35,7 +35,7 @@ function useBook(id: number, from: string, to: string) {
     mark: (day: string, items: ({ enroll_id: number } & Mark)[]) => send(put(day, items.map((i) => ({ enroll_id: i.enroll_id, set: { came: i.came, reason: i.reason } }))), () => saveMarks(id, { day, items })),
     // Faqat o'zgargani beriladi, ikkinchisi xotiradagi eng yangisidan: ekran yangilanishga ulgurmasa ham baho yo'qolmaydi.
     grade: (day: string, e: Pupil, edit: GradeEdit, done?: string) => {
-      const { grade, remark } = markOf(all.getQueryData<Journal>(getJournalQueryKey(id, range))!, e, day); const set = { grade, remark, ...edit };
+      const { grade, out_of, remark } = markOf(all.getQueryData<Journal>(getJournalQueryKey(id, range))!, e, day); const set = { grade, out_of, remark, ...edit };
       send(put(day, [{ enroll_id: e.enroll_id, set }]), () => saveGrade(id, { day, enroll_id: e.enroll_id, ...set }), done);
     },
     homework: (day: string, text: string) => send((j) => ({ ...j, days: j.days.map((d) => (d.day === day ? { ...d, homework: text } : d)) }), () => saveHomework(id, { day, text }), text ? 'Vazifa saqlandi' : 'Vazifa olib tashlandi'),
@@ -48,7 +48,7 @@ function useBook(id: number, from: string, to: string) {
     busy,
   };
 }
-type GradeEdit = Partial<Pick<MarkRow, 'grade' | 'remark'>>;
+type GradeEdit = Partial<Pick<MarkRow, 'grade' | 'out_of' | 'remark'>>;
 type Book = ReturnType<typeof useBook>;
 
 const CHOICES = [[Came.keldi, 'in', 'Keldi', IconCheck], [Came.kechikdi, 'late', 'Kechikdi', IconClock], [Came.kelmadi, 'out', 'Kelmadi', IconX]] as const;
@@ -172,19 +172,45 @@ function MonthMarks({ g }: { g: GroupRow }) {
   );
 }
 
-function GradeRow({ e, m, off, onSave }: { e: Pupil; m: MarkRow; off: boolean; onSave: (set: GradeEdit, done?: string) => void }) {
+/** 5 ballikda to'rtta tugma, boshqasida ball yoziladi. Boshqa tizimda qo'yilgan eski baho yonida ko'rinadi. */
+function GradePick({ e, m, scale, off, away, onSave }: { e: Pupil; m: MarkRow; scale: number; off: boolean; away: boolean; onSave: (set: GradeEdit) => void }) {
+  const old = m.grade != null && m.out_of !== scale; const now = old ? null : m.grade ?? null;
+  const save = (grade: number | null) => { if (grade !== now) onSave({ grade, out_of: scale }); };
+  return (
+    <Row gap={8} wrap="nowrap">
+      {old && <Grade m={m} />}
+      {scale === 5 ? <div className="choices">{[5, 4, 3, 2].map((n) => <button key={n} type="button" disabled={off || (away && now !== n)} className={`choice g${n}`} aria-pressed={now === n} aria-label={`${e.name}: ${n} baho`} onClick={() => save(now === n ? null : n)}><b>{n}</b></button>)}</div>
+        : <NumberInput key={now} w={104} hideControls readOnly={off} aria-label={`${e.name}: baho, ${scale} balldan`} min={0} max={scale} clampBehavior="strict" allowDecimal={false} allowNegative={false} rightSection={<Text size="sm" c="dimmed">/ {scale}</Text>} rightSectionWidth={50} rightSectionPointerEvents="none" defaultValue={now ?? ''}
+          onKeyDown={(x) => { if (x.key === 'Enter') x.currentTarget.blur(); }} onBlur={(x) => save(x.currentTarget.value === '' ? null : Number(x.currentTarget.value))} />}
+    </Row>
+  );
+}
+function ScaleSheet({ g, onClose }: { g: GroupRow; onClose: () => void }) {
+  const save = useSave(); const ready = ['5', '10', '100']; const [pick, setPick] = useState(ready.includes(String(g.scale)) ? String(g.scale) : 'boshqa'); const [own, setOwn] = useState<number | string>(g.scale);
+  const submit = () => { const scale = Number(pick === 'boshqa' ? own : pick); return scale >= 3 && scale <= 100 ? save.run(() => saveScale(g.id, { scale }), `${g.name}: ${scale} ballik`, onClose) : save.setError("Eng yuqori ball 3 dan 100 gacha bo'ladi"); };
+  return (
+    <Sheet opened onClose={onClose} title={`Baho tizimi: ${g.name}`}>
+      <Form save={save} submit={submit}>
+        <SegmentedControl fullWidth aria-label="Necha ballik" value={pick} onChange={setPick} data={[...ready.map((x) => ({ value: x, label: `${x} ballik` })), { value: 'boshqa', label: 'Boshqa' }]} />
+        {pick === 'boshqa' && <NumberInput label="Eng yuqori ball" placeholder="30" withAsterisk min={3} max={100} allowDecimal={false} allowNegative={false} value={own} onChange={setOwn} />}
+        <Text size="sm" c="dimmed">Faqat shu guruhga. Oldin qo'yilgan baholar o'zgarmaydi.</Text>
+      </Form>
+    </Sheet>
+  );
+}
+function GradeRow({ e, m, scale, off, onSave }: { e: Pupil; m: MarkRow; scale: number; off: boolean; onSave: (set: GradeEdit, done?: string) => void }) {
   const [open, setOpen] = useState(false); const away = m.came === Came.kelmadi; const shut = !open && !m.remark;
   return (
     <div className="mark-row grade-row">
       <Row wrap="nowrap" gap="sm" miw={0}><Box visibleFrom="sm"><Face name={e.name} size={34} /></Box><div style={{ minWidth: 0 }}><Text size="sm" fw={600} lh={1.25} style={{ overflowWrap: 'anywhere' }}>{e.name}</Text>{!off && shut && !away && <button type="button" className="link grade-add" aria-label={`${e.name}: izoh yozish`} onClick={() => setOpen(true)}>Izoh yozish</button>}</div></Row>
-      {away && !m.grade ? <Badge variant="light" color="gray" tt="none">Kelmagan</Badge> : <div className="choices">{[5, 4, 3, 2].map((n) => <button key={n} type="button" disabled={off || (away && m.grade !== n)} className={`choice g${n}`} aria-pressed={m.grade === n} aria-label={`${e.name}: ${n} baho`} onClick={() => onSave({ grade: m.grade === n ? null : n })}><b>{n}</b></button>)}</div>}
+      {away && m.grade == null ? <Badge variant="light" color="gray" tt="none">Kelmagan</Badge> : <GradePick e={e} m={m} scale={scale} off={off} away={away} onSave={onSave} />}
       {(!away || m.remark) && <TextInput key={`${open}${m.remark}`} className={`grade-note${shut ? ' shut' : ''}`} aria-label={`${e.name}: ota-onasiga izoh`} placeholder={off ? "Izoh yo'q" : 'Ota-onasiga izoh (ixtiyoriy)'} maxLength={300} readOnly={off} autoFocus={open && !m.remark} defaultValue={m.remark}
         onKeyDown={(x) => { if (x.key === 'Enter') x.currentTarget.blur(); }} onBlur={(x) => { const remark = x.currentTarget.value.trim(); if (remark !== m.remark) onSave({ remark }, remark ? 'Izoh saqlandi' : 'Izoh olib tashlandi'); }} />}
     </div>
   );
 }
 function Grades({ g }: { g: GroupRow }) {
-  const now = today(); const book = useBook(g.id, addDays(now, -60), now); const [day, setDay] = useState<string>(); const off = !useMine().can('davomat', 2);
+  const now = today(); const book = useBook(g.id, addDays(now, -60), now); const [day, setDay] = useState<string>(); const [scaling, setScaling] = useState(false); const off = !useMine().can('davomat', 2);
   return (
     <Load of={book.q}>{(j) => {
       const days = past(j); const cur = day && days.includes(day) ? day : days.at(-1); if (!cur) return <Empty>Hali dars bo'lmagan</Empty>;
@@ -200,9 +226,10 @@ function Grades({ g }: { g: GroupRow }) {
               <Photos list={photos} onRemove={off ? undefined : (x) => book.dropPhoto(cur, x)} />
             </section>
             <section>
-              <Text fw={600} size="sm">Baho va izoh</Text>
+              <Row justify="space-between"><Text fw={600} size="sm">Baho va izoh</Text>{off ? <Text size="sm" c="dimmed">{g.scale} ballik</Text> : <Button size="xs" variant="default" leftSection={<IconAdjustments size={16} />} aria-label={`Baho tizimi: ${g.scale} ballik`} onClick={() => setScaling(true)}>{g.scale} ballik</Button>}</Row>
+              {scaling && <ScaleSheet g={g} onClose={() => setScaling(false)} />}
               {!list.length && <Empty>Bu kuni guruhda o'quvchi yo'q</Empty>}
-              {list.map((e) => <GradeRow key={`${e.enroll_id}${cur}`} e={e} m={markOf(j, e, cur)} off={off} onSave={(set, done) => book.grade(cur, e, set, done)} />)}
+              {list.map((e) => <GradeRow key={`${e.enroll_id}${cur}`} e={e} m={markOf(j, e, cur)} scale={g.scale} off={off} onSave={(set, done) => book.grade(cur, e, set, done)} />)}
             </section>
           </div>
         </>

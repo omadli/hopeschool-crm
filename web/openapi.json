@@ -2266,6 +2266,68 @@
         }
       }
     },
+    "/api/groups/{id}/scale": {
+      "put": {
+        "summary": "Baho tizimini guruhning o'qituvchisi o'zi tanlaydi. Oldingi baholar o'z tizimida qoladi.",
+        "operationId": "save_scale",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScaleForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/groups/{id}/shots": {
       "get": {
         "summary": "Bir kunning lavhalari: yuborilmagani bittadan ortiq bo'lmaydi.",
@@ -8504,7 +8566,15 @@
               "null"
             ],
             "format": "int32",
-            "description": "2 dan 5 gacha. Bo'sh: baho olib tashlanadi"
+            "description": "5 ballikda 2 dan 5 gacha, boshqasida 0 dan. Bo'sh: baho olib tashlanadi"
+          },
+          "out_of": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Ekranda ko'ringan tizim. Shu orada almashgan bo'lsa baho yozilmaydi"
           },
           "remark": {
             "type": "string"
@@ -8627,6 +8697,7 @@
           "teacher_id",
           "teacher",
           "capacity",
+          "scale",
           "plan",
           "members",
           "trials",
@@ -8687,6 +8758,11 @@
             ],
             "format": "int64",
             "description": "Guruh yoki to'lovlarni ko'radigan xodimga"
+          },
+          "scale": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Baho necha balli"
           },
           "teacher": {
             "type": "string"
@@ -9974,6 +10050,7 @@
           "enroll_id",
           "day",
           "reason",
+          "out_of",
           "remark"
         ],
         "properties": {
@@ -10001,6 +10078,11 @@
               "null"
             ],
             "format": "int32"
+          },
+          "out_of": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Baho necha balldan qo'yilgan"
           },
           "reason": {
             "type": "string"
@@ -11373,6 +11455,18 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "ScaleForm": {
+        "type": "object",
+        "required": [
+          "scale"
+        ],
+        "properties": {
+          "scale": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

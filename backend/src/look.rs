@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::{
     entity::mark::Came,
     family::Family,
+    journal::Score,
     timetable::{day_text, month_text},
 };
 
@@ -245,21 +246,19 @@ pub fn grades(name: &str, f: &Family, text: String) -> Option<Widget> {
     let all: Vec<_> = f
         .marks
         .iter()
-        .filter_map(|m| Some((m.mark.grade?, m)))
+        .filter_map(|m| Some((m.mark.score()?, m)))
         .collect();
     if all.is_empty() {
         return None;
     }
-    let mean = |list: &[(i32, &crate::journal::StudentMark)]| {
-        f64::from(list.iter().map(|x| x.0).sum::<i32>()) / list.len() as f64
-    };
+    let mean = Score::mean(&all.iter().map(|x| x.0).collect::<Vec<_>>());
     let last = &all[..all.len().min(8)];
     let bars: String = last
         .iter()
         .rev()
         .enumerate()
         .map(|(i, (g, m))| {
-            let kind = match g {
+            let kind = match g.level() {
                 5.. => "a",
                 4 => "p\" style=\"background:#2f7de1",
                 3 => "l",
@@ -267,9 +266,10 @@ pub fn grades(name: &str, f: &Family, text: String) -> Option<Widget> {
             };
             let (kind, color) = kind.split_once("\" style=\"").unwrap_or((kind, ""));
             format!(
-                "<div><u class=\"{kind}\" style=\"height:{}px;animation-delay:{}ms;{color}\">{g}</u>{}</div>",
-                g.clamp(&1, &5) * 20,
+                "<div><u class=\"{kind}\" style=\"height:{}px;animation-delay:{}ms;{color}\">{}</u>{}</div>",
+                g.percent().clamp(20, 100),
                 i * 60,
+                g.0,
                 m.mark.day.format("%d.%m")
             )
         })
@@ -279,7 +279,7 @@ pub fn grades(name: &str, f: &Family, text: String) -> Option<Widget> {
     let html = format!(
         "{STYLE}<h3>{}</h3><div class=\"s\">Oxirgi baholar</div><div class=\"k\">{}{}{}</div><div class=\"b\">{bars}</div>",
         escape(name),
-        card(format!("{:.1}", mean(&all)), "o'rtacha"),
+        card(&mean, "o'rtacha"),
         card(all[0].0, "oxirgisi"),
         card(month, "30 kunda"),
     );
@@ -287,8 +287,7 @@ pub fn grades(name: &str, f: &Family, text: String) -> Option<Widget> {
     Some(Widget {
         html,
         caption: format!(
-            "⭐ {name}: o'rtacha baho {:.1}, oxirgisi {g} ({})",
-            mean(&all),
+            "⭐ {name}: o'rtacha baho {mean}, oxirgisi {g} ({})",
             day_text(m.mark.day)
         ),
         text,

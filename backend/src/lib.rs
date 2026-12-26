@@ -139,6 +139,7 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(journal::journal))
         .routes(routes!(journal::save_marks))
         .routes(routes!(journal::save_grade))
+        .routes(routes!(journal::save_scale))
         .routes(routes!(journal::save_homework))
         .routes(routes!(journal::save_taught))
         .routes(routes!(photo::add_photo))

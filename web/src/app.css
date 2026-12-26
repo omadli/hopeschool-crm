@@ -137,7 +137,7 @@ button.slot[draggable='true'] { cursor: grab; }
 .choice.g4[aria-pressed='true'], .grade.g4 { background: var(--mantine-color-brand-5); border-color: var(--mantine-color-brand-5); color: #fff; }
 .choice.g3[aria-pressed='true'], .grade.g3 { background: #f5b52e; border-color: #f5b52e; color: #3d2a00; }
 .choice.g2[aria-pressed='true'], .grade.g2 { background: #d0272d; border-color: #d0272d; color: #fff; }
-.grade { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; }
+.grade { min-width: 32px; height: 32px; padding: 0 7px; white-space: nowrap; border-radius: 10px; display: grid; place-items: center; font-weight: 700; }
 button.link { padding: 0; border: 0; background: none; font: inherit; font-size: inherit; cursor: pointer; }
 .link { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
 .journal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 16px; }

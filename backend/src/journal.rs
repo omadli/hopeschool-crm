@@ -87,7 +87,69 @@ pub struct MarkRow {
     pub came: Option<Came>,
     pub reason: String,
     pub grade: Option<i32>,
+    /// Baho necha balldan qo'yilgan
+    pub out_of: i32,
     pub remark: String,
+}
+impl MarkRow {
+    pub fn score(&self) -> Option<Score> {
+        self.grade.map(|g| Score(g, self.out_of))
+    }
+}
+/// Baho va u necha balldan ekani.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Score(pub i32, pub i32);
+impl std::fmt::Display for Score {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self(g, 5) => write!(f, "{g}"),
+            Self(g, of) => write!(f, "{g} / {of}"),
+        }
+    }
+}
+impl Score {
+    pub fn percent(self) -> i32 {
+        self.0 * 100 / Ord::max(self.1, 1)
+    }
+    /// Rangi uchun 5 baholikdagi o'rni: 86, 71 va 56 foizdan.
+    pub fn level(self) -> i32 {
+        match (self.1, self.percent()) {
+            (5, _) => self.0,
+            (_, 86..) => 5,
+            (_, 71..) => 4,
+            (_, 56..) => 3,
+            _ => 2,
+        }
+    }
+    /// O'rtachasi. Guruhlarda tizim har xil bo'lsa foizda.
+    pub fn mean(list: &[Self]) -> String {
+        let n = list.len().max(1) as f64;
+        let of = list.first().map_or(5, |s| s.1);
+        if list.iter().any(|s| s.1 != of) {
+            let sum: i32 = list.iter().map(|s| s.percent()).sum();
+            return format!("{:.0}%", f64::from(sum) / n);
+        }
+        let mean = f64::from(list.iter().map(|s| s.0).sum::<i32>()) / n;
+        match of {
+            5 => format!("{mean:.1}"),
+            _ => format!("{mean:.1} / {of}"),
+        }
+    }
+}
+#[test]
+fn scores() {
+    let s = |list: &[(i32, i32)]| {
+        Score::mean(&list.iter().map(|x| Score(x.0, x.1)).collect::<Vec<_>>())
+    };
+    assert_eq!(s(&[(5, 5), (4, 5)]), "4.5");
+    assert_eq!(s(&[(8, 10), (9, 10)]), "8.5 / 10");
+    assert_eq!(s(&[(5, 5), (50, 100)]), "75%");
+    assert_eq!(
+        Score(4, 5).to_string() + &Score(8, 10).to_string(),
+        "48 / 10"
+    );
+    let level = [(3, 5), (86, 100), (7, 10), (0, 10)].map(|x| Score(x.0, x.1).level());
+    assert_eq!(level, [3, 5, 3, 2]);
 }
 impl From<mark::Model> for MarkRow {
     fn from(m: mark::Model) -> Self {
@@ -96,7 +158,8 @@ impl From<mark::Model> for MarkRow {
             day: m.day,
             came: m.came,
             reason: m.reason,
-            grade: m.grade,
+            grade: m.points,
+            out_of: m.out_of.unwrap_or(5),
             remark: m.remark,
         }
     }
@@ -331,7 +394,8 @@ impl Open {
                 day: Set(self.lesson.day),
                 came: Set(None),
                 reason: Set(String::new()),
-                grade: Set(None),
+                points: Set(None),
+                out_of: Set(None),
                 remark: Set(String::new()),
                 ..Default::default()
             },
@@ -415,8 +479,10 @@ pub async fn save_marks(
 pub struct GradeForm {
     pub day: NaiveDate,
     pub enroll_id: i64,
-    /// 2 dan 5 gacha. Bo'sh: baho olib tashlanadi
+    /// 5 ballikda 2 dan 5 gacha, boshqasida 0 dan. Bo'sh: baho olib tashlanadi
     pub grade: Option<i32>,
+    /// Ekranda ko'ringan tizim. Shu orada almashgan bo'lsa baho yozilmaydi
+    pub out_of: Option<i32>,
     pub remark: String,
 }
 #[utoipa::path(put, path = "/api/groups/{id}/grades", params(("id" = i64, Path)), request_body = GradeForm, responses((status = 200, description = "Bajarildi"), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
@@ -426,40 +492,89 @@ pub async fn save_grade(
     Path(id): Path<i64>,
     Json(form): Json<GradeForm>,
 ) -> Result<(), ApiError> {
-    if form.grade.is_some_and(|g| !(2..=5).contains(&g)) {
-        return Err(ApiError::Invalid("Baho 2 dan 5 gacha bo'ladi"));
-    }
     let remark: String = form.remark.trim().chars().take(300).collect();
     let at = open(&s.db, &me, id, form.day).await?;
     let mut kids = at.pupils(vec![form.enroll_id]).await?;
     let (name, old) = kids.remove(&form.enroll_id).ok_or(ApiError::NotFound)?;
     let was = old
         .as_ref()
-        .map_or((None, ""), |m| (m.grade, m.remark.as_str()));
+        .map_or((None, ""), |m| (score(m), m.remark.as_str()));
+    let scale = at.group.scale;
+    let new = form.grade.map(|g| Score(g, form.out_of.unwrap_or(scale)));
+    // Eski tizimdagi baho izohi tuzatilganda o'zicha qoladi, yangisi faqat hozirgi tizimda qo'yiladi.
+    if let Some(Score(g, of)) = new.filter(|n| Some(*n) != was.0) {
+        if of != scale {
+            return Err(ApiError::Conflict(
+                "Baho tizimi o'zgargan, sahifani yangilang",
+            ));
+        }
+        if scale == 5 && !(2..=5).contains(&g) {
+            return Err(ApiError::Invalid("Baho 2 dan 5 gacha bo'ladi"));
+        }
+        if !(0..=scale).contains(&g) {
+            return Err(ApiError::Invalid("Baho eng yuqori balldan oshmasin"));
+        }
+    }
     let away = old.as_ref().is_some_and(|m| m.came == Some(Came::Kelmadi));
-    if away && form.grade.is_some() && form.grade != was.0 {
+    if away && new.is_some() && new != was.0 {
         return Err(ApiError::Conflict("Kelmagan o'quvchiga baho qo'yilmaydi"));
     }
     let mut changes = vec![];
-    let text = |g: Option<i32>| g.map(|g| g.to_string()).unwrap_or_default();
+    let text = |g: Option<Score>| g.map(|g| g.to_string()).unwrap_or_default();
     if was.0.is_some() {
         changes.extend(diff([(
             &format!("{name}, bahosi"),
             &text(was.0),
-            &text(form.grade),
+            &text(new),
         )]));
     }
     if !was.1.is_empty() {
         changes.extend(diff([(&format!("{name}, izohi"), was.1, &remark)]));
     }
     at.save(&me, form.enroll_id, old.as_ref(), |row| {
-        row.grade = Set(form.grade);
+        row.points = Set(new.map(|s| s.0));
+        row.out_of = Set(new.map(|s| s.1));
         row.remark = Set(remark);
     })
     .await?;
     at.tell(notice::Kind::Dars, Some(vec![form.enroll_id]))
         .await?;
     at.done(&me, changes).await
+}
+
+fn score(m: &mark::Model) -> Option<Score> {
+    Some(Score(m.points?, m.out_of.unwrap_or(5)))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ScaleForm {
+    pub scale: i32,
+}
+/// Baho tizimini guruhning o'qituvchisi o'zi tanlaydi. Oldingi baholar o'z tizimida qoladi.
+#[utoipa::path(put, path = "/api/groups/{id}/scale", params(("id" = i64, Path)), request_body = ScaleForm, responses((status = 200, description = "Bajarildi"), (status = 403, description = "Xato", body = ErrorBody), (status = 404, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn save_scale(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<ScaleForm>,
+) -> Result<(), ApiError> {
+    me.need(Area::Davomat, 2)?;
+    if !(3..=100).contains(&form.scale) {
+        return Err(ApiError::Invalid("Eng yuqori ball 3 dan 100 gacha bo'ladi"));
+    }
+    let txn = groups::lock(&s.db).await?;
+    let g = groups::live(&txn, &me, id).await?;
+    let say = |n: i32| format!("{n} ballik");
+    let changes = diff([("Baho tizimi", &say(g.scale), &say(form.scale))]);
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let what = format!("Guruh: {}", g.name);
+    let mut row: study_group::ActiveModel = g.into();
+    row.scale = Set(form.scale);
+    row.update(&txn).await?;
+    audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
+    Ok(txn.commit().await?)
 }
 
 #[derive(Deserialize, ToSchema)]

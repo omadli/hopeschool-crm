@@ -292,9 +292,9 @@ fn visits(f: &Family) -> String {
 }
 /// Izoh o'quvchining o'ziga kelmaydi: `family::view` uni bo'sh qoldiradi.
 fn grades(f: &Family) -> String {
-    let with = f.marks.iter().filter(|m| m.mark.grade.is_some());
+    let with = f.marks.iter().filter(|m| m.mark.score().is_some());
     let lines = with.take(12).map(|m| {
-        let grade = m.mark.grade.unwrap_or_default();
+        let grade = m.mark.score().map(|s| s.to_string()).unwrap_or_default();
         let note = if m.mark.remark.is_empty() {
             String::new()
         } else {

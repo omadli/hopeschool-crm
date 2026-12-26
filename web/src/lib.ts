@@ -123,3 +123,17 @@ export function newPassword() {
   while (out.length < 10) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 248 && out.length < 10) out.push(letters[b % 31]);
   return `${out.slice(0, 5).join('')}-${out.slice(5).join('')}`;
 }
+
+/** Baho va u necha balldan ekani. 5 ballikda faqat raqamning o'zi. */
+type Score = { grade?: number | null; out_of: number };
+export const ball = ({ grade, out_of }: Score) => (out_of === 5 ? `${grade}` : `${grade} / ${out_of}`);
+const percent = ({ grade, out_of }: Score) => ((grade ?? 0) * 100) / out_of;
+/** Rangi uchun 5 baholikdagi o'rni, serverdagi `Score::level` bilan bir xil. */
+export const level = (s: Score) => { const p = percent(s); return s.out_of === 5 ? s.grade : p >= 86 ? 5 : p >= 71 ? 4 : p >= 56 ? 3 : 2; };
+/** O'rtachasi. Guruhlarda tizim har xil bo'lsa foizda. */
+export const mean = (marks: Score[]) => {
+  const g = marks.filter((m) => m.grade != null); const n = g.length; if (!n) return { n, text: '–' };
+  const avg = (f: (s: Score) => number) => g.reduce((a, s) => a + f(s), 0) / n; const of = g[0].out_of;
+  if (g.some((s) => s.out_of !== of)) return { n, text: `${Math.round(avg(percent))}%` };
+  const text = avg((s) => s.grade!).toFixed(1).replace('.0', ''); return { n, text: of === 5 ? text : `${text} / ${of}` };
+};
