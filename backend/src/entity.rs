@@ -247,6 +247,8 @@ pub mod study_group {
         /// Oyiga, butun so'mda
         pub price: i64,
         pub capacity: i32,
+        /// Baho necha balli: 5, 10, 100 yoki o'qituvchi tanlagani
+        pub scale: i32,
         pub created_at: DateTimeUtc,
         pub archived_at: Option<DateTimeUtc>,
     }
@@ -745,7 +747,9 @@ pub mod mark {
         pub came: Option<Came>,
         /// Kelmagani sababi. Yozilmasa sababsiz
         pub reason: String,
-        pub grade: Option<i32>,
+        pub points: Option<i32>,
+        /// Necha balldan: guruhda tizim almashsa ham eski baho ma'nosini yo'qotmaydi
+        pub out_of: Option<i32>,
         /// Faqat ota-ona va xodimlar ko'radi
         pub remark: String,
         pub who: String,

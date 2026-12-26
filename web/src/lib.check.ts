@@ -1,7 +1,7 @@
 // bun src/lib.check.ts
 import assert from 'node:assert/strict';
 import { readRows } from './excel';
-import { addMonths, monthText, share, addDays, daysText, dayText, deviceName, digits, lasts, later, mondayOf, nearDay, newPassword, num, phoneText, today, weekday, when } from './lib';
+import { addDays, addMonths, ball, dayText, daysText, deviceName, digits, lasts, later, level, mean, mondayOf, monthText, nearDay, newPassword, num, phoneText, share, today, weekday, when } from './lib';
 
 const now = Date.parse('2026-12-23T20:30:00Z'); // Toshkentda 24-dekabr 01:30
 assert.equal(when('2026-12-23T19:05:00Z', now), 'bugun, 00:05');
@@ -37,4 +37,8 @@ assert.equal(typeof readRows([['Boshqa', 'jadval']]), 'string');
 assert.deepEqual([addMonths('2026-12', 1), addMonths('2027-01', -1), addMonths('2026-05', 0), monthText('2027-01')], ['2027-01', '2026-12', '2026-05', 'Yanvar 2027']);
 assert.equal(share([{ came: 'keldi' }, { came: 'kechikdi' }, { came: 'kelmadi' }, { came: null }]), 67);
 assert.equal(share([{}]), undefined);
+const marks = (...x: [number | null, number][]) => x.map(([grade, out_of]) => ({ grade, out_of }));
+assert.deepEqual([mean(marks([5, 5], [4, 5], [null, 5])).text, mean(marks([8, 10], [9, 10])).text, mean(marks([5, 5], [50, 100])).text, mean([]).text], ['4.5', '8.5 / 10', '75%', '–']);
+assert.deepEqual(marks([3, 5], [86, 100], [7, 10], [0, 10]).map(level), [3, 5, 3, 2]);
+assert.deepEqual(marks([4, 5], [0, 10]).map(ball), ['4', '0 / 10']);
 console.log('lib: hammasi joyida');

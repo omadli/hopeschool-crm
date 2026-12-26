@@ -24,7 +24,9 @@ use crate::{
         account, album, branch, chat, enroll, lesson, letter_to, mark, mark::Came, message, photo,
         reminder, staff, student, study_group, todo,
     },
-    groups, journal, letter,
+    groups,
+    journal::{self, Score},
+    letter,
     look::{BOLD, html, quote, whose},
     nudge, settings, telegram,
     timetable::{day_text, long_day, tashkent, today},
@@ -214,8 +216,9 @@ async fn compose(
     }
     let mut parts = vec![];
     if let Some(mark) = mark {
-        if let Some(grade) = mark.grade {
-            let word = match grade {
+        if let Some(g) = mark.points {
+            let grade = Score(g, mark.out_of.unwrap_or(5));
+            let word = match if grade.1 == 5 { g } else { 0 } {
                 5 => ", a'lo 🎉",
                 4 => ", yaxshi 👏",
                 3 => ", qoniqarli",

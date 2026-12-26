@@ -523,6 +523,8 @@ export interface MarkRow {
   enroll_id: number;
   /** @nullable */
   grade?: number | null;
+  /** Baho necha balldan qo'yilgan */
+  out_of: number;
   reason: string;
   remark: string;
 }
@@ -718,10 +720,15 @@ export interface GradeForm {
   day: string;
   enroll_id: number;
   /**
-     * 2 dan 5 gacha. Bo'sh: baho olib tashlanadi
+     * 5 ballikda 2 dan 5 gacha, boshqasida 0 dan. Bo'sh: baho olib tashlanadi
      * @nullable
      */
   grade?: number | null;
+  /**
+     * Ekranda ko'ringan tizim. Shu orada almashgan bo'lsa baho yozilmaydi
+     * @nullable
+     */
+  out_of?: number | null;
   remark: string;
 }
 
@@ -819,6 +826,8 @@ export interface GroupRow {
      * @nullable
      */
   price?: number | null;
+  /** Baho necha balli */
+  scale: number;
   teacher: string;
   teacher_id: number;
   trials: number;
@@ -1685,6 +1694,10 @@ export interface RoleRow {
   key?: string | null;
   name: string;
   note: string;
+}
+
+export interface ScaleForm {
+  scale: number;
 }
 
 export interface Schedule {
@@ -5892,6 +5905,79 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdatePlanMutationOptions(options), queryClient);
+    }
+
+export const getSaveScaleUrl = (id: number,) => {
+
+
+
+
+  return `/api/groups/${id}/scale`
+}
+
+/**
+ * @summary Baho tizimini guruhning o'qituvchisi o'zi tanlaydi. Oldingi baholar o'z tizimida qoladi.
+ */
+export const saveScale = async (id: number,
+    scaleForm: ScaleForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getSaveScaleUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(scaleForm)
+  }
+);}
+
+
+
+
+
+export const getSaveScaleMutationKey = () => ['saveScale'] as const;
+
+export const getSaveScaleMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveScale>>, TError,SaveScaleMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveScale>>, TError,SaveScaleMutationVariables, TContext> => {
+
+const mutationKey = getSaveScaleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveScale>>, SaveScaleMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveScale(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveScaleMutationResult = NonNullable<Awaited<ReturnType<typeof saveScale>>>
+    export type SaveScaleMutationBody = ScaleForm
+    export type SaveScaleMutationError = ErrorType<ErrorBody>
+    export type SaveScaleMutationVariables = {id: number;data: ScaleForm}
+
+    /** @summary Baho tizimini guruhning o'qituvchisi o'zi tanlaydi. Oldingi baholar o'z tizimida qoladi. */
+export const useSaveScale = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveScale>>, TError,SaveScaleMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveScale>>,
+        TError,
+        SaveScaleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveScaleMutationOptions(options), queryClient);
     }
 
 export const getShotsUrl = (id: number,

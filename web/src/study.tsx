@@ -4,7 +4,7 @@ import { DatePickerInput, TimePicker } from '@mantine/dates';
 import { IconCalendar, IconCheck, IconClock, IconX } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { Came, type GroupRow, type MarkRow, type PlanForm, Status, type StudentRow, useBranches } from './api.gen';
-import { dayText, DAYS } from './lib';
+import { ball, dayText, DAYS, level } from './lib';
 
 type Field = { value: string; onChange: (v: string) => void; label?: ReactNode; 'aria-label'?: string; error?: ReactNode; description?: ReactNode };
 export const Day = ({ value, onChange, min, max, ...p }: Field & { min?: string; max?: string; clearable?: boolean; withAsterisk?: boolean; size?: MantineSize; placeholder?: string }) => <DatePickerInput placeholder="Kunni tanlang" {...p} leftSection={<IconCalendar size={17} />} value={value || null} onChange={(v) => onChange(v ?? '')} minDate={min} maxDate={max} valueFormatter={({ date }) => (typeof date === 'string' ? dayText(date) : '')} />;
@@ -36,6 +36,7 @@ export function PlanFields({ value: p, onChange, branch }: { value: PlanForm; on
   );
 }
 
+export const Grade = ({ m }: { m: Pick<MarkRow, 'grade' | 'out_of'> }) => m.grade != null && <span className={`grade g${level(m)}`} role="img" aria-label={`Baho ${ball(m)}`}>{ball(m)}</span>;
 export type Mark = Pick<MarkRow, 'came' | 'reason'>;
 export function MarkIcon({ m }: { m: Mark }) {
   if (!m.came) return <span className="m none" />;

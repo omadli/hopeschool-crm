@@ -4,16 +4,15 @@ import { useLocalStorage } from '@mantine/hooks';
 import { IconBook2, IconBrandTelegram, IconCalendarMonth, IconCash, IconChecklist, IconChevronLeft, IconChevronRight, IconClock, IconPhone, IconSchool, IconStar } from '@tabler/icons-react';
 import { type ReactNode, useState } from 'react';
 import { Came, type Family, type MarkRow, useCenter, useFamily } from '../api.gen';
-import { addDays, addMonths, dayText, DAYS, daysText, monthText, nearDay, phoneText, share, time, useMine, weekday } from '../lib';
+import { addDays, addMonths, dayText, DAYS, daysText, mean, monthText, nearDay, phoneText, share, time, useMine, weekday } from '../lib';
 import { Photos } from '../photo';
-import { GroupTag, MarkIcon } from '../study';
+import { Grade, GroupTag, MarkIcon } from '../study';
 import { Card, Empty, Face, Head, Line, Load } from '../ui';
 import { som } from './Money';
 
 const stateOf = (m: Pick<MarkRow, 'came' | 'reason'>): [string, string] => (m.came === Came.keldi ? ['Keldi', 'in'] : m.came === Came.kechikdi ? ['Kechikib keldi', 'lt'] : m.reason ? [`Sababli: ${m.reason}`, 'exc'] : ['Kelmadi', 'out']);
 const groupOf = (f: Family, id: number) => f.groups.find((g) => g.id === id)!;
 const inMonth = (f: Family, m = f.today.slice(0, 7)) => f.marks.filter((x) => x.day.startsWith(m));
-const mean = (marks: MarkRow[]) => { const g = marks.flatMap((m) => m.grade ?? []); return { n: g.length, text: g.length ? (g.reduce((a, b) => a + b, 0) / g.length).toFixed(1).replace('.0', '') : '–' }; };
 /** Oldinda turgan darslar: tugagani va davomati belgilangani chiqmaydi. */
 const nextOf = (f: Family) => f.coming.filter((c) => c.day > f.today || (c.end > time() && !f.marks.some((m) => m.came && m.day === c.day && m.group_id === c.group_id)));
 
@@ -68,11 +67,11 @@ function Tasks({ f, limit }: { f: Family; limit: number }) {
   );
 }
 function Grades({ f }: { f: Family }) {
-  const [size, setSize] = useState(10); const list = f.marks.filter((m) => m.grade || m.remark);
+  const [size, setSize] = useState(10); const list = f.marks.filter((m) => m.grade != null || m.remark);
   return (
     <Card icon={IconStar} title={f.parent ? "Baholar va o'qituvchi izohi" : 'Baholar'}>
       {!list.length && <Empty>Hali baho yo'q</Empty>}
-      {list.slice(0, size).map((m) => <Line key={`${m.enroll_id} ${m.day}`} title={<GroupTag g={groupOf(f, m.group_id)} />} sub={<>{dayText(m.day)}{m.remark && <Text size="sm" c="bright" mt={3}>{m.remark}</Text>}</>} right={m.grade && <span className={`grade g${m.grade}`} role="img" aria-label={`Baho ${m.grade}`}>{m.grade}</span>} />)}
+      {list.slice(0, size).map((m) => <Line key={`${m.enroll_id} ${m.day}`} title={<GroupTag g={groupOf(f, m.group_id)} />} sub={<>{dayText(m.day)}{m.remark && <Text size="sm" c="bright" mt={3}>{m.remark}</Text>}</>} right={<Grade m={m} />} />)}
       {list.length > size && <Button fullWidth variant="default" mt="sm" onClick={() => setSize(size + 20)}>Yana ko'rsatish</Button>}
     </Card>
   );

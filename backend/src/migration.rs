@@ -30,6 +30,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0019),
             Box::new(M0020),
             Box::new(M0021),
+            Box::new(M0022),
         ]
     }
 }
@@ -940,6 +941,30 @@ impl MigrationTrait for M0013 {
             "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
             "CREATE INDEX ix_expense_day ON expense (day)",
             "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0022;
+
+impl MigrationName for M0022 {
+    fn name(&self) -> &str {
+        "m0022_baho_tizimi"
+    }
+}
+
+/// Eski `grade` ustunida 2-5 cheklovi bor, SQLite uni olib tashlay olmaydi. Baho endi yangi ustunlarda.
+#[async_trait::async_trait]
+impl MigrationTrait for M0022 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        for sql in [
+            "ALTER TABLE study_group ADD COLUMN scale INTEGER NOT NULL DEFAULT 5",
+            "ALTER TABLE mark ADD COLUMN points INTEGER",
+            "ALTER TABLE mark ADD COLUMN out_of INTEGER",
+            "UPDATE mark SET points = grade, out_of = 5 WHERE grade IS NOT NULL",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

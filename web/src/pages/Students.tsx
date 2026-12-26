@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { acceptTrial, addNote, archiveStudent, type Cabinet, createStudent, enrollStudent, type ImportCheck, importStudents, leaveGroup, lookup, openCabinet, Status, students, type StudentRow, type StudentsParams, updateStudent, useStudentMarks, useStudentOne, useStudents, useTeachers } from '../api.gen';
 import type { Row as FileRow } from '../excel';
 import { dayText, phoneText, share, today, useMine, useMyGroups, useSave, when } from '../lib';
-import { GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
+import { Grade, GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
 import { Ask, Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Phone, Search, Sheet, usePhone, useQuery } from '../ui';
 import { LetterSheet } from './Letters';
 import { StudentMoney } from './Money';
@@ -186,7 +186,7 @@ function Marks({ id }: { id: number }) {
   const list = useStudentMarks(id); const { of } = useMyGroups(); const pct = share(list.data ?? []);
   return (
     <Card icon={IconChecklist} title="Davomat va baholar" hint="Oxirgi 3 oy" right={pct != null && <Badge size="lg" variant="light" tt="none" color={pct < 70 ? 'red' : pct < 85 ? 'yellow' : 'green'}>{pct}% kelgan</Badge>}>
-      <Load of={list}>{(all) => { const rows = all.filter((m) => m.came || m.grade || m.remark).slice(0, 12); return rows.length ? rows.map((m) => <Line key={`${m.enroll_id}${m.day}`} left={<MarkIcon m={m} />} title={dayText(m.day)} sub={<>{of(m.group_id)?.name}{m.reason && `, sababi: ${m.reason}`}{m.remark && <><br />Izoh: {m.remark}</>}</>} right={m.grade && <span className={`grade g${m.grade}`}>{m.grade}</span>} />) : <Empty>Hali belgi yo'q</Empty>; }}</Load>
+      <Load of={list}>{(all) => { const rows = all.filter((m) => m.came || m.grade != null || m.remark).slice(0, 12); return rows.length ? rows.map((m) => <Line key={`${m.enroll_id}${m.day}`} left={<MarkIcon m={m} />} title={dayText(m.day)} sub={<>{of(m.group_id)?.name}{m.reason && `, sababi: ${m.reason}`}{m.remark && <><br />Izoh: {m.remark}</>}</>} right={<Grade m={m} />} />) : <Empty>Hali belgi yo'q</Empty>; }}</Load>
     </Card>
   );
 }

@@ -202,7 +202,7 @@ async fn held<C: ConnectionTrait>(
     };
     let came = Condition::all().add(mark::Column::Came.is_not_null());
     let graded = Condition::any()
-        .add(mark::Column::Grade.is_not_null())
+        .add(mark::Column::Points.is_not_null())
         .add(mark::Column::Remark.ne(""));
     let own = Expr::col((photo::Entity, photo::Column::LessonId))
         .equals((lesson::Entity, lesson::Column::Id));
@@ -328,6 +328,8 @@ pub struct GroupRow {
     /// Guruh yoki to'lovlarni ko'radigan xodimga
     pub price: Option<i64>,
     pub capacity: i32,
+    /// Baho necha balli
+    pub scale: i32,
     /// Bugungi jadval, hali boshlanmagan bo'lsa birinchisi
     pub plan: PlanRow,
     /// Oldinda turgan yangi jadval
@@ -407,6 +409,7 @@ pub async fn groups(State(s): State<AppState>, me: Me) -> Result<Json<Vec<GroupR
             name: g.name,
             color: g.color,
             course_id: g.course_id,
+            scale: g.scale,
             branch_id: g.branch_id,
             teacher_id: g.teacher_id,
             price: money.then_some(g.price),

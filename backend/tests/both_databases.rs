@@ -2026,6 +2026,52 @@ async fn journal(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browse
             .0,
         CONFLICT
     );
+    // Baho tizimini guruhning o'qituvchisi o'zi almashtiradi, eski baho o'z tizimida qoladi.
+    let scale = format!("/api/groups/{id}/scale");
+    let to = |n: i32| json!({"scale": n});
+    for n in [0, 2, 101] {
+        assert_eq!(teacher.send("PUT", &scale, to(n)).await.0, BAD, "{n}");
+    }
+    let alien = owner
+        .send(
+            "POST",
+            "/api/groups",
+            s.group("Begona ball", &s.vali, "04:00", "04:30", &s.rooms[1]),
+        )
+        .await;
+    assert_eq!(alien.0, OK, "{}", alien.1);
+    let far = format!("/api/groups/{}/scale", alien.1);
+    assert_eq!(teacher.send("PUT", &far, to(10)).await.0, MISSING);
+    let gone = format!("/api/groups/{}/archive", alien.1);
+    let body = json!({"archived": true});
+    assert_eq!(owner.send("POST", &gone, body).await.0, OK);
+    assert_eq!(teacher.send("PUT", &scale, to(10)).await.0, OK);
+    let (_, list) = teacher.get("/api/groups").await;
+    let mut all = list.as_array().unwrap().iter();
+    assert_eq!(all.find(|g| g["id"] == id).unwrap()["scale"], 10);
+    let mark_of = async |b: &mut Browser| {
+        let (_, j) = b.get(&view).await;
+        let mut all = j["marks"].as_array().unwrap().iter();
+        let m = all.find(|m| m["enroll_id"] == anvar && m["day"] == json!(today));
+        let m = m.unwrap();
+        (m["grade"].clone(), m["out_of"].clone())
+    };
+    assert_eq!(mark_of(&mut teacher).await, (json!(5), json!(5)));
+    let put = |grade: i32, of: i32| json!({"day": today, "enroll_id": anvar, "grade": grade, "out_of": of, "remark": "Zo'r"});
+    for (want, body) in [
+        (OK, put(5, 5)),       // izohi tuzatildi, baho o'sha
+        (CONFLICT, put(4, 5)), // eskirgan sahifa
+        (BAD, put(11, 10)),
+        (BAD, put(-1, 10)),
+        (OK, put(0, 10)),
+        (OK, put(8, 10)),
+    ] {
+        let got = teacher.send("PUT", &grades, body.clone()).await;
+        assert_eq!(got.0, want, "{body} {}", got.1);
+    }
+    assert_eq!(mark_of(&mut teacher).await, (json!(8), json!(10)));
+    assert_eq!(teacher.send("PUT", &scale, to(5)).await.0, OK);
+    assert_eq!(teacher.send("PUT", &grades, put(5, 5)).await.0, OK);
     let task = json!({"day": today, "text": " Unit 7 "});
     assert_eq!(teacher.send("PUT", &homework, task).await.0, OK);
     let (_, j) = teacher.get(&view).await;

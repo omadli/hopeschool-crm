@@ -148,3 +148,30 @@ test("o'qituvchi lavhani saqlaydi, administrator tuzatib yuboradi", async ({ pag
   await expect(t.getByText('Ota-onalarga faqat')).toBeVisible();
   await done();
 });
+
+test("o'qituvchi guruhining baho tizimini o'zi almashtiradi", async ({ page, browser }) => {
+  const s = await school(page); const { page: t, done } = await person(browser);
+  const kid = await must(page, 'GET', `/api/students/${s.pupils[0].id}`);
+  await must(page, 'PUT', `/api/groups/${s.group.id}/grades`, { day: today(), enroll_id: kid.enrolls[0].id, grade: 4, remark: '' });
+  await firstSignIn(t, s.teacher.phone);
+  await t.goto(`/davomat?guruh=${s.group.id}&qism=baho`);
+  await expect(t.locator('.choice.g4[aria-pressed=true]')).toHaveCount(1);
+  await t.getByRole('button', { name: 'Baho tizimi: 5 ballik' }).click();
+  await t.getByRole('dialog').getByText('100 ballik', { exact: true }).click();
+  await t.getByRole('dialog').getByRole('button', { name: 'Saqlash' }).click();
+  await expect(t.getByRole('dialog')).toHaveCount(0);
+  // Eskisi o'z tizimida turadi, yangisi uning o'rniga yoziladi
+  await expect(t.getByRole('img', { name: 'Baho 4', exact: true })).toBeVisible();
+  const field = t.getByLabel(`${s.pupils[0].name}: baho, 100 balldan`);
+  await field.fill('87'); await field.press('Enter');
+  await expect(t.getByRole('img', { name: 'Baho 4', exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await must(page, 'GET', `/api/groups/${s.group.id}/journal?from=${today()}&to=${today()}`)).marks.map((m: any) => [m.grade, m.out_of])).toEqual([[87, 100]]);
+  await t.reload();
+  await expect(field).toHaveValue('87');
+  await fits(t);
+  if (process.env.RASM) await t.screenshot({ path: `${process.env.RASM}/baho-telefon.png` });
+  await page.goto(`/davomat?guruh=${s.group.id}&qism=baho`);
+  await expect(page.getByLabel(`${s.pupils[0].name}: baho, 100 balldan`)).toHaveValue('87');
+  if (process.env.RASM) await page.screenshot({ path: `${process.env.RASM}/baho-keng.png` });
+  await done();
+});
