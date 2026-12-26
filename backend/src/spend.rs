@@ -39,6 +39,14 @@ fn seen(me: &Me, branch: Option<i64>) -> Condition {
             c.add(expense::Column::BranchId.eq(b))
         })
 }
+/// Kassir kassadan berilganini yozadi va ko'radi. Maosh, kartadan to'langani va foyda unga ochilmaydi.
+fn cashier(me: &Me, level: u8) -> Result<bool, ApiError> {
+    if me.can(Area::Moliya, level) {
+        return Ok(false);
+    }
+    me.need(Area::Kassa, level)?;
+    Ok(true)
+}
 /// Bekor qilingani ayiriladi: (kun, tur) bo'yicha yig'indi.
 async fn sums<C: ConnectionTrait>(
     db: &C,
@@ -89,7 +97,9 @@ pub(crate) async fn write(
     f: ExpenseForm,
     wage: Option<(&staff::Model, NaiveDate)>,
 ) -> Result<Json<i64>, ApiError> {
-    me.need(Area::Moliya, 2)?;
+    if cashier(me, 2)? && !f.cash {
+        return Err(ApiError::Forbidden);
+    }
     if me.branch_id.is_some() && me.branch_id != f.branch_id {
         return Err(ApiError::Forbidden);
     }
@@ -281,8 +291,12 @@ pub async fn expenses(
     me: Me,
     Query(f): Query<ExpenseFilter>,
 ) -> Result<Json<ExpensePage>, ApiError> {
-    me.need(Area::Moliya, 1)?;
     let mut only = seen(&me, f.branch);
+    if cashier(&me, 1)? {
+        only = only
+            .add(expense::Column::Cash.eq(true))
+            .add(expense::Column::PaidTo.is_null());
+    }
     if let Some(m) = f.month.map(first) {
         only = only
             .add(expense::Column::Day.gte(m))
@@ -300,9 +314,7 @@ pub async fn expenses(
         .order_by_desc(expense::Column::Id)
         .paginate(&s.db, PAGE);
     let total = list.num_items().await?;
-    let rows = list
-        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
-        .await?;
+    let rows = list.fetch_page(audit::nth(f.page)).await?;
     let gone: BTreeSet<i64> = expense::Entity::find()
         .filter(expense::Column::ReversesId.is_in(rows.iter().map(|x| x.id)))
         .all(&s.db)

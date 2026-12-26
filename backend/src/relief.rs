@@ -39,7 +39,10 @@ async fn kind_name<C: ConnectionTrait>(db: &C, list: &str, id: i64) -> Result<St
 impl discount::Model {
     /// To'liq oy narxidan necha so'm kamayadi: foizi 1 000 so'mgacha yaxlit, narxdan oshmaydi.
     pub fn cut(&self, price: i64) -> i64 {
-        let cut = if self.percent {
+        // 100% yaxlitlanmaydi: 333 333 so'mlik guruhda 333 so'm qarz qolib ketmasin.
+        let cut = if self.percent && self.value == 100 {
+            price
+        } else if self.percent {
             (price * self.value + 50_000) / 100_000 * 1000
         } else {
             self.value
@@ -291,9 +294,7 @@ pub async fn discounts(
         .order_by_desc(discount::Column::Id)
         .paginate(&s.db, PAGE);
     let total = list.num_items().await?;
-    let rows = list
-        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
-        .await?;
+    let rows = list.fetch_page(audit::nth(f.page)).await?;
     let names = student::Entity::find()
         .filter(student::Column::Id.is_in(rows.iter().map(|d| d.student_id)))
         .all(&s.db)

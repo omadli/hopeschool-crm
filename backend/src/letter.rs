@@ -344,9 +344,7 @@ pub async fn letters(
         .order_by_desc(letter::Column::Id)
         .paginate(&s.db, PAGE);
     let pages = pager.num_pages().await?;
-    let list = pager
-        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
-        .await?;
+    let list = pager.fetch_page(audit::nth(f.page)).await?;
     let mut to: BTreeMap<i64, Vec<letter_to::Model>> = BTreeMap::new();
     let all = letter_to::Entity::find()
         .filter(letter_to::Column::LetterId.is_in(list.iter().map(|l| l.id)))

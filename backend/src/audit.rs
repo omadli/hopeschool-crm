@@ -19,6 +19,10 @@ use crate::{
 };
 
 pub const PAGE: u64 = 20;
+/// Manzildagi sahifa (1 dan) bazaniki (0 dan) bo'ladi. Haddan katta raqam bazaning soniga sig'maydi.
+pub fn nth(page: Option<u64>) -> u64 {
+    page.unwrap_or(1).clamp(1, 1_000_000) - 1
+}
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -144,7 +148,7 @@ pub async fn actions(
     let pager = query.order_by_desc(audit::Column::Id).paginate(&s.db, PAGE);
     let count = pager.num_items_and_pages().await?;
     let rows = pager
-        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
+        .fetch_page(nth(f.page))
         .await?
         .into_iter()
         .map(|a| AuditRow {

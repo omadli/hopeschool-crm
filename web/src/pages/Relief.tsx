@@ -37,7 +37,7 @@ function GiveFields({ who, groups, group, onClose }: { who: Who; groups: number[
   const [gid, setGid] = useState(group ?? groups[0]); const [kind, setKind] = useState(kinds.live[0].id); const [percent, setPercent] = useState(true);
   const [value, setValue] = useState<number | string>(kinds.live[0].value ?? ''); const [from, setFrom] = useState(now); const [to, setTo] = useState<string | null>(null); const [note, setNote] = useState('');
   const months = (first: string, n: number) => Array.from({ length: n }, (_, i) => addMonths(first, i)).map((x) => ({ value: x, label: monthText(x) }));
-  const price = of(gid)?.price; const v = Number(value) || 0; const cut = price ? Math.min(price, percent ? Math.round((price * v) / 1e5) * 1000 : v) : 0;
+  const price = of(gid)?.price; const v = Number(value) || 0; const cut = price ? Math.min(price, percent ? (v === 100 ? price : Math.round((price * v) / 1e5) * 1000) : v) : 0;
   const submit = () => (v > 0 ? save.run(() => createDiscount({ student_id: who.id, group_id: gid, kind_id: kind, percent, value: v, from: `${from}-01`, to: to && `${to}-01`, note }), `${who.name}: chegirma berildi`, onClose) : save.setError('Miqdorini yozing'));
   return (
     <Form save={save} submit={submit} label="Chegirma berish">

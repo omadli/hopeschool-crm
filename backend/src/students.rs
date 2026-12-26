@@ -330,7 +330,7 @@ pub async fn students(
         .order_by_asc(student::Column::Name)
         .order_by_asc(student::Column::Id)
         .paginate(&s.db, PAGE)
-        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
+        .fetch_page(audit::nth(f.page))
         .await?;
     let mut enrolls = enrolls_of(&s.db, &me, list.iter().map(|x| x.id).collect()).await?;
     let linked = linked(&s.db, &list).await?;

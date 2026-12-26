@@ -1612,13 +1612,24 @@ async fn payments(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Brows
 
 /// Chegirma va muzlatish: summa, davomat, qaytish, ruxsatlar.
 async fn relief(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
+    // Imkonsiz qiymat: server xatosi emas, tushunarli javob.
+    for uri in [
+        "/api/receipts?page=18446744073709551615",
+        "/api/students?page=9223372036854775807",
+        "/api/audit?from=-262143-01-01",
+        "/api/receipts?month=-262143-01-01",
+        "/api/students?q=%00",
+    ] {
+        let (status, body) = owner.get(uri).await;
+        assert!(status.as_u16() < 500, "{uri} {status} {body}");
+    }
     let now = crm::timetable::today();
     let month = now.with_day(1).unwrap();
     let last = month + chrono::Months::new(1) - Days::new(1);
     let before = month - chrono::Months::new(1);
     let mut form = s.group("Yengil", &s.vali, "05:00", "05:30", &s.rooms[1]);
     form["plan"]["days"] = json!([1, 2, 3, 4, 5, 6, 7]);
-    let (status, group) = owner.send("POST", "/api/groups", form).await;
+    let (status, group) = owner.send("POST", "/api/groups", form.clone()).await;
     assert_eq!(status, OK, "{group}");
     let mut kids = vec![];
     for (name, phone, trial) in [
@@ -1693,6 +1704,17 @@ async fn relief(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         CONFLICT
     );
     assert_eq!(charge(owner).await["amount"], 270_000);
+    // Yaxlit bo'lmagan narxda ham 100% chegirma hech narsa qoldirmaydi.
+    let odd = crm::entity::discount::Model {
+        percent: true,
+        value: 100,
+        ..crm::entity::discount::Entity::find()
+            .one(db)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(odd.cut(333_333), 333_333);
     let (status, later) = owner
         .send("POST", uri, give(false, 50_000, next, None))
         .await;
@@ -1737,6 +1759,35 @@ async fn relief(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
     let mark =
         |came: Value| json!({"day": now, "items": [{"enroll_id": e1, "came": came, "reason": ""}]});
     let all = charge(owner).await["of_lessons"].as_i64().unwrap();
+    // Shu oyning dars kunlari o'zgarsa (jadval, bayram), hisob darrov yangilanadi, qaytarilsa tiklanadi.
+    let probe = owner.send("PUT", &marks, mark(json!("keldi"))).await.0;
+    if probe == OK {
+        let sql = format!("DELETE FROM mark WHERE enroll_id = {e1}");
+        db.execute_unprepared(&sql).await.unwrap();
+        let plan = format!("/api/groups/{group}/plan");
+        let today = now.weekday().number_from_monday();
+        let mut fewer = form["plan"].clone();
+        fewer["from"] = json!(now);
+        fewer["days"] = json!((1..=7).filter(|d| *d != today).collect::<Vec<_>>());
+        let got = owner.send("PUT", &plan, fewer.clone()).await;
+        assert_eq!(got.0, OK, "{}", got.1);
+        assert!(charge(owner).await["of_lessons"].as_i64().unwrap() < all);
+        fewer["days"] = form["plan"]["days"].clone();
+        assert_eq!(owner.send("PUT", &plan, fewer).await.0, OK);
+        assert_eq!(charge(owner).await["of_lessons"], all);
+
+        let body = json!({"name": "Hisob bayrami", "from": now, "to": now});
+        let (status, id) = owner.send("POST", "/api/holidays", body).await;
+        // Boshqa sinov darsni bugunga ko'chirgan bo'lsa, bayram qo'yib bo'lmaydi.
+        assert!([OK, CONFLICT].contains(&status), "{id}");
+        if status == OK {
+            assert_eq!(charge(owner).await["of_lessons"], all - 1);
+            let back = format!("/api/holidays/{id}/archive");
+            let got = owner.send("POST", &back, json!({"archived": true})).await;
+            assert_eq!(got.0, OK, "{}", got.1);
+            assert_eq!(charge(owner).await["of_lessons"], all);
+        }
+    }
     for (want, link, body) in [
         (BAD, &freeze, span(before, last)),
         (BAD, &freeze, span(last, month - Days::new(1))),
@@ -4252,6 +4303,38 @@ async fn till(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
         (&whole["months"], &whole["shared"]),
         (&own["months"], &json!(77_000))
     );
+
+    // --- Qabul xodimi: kassadan xarajat yozadi, foyda va qolgan xarajatni ko'rmaydi ---
+    let can = json!({"tolovlar": 2, "kassa": 2, "arxiv": 2});
+    let mut desk = hire(apps, owner, "Kassa Qabul", "974000004", can, &place).await;
+    let write = cost(12_000, true, &place, "qabul");
+    let (status, id) = desk.send("POST", post, write).await;
+    assert_eq!(status, OK, "{id}");
+    for body in [
+        cost(1_000, false, &place, "qabul-karta"),
+        cost(1_000, true, &s.here, "qabul-begona"),
+    ] {
+        assert_eq!(desk.send("POST", post, body).await.0, NO);
+    }
+    let (_, list) = desk.get("/api/expenses").await;
+    // Naqd va uning bekori, endi yozgani. Kartadagi 400 000 yo'q.
+    assert_eq!(
+        (&list["total"], &list["sum"]),
+        (&json!(3), &json!(12_000)),
+        "{list}"
+    );
+    let undo = format!("/api/expenses/{id}/cancel");
+    let body = json!({"reason": "xato"});
+    assert_eq!(desk.send("POST", &undo, body.clone()).await.0, NO);
+    for uri in ["/api/finance", "/api/wages"] {
+        assert_eq!(desk.get(uri).await.0, NO);
+    }
+    // To'lov yonida guruh nomi chiqadi, jurnali esa yopiq.
+    let (status, groups) = desk.get("/api/groups").await;
+    assert_eq!((status, groups[0]["id"].clone()), (OK, group.clone()));
+    let journal = format!("/api/groups/{group}/journal?from={now}&to={now}");
+    assert_eq!(desk.get(&journal).await.0, NO);
+    assert_eq!(owner.send("POST", &undo, body).await.0, OK);
 }
 
 async fn student_id(db: &DatabaseConnection, name: &str) -> i64 {

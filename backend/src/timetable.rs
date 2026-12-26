@@ -11,6 +11,9 @@ use crate::entity::{group_plan, holiday, lesson_move};
 /// Server UTC'da ishlaydi, markaz esa Toshkentda: yarim tundan 05:00 gacha sana farq qiladi.
 /// Toshkentda shu kun boshlangan payt.
 pub fn midnight(day: NaiveDate) -> DateTime<Utc> {
+    // Imkonsiz yil hisobdan chiqib ketmasin.
+    let year = |y| NaiveDate::from_ymd_opt(y, 1, 1).expect("yil boshi");
+    let day = day.clamp(year(1), year(9999));
     day.and_time(chrono::NaiveTime::MIN).and_utc() - chrono::Duration::hours(5)
 }
 pub fn tashkent(at: DateTime<Utc>) -> (NaiveDate, String) {
@@ -21,7 +24,7 @@ pub fn today() -> NaiveDate {
     tashkent(Utc::now()).0
 }
 pub fn plus(day: NaiveDate, n: u64) -> NaiveDate {
-    day + Days::new(n)
+    day.checked_add_days(Days::new(n)).unwrap_or(NaiveDate::MAX)
 }
 
 pub const WEEK: [&str; 7] = ["Du", "Se", "Cho", "Pa", "Ju", "Sha", "Yak"];

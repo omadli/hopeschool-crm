@@ -673,9 +673,7 @@ pub async fn receipts(
         .order_by_desc(receipt::Column::Id)
         .paginate(&s.db, PAGE);
     let total = list.num_items().await?;
-    let rows = list
-        .fetch_page(f.page.unwrap_or(1).saturating_sub(1))
-        .await?;
+    let rows = list.fetch_page(audit::nth(f.page)).await?;
     Ok(Json(ReceiptPage {
         rows: receipt_rows(&s.db, rows).await?,
         total,
