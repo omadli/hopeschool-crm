@@ -315,6 +315,7 @@ impl IntoResponse for ApiError {
                     .iter()
                     .any(|t| e.to_string().contains(t)) =>
             {
+                tracing::warn!("baza qabul qilmadi: {e}");
                 (
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "Ma'lumotda xato bor, tekshirib qayta yozing",
