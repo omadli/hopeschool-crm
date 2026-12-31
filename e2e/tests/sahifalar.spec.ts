@@ -22,5 +22,11 @@ test('bayram sanasi kun.oy.yil ko\'rinishida', async ({ page }) => {
   const id = (await must(page, 'GET', '/api/holidays')).find((h: { name: string }) => h.name === name).id;
   await page.goto('/sozlamalar?bolim=bayram');
   await expect(page.locator('.line', { hasText: name })).toContainText('21.03.2035 – 23.03.2035');
+  // Rasmiy bayramlar tayyor chiqadi. Saqlanmaydi: baza umumiy, boshqa testlarning bugungi darsi yo'qolmasin.
+  const sent: string[] = []; await page.route('**/api/holidays', async (r) => (r.request().method() === 'POST' ? (sent.push(r.request().postDataJSON().from.slice(5)), r.fulfill({ json: 1 })) : r.fallback()));
+  await page.getByRole('button', { name: "Rasmiy bayramlarni qo'shish" }).click();
+  const sheet = page.getByRole('dialog'); await sheet.getByLabel('Konstitutsiya kuni').uncheck();
+  await sheet.getByRole('button', { name: "Qo'shish" }).click(); await expect(sheet).toBeHidden();
+  expect(sent).toContain('03-21'); expect(sent).not.toContain('12-08');
   await must(page, 'POST', `/api/holidays/${id}/archive`, { archived: true });
 });

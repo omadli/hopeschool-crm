@@ -1,8 +1,8 @@
-import { ActionIcon, Box, Button, Group as Row, Menu, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, Textarea, TextInput } from '@mantine/core';
+import { ActionIcon, Box, Button, Checkbox, Group as Row, Menu, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, Textarea, TextInput } from '@mantine/core';
 import { IconArchive, IconArrowDown, IconArrowUp, IconBook, IconBuilding, IconConfetti, IconEdit, IconArrowsSort, IconList, IconLock, IconMapPin, IconPlus, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { archiveBranch, archiveCourse, archiveHoliday, archiveItem, type BranchRow, type Center, type CourseRow, createBranch, createCourse, createHoliday, createItem, type ItemRow, List, orderItems, type RoomRow, saveCenter, updateBranch, updateCourse, updateItem, useBranches, useCenter, useCourses, useHolidays, useLists } from '../api.gen';
-import { dayText, monthText, nearDay, num, today, useSave } from '../lib';
+import { dayText, monthText, nearDay, num, officialDays, today, useSave } from '../lib';
 import { Day } from '../study';
 import { PALETTES } from '../theme';
 import { Card, Empty, Fail, Form, Head, IconBtn, Line, Load, Phone, Sheet, usePhone, useQuery } from '../ui';
@@ -159,13 +159,26 @@ function HolidayForm({ onClose }: { onClose: () => void }) {
     </Form>
   );
 }
-function Holidays() {
-  const list = useHolidays(); const save = useSave(); const [adding, setAdding] = useState(false);
+function OfficialForm({ days, onClose }: { days: ReturnType<typeof officialDays>; onClose: () => void }) {
+  const save = useSave(); const [off, setOff] = useState<string[]>([]); const own = days.filter((x) => !off.includes(x.day));
+  const submit = () => (own.length ? save.run(async () => { for (const { name, day } of own) await createHoliday({ name, from: day, to: day }); }, `${own.length} ta bayram qo'shildi`, onClose) : save.setError('Kamida bittasini belgilang'));
   return (
-    <Card title="Bayram kunlari" hint="Shu kunlari dars bo'lmaydi" right={<Button size="xs" leftSection={<IconPlus size={16} />} onClick={() => setAdding(true)}>Qo'shish</Button>}>
+    <Form save={save} submit={submit} label="Qo'shish">
+      <Stack gap="sm">{days.map((x) => <Checkbox key={x.day} size="md" label={x.name} description={nearDay(x.day)} checked={!off.includes(x.day)} onChange={() => setOff(off.includes(x.day) ? off.filter((d) => d !== x.day) : [...off, x.day])} />)}</Stack>
+      <Text size="sm" c="dimmed">Dars bo'ladigan kunni belgidan chiqaring. Ro'za va Qurbon hayiti kuni e'lon qilingach, alohida qo'shiladi.</Text>
+    </Form>
+  );
+}
+function Holidays() {
+  const list = useHolidays(); const save = useSave(); const [adding, setAdding] = useState<'bitta' | 'rasmiy'>();
+  const official = list.data ? officialDays(list.data.filter((h) => !h.archived)) : [];
+  return (
+    <Card title="Bayram kunlari" hint="Shu kunlari dars bo'lmaydi" right={<Button size="xs" leftSection={<IconPlus size={16} />} onClick={() => setAdding('bitta')}>Qo'shish</Button>}>
       <Fail text={save.error} />
       <Load of={list}>{(all) => { const next = all.filter((h) => !h.archived && h.to >= today()); return next.length ? <div className="rows">{next.map((h) => <Line key={h.id} left={<div className="date"><b>{Number(h.from.slice(8))}</b>{monthText(h.from.slice(0, 7)).slice(0, 3).toLowerCase()}</div>} title={h.name} sub={h.to > h.from ? `${dayText(h.from)} – ${dayText(h.to)}` : nearDay(h.from)} right={<IconBtn label={`${h.name}: arxivga solish`} icon={IconArchive} disabled={save.busy} onClick={() => save.run(() => archiveHoliday(h.id, { archived: true }), `${h.name} arxivga solindi`)} />} />)}</div> : <Empty>Bayram kiritilmagan</Empty>; }}</Load>
-      {adding && <Sheet opened onClose={() => setAdding(false)} title="Bayram qo'shish"><HolidayForm onClose={() => setAdding(false)} /></Sheet>}
+      {official.length > 0 && <Button mt="md" variant="default" leftSection={<IconConfetti size={18} />} onClick={() => setAdding('rasmiy')}>Rasmiy bayramlarni qo'shish</Button>}
+      {adding === 'bitta' && <Sheet opened onClose={() => setAdding(undefined)} title="Bayram qo'shish"><HolidayForm onClose={() => setAdding(undefined)} /></Sheet>}
+      {adding === 'rasmiy' && <Sheet opened onClose={() => setAdding(undefined)} title="Rasmiy bayramlar"><OfficialForm days={official} onClose={() => setAdding(undefined)} /></Sheet>}
     </Card>
   );
 }

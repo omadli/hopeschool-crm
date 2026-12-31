@@ -102,6 +102,12 @@ export const share = (marks: { came?: string | null }[]) => { const all = marks.
 export const dayText = (d: string) => d.split('-').reverse().join('.');
 /** "Bugun", "Ertaga" yoki "05.01.2026, ju" */
 export const nearDay = (d: string, now = today()) => (d === now ? 'Bugun' : d === addDays(now, 1) ? 'Ertaga' : `${dayText(d)}, ${DAYS[weekday(d) - 1].toLowerCase()}`);
+/** Har yili o'sha kuni keladigan rasmiy bayramlar. Hayitlar kuni har yili alohida e'lon qilinadi. */
+const OFFICIAL = { '01-01': 'Yangi yil', '03-08': 'Xotin-qizlar kuni', '03-21': "Navro'z", '05-09': 'Xotira va qadrlash kuni', '09-01': 'Mustaqillik kuni', '10-01': "O'qituvchi va murabbiylar kuni", '12-08': 'Konstitutsiya kuni' };
+/** Bir yil ichidagi, hali kiritilmaganlari, yaqini birinchi. */
+export const officialDays = (known: { from: string; to: string }[], now = today()) => Object.entries(OFFICIAL)
+  .map(([d, name]) => ({ name, day: `${Number(now.slice(0, 4)) + (d < now.slice(5) ? 1 : 0)}-${d}` }))
+  .filter((x) => !known.some((h) => h.from <= x.day && x.day <= h.to)).sort((a, b) => a.day.localeCompare(b.day));
 export const daysText = (days: number[]) => { const s = days.join(''); return s === '135' ? 'Toq kunlar' : s === '246' ? 'Juft kunlar' : s === '1234567' ? 'Har kuni' : days.map((d) => DAYS[d - 1]).join(', '); };
 export const num = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
 /** "09:30" ga daqiqa qo'shadi. */
