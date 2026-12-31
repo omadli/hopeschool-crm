@@ -43,6 +43,16 @@ test('stavka qo\'yiladi, maosh beriladi, oy yopiladi, o\'qituvchi o\'zinikini ko
   await sheet.getByRole('button', { name: 'Qayta ochish' }).click();
   await expect(page.getByText('Oy yopilmagan')).toBeVisible();
 
+  // Hammasini birdan yopish. Boshqa testlarning xodimlari tegilmasin: ro'yxatda faqat shu o'qituvchi.
+  await page.route('**/api/wages?*', async (r) => { const got = await r.fetch(); await r.fulfill({ response: got, json: (await got.json()).filter((w: any) => w.id === s.teacherId) }); });
+  await page.goto(`/maosh?oy=${last.toISOString().slice(0, 7)}`);
+  await page.getByRole('button', { name: 'Oyni yopish' }).click();
+  await expect(sheet).toContainText(s.teacher.name);
+  await sheet.getByRole('button', { name: 'Hammasini yopish' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.locator(`[data-wage="${s.teacherId}"]`).getByLabel('Oy yopilgan')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Oyni yopish' })).toHaveCount(0);
+
   const t = await person(browser);
   await firstSignIn(t.page, s.teacher.phone);
   await t.page.goto('/maosh');

@@ -92,6 +92,7 @@ fn anyone() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::end_session))
         .routes(routes!(family::family))
         .routes(routes!(family::family_photo))
+        .routes(routes!(letter::family_letters))
 }
 fn private() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()

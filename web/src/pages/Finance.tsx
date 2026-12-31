@@ -1,10 +1,10 @@
 // Kirim va chiqim: xarajat yoziladi, oylik hisobni server qiladi.
-import { ActionIcon, Badge, Button, Group as Row, NumberInput, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, ThemeIcon } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group as Row, NumberInput, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, ThemeIcon, Tooltip } from '@mantine/core';
 import { IconArrowBackUp, IconDownload, IconPlus, IconReceipt } from '@tabler/icons-react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { cancelExpense, createExpense, type ExpenseRow, expenses, useBranches, useExpenses, useFinance, useLists } from '../api.gen';
+import { cancelExpense, createExpense, type ExpenseRow, expenses, type MonthMoney, useBranches, useExpenses, useFinance, useLists } from '../api.gen';
 import { addDays, addMonths, dayText, monthText, num, today, useMine, useSave } from '../lib';
 import { Day } from '../study';
 import { Card, Empty, Fail, Form, Head, Line, Load, Pages, Search, Sheet, useQuery } from '../ui';
@@ -65,6 +65,17 @@ export function CancelSheet({ x, name, onClose }: { x: Pick<ExpenseRow, 'id' | '
   );
 }
 
+/** Aniq sonlari pastdagi jadvalda. */
+function Months({ list }: { list: MonthMoney[] }) {
+  const top = Math.max(1, ...list.flatMap((m) => [m.income, m.spent])); const high = (n: number) => `${(Math.max(n, 0) / top) * 100}%`;
+  return (
+    <div className="months" aria-hidden>
+      <Row gap="md" mb="xs">{[['in', 'Kirim'], ['out', 'Chiqim']].map(([c, t]) => <Row key={c} gap={7}><i className={c} /><Text size="xs">{t}</Text></Row>)}</Row>
+      <div className="plot">{list.toReversed().map((m) => <Tooltip key={m.month} label={<>{monthText(m.month.slice(0, 7))}<br />Kirim: {signed(m.income)}<br />Chiqim: {signed(m.spent)}</>}><div><div><i className="in" style={{ height: high(m.income) }} /><i className="out" style={{ height: high(m.spent) }} /></div><Text size="xs" c="dimmed">{monthText(m.month.slice(0, 7)).split(' ')[0]}</Text></div></Tooltip>)}</div>
+    </div>
+  );
+}
+
 export function Finance() {
   const { get, put, page } = useQuery(); const { can } = useMine(); const costs = useCosts(); const places = usePlaces(); const save = useSave();
   const [adding, setAdding] = useState(false); const [away, setAway] = useState<ExpenseRow>();
@@ -98,7 +109,7 @@ export function Finance() {
           <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
             <Card title="Nimaga ketdi">{d.kinds.length ? d.kinds.map((k) => { const c = costs.of(k.kind_id); return (
               <Link key={k.kind_id} to={`?${new URLSearchParams({ ...(oy !== now && { oy }), ...(branch && { filial: String(branch) }), tur: String(k.kind_id) })}`} className="line"><Text size="sm" fw={600} style={{ flex: 1 }}>{c?.name}</Text><Text size="xs" c="dimmed">{m.spent > 0 && `${Math.round((k.sum / m.spent) * 100)}%`}</Text><Text size="sm" fw={600}>{num(k.sum)}</Text></Link>); }) : <Empty>Bu oyda xarajat yo'q</Empty>}</Card>
-            <Card title="Oxirgi 6 oy"><Table horizontalSpacing={4}><Table.Thead><Table.Tr><Table.Th>Oy</Table.Th><Table.Th ta="right">Kirim</Table.Th><Table.Th ta="right">Chiqim</Table.Th><Table.Th ta="right">Farq</Table.Th></Table.Tr></Table.Thead><Table.Tbody>{d.months.map((x) => <Table.Tr key={x.month}><Table.Td>{monthText(x.month.slice(0, 7)).split(' ')[0]}</Table.Td>{[x.income, x.spent, x.income - x.spent].map((n, i) => <Table.Td key={i} ta="right" fw={i === 2 ? 600 : undefined} c={i === 2 && n < 0 ? 'red' : undefined} style={{ whiteSpace: 'nowrap' }}>{n < 0 ? '−' : ''}{num(Math.abs(n))}</Table.Td>)}</Table.Tr>)}</Table.Tbody></Table></Card>
+            <Card title="Oxirgi 6 oy"><Months list={d.months} /><Table horizontalSpacing={4}><Table.Thead><Table.Tr><Table.Th>Oy</Table.Th><Table.Th ta="right">Kirim</Table.Th><Table.Th ta="right">Chiqim</Table.Th><Table.Th ta="right">Farq</Table.Th></Table.Tr></Table.Thead><Table.Tbody>{d.months.map((x) => <Table.Tr key={x.month}><Table.Td>{monthText(x.month.slice(0, 7)).split(' ')[0]}</Table.Td>{[x.income, x.spent, x.income - x.spent].map((n, i) => <Table.Td key={i} ta="right" fw={i === 2 ? 600 : undefined} c={i === 2 && n < 0 ? 'red' : undefined} style={{ whiteSpace: 'nowrap' }}>{n < 0 ? '−' : ''}{num(Math.abs(n))}</Table.Td>)}</Table.Tr>)}</Table.Tbody></Table></Card>
           </SimpleGrid>
         </>; }}</Load>
         <Card title="Xarajatlar" hint={list.data && `${list.data.total} ta, jami ${signed(list.data.sum)}`}>

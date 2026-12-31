@@ -4,7 +4,7 @@ import { IconArrowBackUp, IconDownload, IconLock, IconLockOpen, IconPercentage, 
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { closeWage, Pay, payWage, type Payout, reopenWage, saveRate, useWageOne, useWages, type WageMonth, type WagePerson } from '../api.gen';
+import { closeWage, Pay, payWage, type Payout, reopenWage, saveRate, useWageOne, useWages, type WageMonth, type WagePerson, type WageRow } from '../api.gen';
 import { addDays, addMonths, dayText, monthText, num, today, useMine, useSave } from '../lib';
 import { Day } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, Line, Load, Sheet, useQuery } from '../ui';
@@ -145,13 +145,30 @@ export function WagePage() {
   return <Load of={one}>{(w) => <Person w={w} />}</Load>;
 }
 
+/** Har kim alohida yopiladi: bittasi o'tmasa, oldingilari yopilganicha qoladi, qayta bosilsa davom etadi. */
+function CloseAllSheet({ list, oy, onClose }: { list: WageRow[]; oy: string; onClose: () => void }) {
+  const save = useSave(); const all = useQueryClient();
+  const submit = () => save.run(async () => {
+    try { for (const { id, now: m } of list) await closeWage(id, { month: m.month, amount: m.amount, extra: 0, note: '' }); } catch (e) { await all.invalidateQueries(); throw e; }
+  }, `${monthText(oy)} yopildi`, onClose);
+  return (
+    <Sheet opened onClose={onClose} title={`${monthText(oy)}: hammaning oyini yopish`}>
+      <Form save={save} submit={submit} label="Hammasini yopish">
+        <div>{list.map(({ id, name, now: m }) => <Line key={id} title={name} right={<Text size="sm" fw={600}>{signed(m.amount)}</Text>} />)}</div>
+        <Text size="sm" c="dimmed">Mukofot yoki ushlanma bo'lsa, avval o'sha xodimni o'z sahifasida yoping. Yopilgan oyga keyingi o'zgarishlar ta'sir qilmaydi.</Text>
+      </Form>
+    </Sheet>
+  );
+}
+
 export function Wages() {
-  const { get } = useQuery(); const { can } = useMine(); const places = usePlaces(); const save = useSave(); const oy = get('oy') ?? today().slice(0, 7);
+  const { get } = useQuery(); const { me, can } = useMine(); const [closing, setClosing] = useState(false); const places = usePlaces(); const save = useSave(); const oy = get('oy') ?? today().slice(0, 7);
   const list = useWages({ month: `${oy}-01` }, { query: { placeholderData: keepPreviousData } });
+  const open = oy < today().slice(0, 7) && can('moliya', 2) && !me.teacher ? list.data?.filter((w) => w.now.kind && !w.now.closed && (w.id !== me.id || me.owner)) ?? [] : [];
   const excel = () => save.run(async () => (await import('../excel')).toExcel(`Maosh ${oy}`, ['Xodim', 'Filial', 'Stavkasi', 'Darslar', "Guruh puli, so'm", "Hisoblandi, so'm", "Qo'shimcha, so'm", "Berildi, so'm", "Qoldi, so'm", 'Oy yopilgan'], list.data!.map(({ name, branch_id, now: m }) => [name, branch_id ? places.of(branch_id) : 'Hamma filial', rateText(m.kind, m.value), m.lessons, m.money, m.amount, m.extra, m.paid, left(m), m.closed ? 'Ha' : "Yo'q"])));
   return (
     <>
-      <Head title="Maosh" hint={monthText(oy)}>{can('excel') && !!list.data?.length && <Button variant="default" loading={save.busy} leftSection={<IconDownload size={18} />} onClick={excel}>Excel</Button>}</Head>
+      <Head title="Maosh" hint={monthText(oy)}>{can('excel') && !!list.data?.length && <Button variant="default" loading={save.busy} leftSection={<IconDownload size={18} />} onClick={excel}>Excel</Button>}{open.length > 0 && <Button variant="default" leftSection={<IconLock size={18} />} onClick={() => setClosing(true)}>Oyni yopish</Button>}</Head>
       <Stack gap="md">
         <MonthPick />
         <Fail text={save.error} />
@@ -166,6 +183,7 @@ export function Wages() {
               <Stack gap={4} align="flex-end"><Row gap={5} wrap="nowrap">{m.closed && <IconLock size={14} aria-label="Oy yopilgan" />}<Text size="sm" fw={700}>{minus(total(m))}</Text></Row><State m={m} /></Stack></Link>))}</div> : <Empty>Xodim yo'q</Empty>}</Card>
         </>; }}</Load>
       </Stack>
+      {closing && <CloseAllSheet list={open} oy={oy} onClose={() => setClosing(false)} />}
     </>
   );
 }

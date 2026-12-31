@@ -191,6 +191,11 @@ export interface Center {
   phone?: string;
   phone2?: string;
   site?: string;
+  /**
+     * Shuncha darsga kelgach, mas'ulga «qabul qilasizmi» eslatmasi tushadi
+     * @minimum 0
+     */
+  trial_lessons?: number;
 }
 
 export interface ChargeRow {
@@ -1653,6 +1658,14 @@ export interface ReceiptPage {
   sum: number;
   /** @minimum 0 */
   total: number;
+}
+
+export interface Received {
+  /** @nullable */
+  at?: string | null;
+  id: number;
+  text: string;
+  who: string;
 }
 
 export interface ReopenForm {
@@ -4581,6 +4594,108 @@ export function useFamily<TData = Awaited<ReturnType<typeof family>>, TError = E
   const queryOptions = getFamilyQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof family>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getFamilyLettersUrl = (id: number,) => {
+
+
+
+
+  return `/api/family/${id}/letters`
+}
+
+/**
+ * @summary Kabinetda: shu odamning botiga farzandi haqida borgan oxirgi xabarlar.
+ */
+export const familyLetters = async (id: number, options?: Parameters<typeof http>[1]): Promise<Received[]> => {
+
+  return http<Received[]>(getFamilyLettersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getFamilyLettersQueryKey = (id: number,) => {
+    const queryKey = [
+    `/api/family/${id}/letters`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof familyLetters>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getFamilyLettersQueryOptions = <TData = Awaited<ReturnType<typeof familyLetters>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyLetters>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFamilyLettersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof familyLetters>>> = ({ signal }) => familyLetters(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof familyLetters>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyLetters>>, TError> }
+}
+
+export type FamilyLettersQueryResult = NonNullable<Awaited<ReturnType<typeof familyLetters>>>
+export type FamilyLettersQueryError = ErrorType<ErrorBody>
+
+
+/** @summary Kabinetda: shu odamning botiga farzandi haqida borgan oxirgi xabarlar. */
+export function useFamilyLetters<TData = Awaited<ReturnType<typeof familyLetters>>, TError = ErrorType<ErrorBody>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyLetters>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof familyLetters>>,
+          TError,
+          Awaited<ReturnType<typeof familyLetters>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyLetters>>, TError> }
+/** @summary Kabinetda: shu odamning botiga farzandi haqida borgan oxirgi xabarlar. */
+export function useFamilyLetters<TData = Awaited<ReturnType<typeof familyLetters>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyLetters>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof familyLetters>>,
+          TError,
+          Awaited<ReturnType<typeof familyLetters>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyLetters>>, TError> }
+/** @summary Kabinetda: shu odamning botiga farzandi haqida borgan oxirgi xabarlar. */
+export function useFamilyLetters<TData = Awaited<ReturnType<typeof familyLetters>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyLetters>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyLetters>>, TError> }
+/** @summary Kabinetda: shu odamning botiga farzandi haqida borgan oxirgi xabarlar. */
+export function useFamilyLetters<TData = Awaited<ReturnType<typeof familyLetters>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof familyLetters>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyLetters>>, TError> } {
+
+  const queryOptions = getFamilyLettersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof familyLetters>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

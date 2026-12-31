@@ -35,6 +35,8 @@ pub struct Center {
     pub group: String,
     /// blue | teal | violet | pink
     pub color: String,
+    /// Shuncha darsga kelgach, mas'ulga «qabul qilasizmi» eslatmasi tushadi
+    pub trial_lessons: u8,
 }
 impl Default for Center {
     fn default() -> Self {
@@ -48,6 +50,7 @@ impl Default for Center {
             channel: empty(),
             group: empty(),
             color: "blue".into(),
+            trial_lessons: 3,
         }
     }
 }
@@ -89,6 +92,9 @@ pub async fn save_center(
     if !["blue", "teal", "violet", "pink"].contains(&form.color.as_str()) {
         return Err(ApiError::Invalid("Rangni ro'yxatdan tanlang"));
     }
+    if !(1..=30).contains(&form.trial_lessons) {
+        return Err(ApiError::Invalid("Sinov darslari 1 dan 30 gacha bo'ladi"));
+    }
     let new = Center {
         name: clean(&form.name, 60, "Markaz nomini yozing")?,
         phone: phone(&form.phone)?,
@@ -98,6 +104,7 @@ pub async fn save_center(
         channel: link(&form.channel)?,
         group: link(&form.group)?,
         color: form.color,
+        trial_lessons: form.trial_lessons,
     };
     let txn = s.db.begin().await?;
     let old = load_center(&txn).await?;
@@ -113,6 +120,11 @@ pub async fn save_center(
             "Asosiy rang",
             color_name(&old.color),
             color_name(&new.color),
+        ),
+        (
+            "Sinov darslari soni",
+            &old.trial_lessons.to_string(),
+            &new.trial_lessons.to_string(),
         ),
     ]);
     if changes.is_empty() {

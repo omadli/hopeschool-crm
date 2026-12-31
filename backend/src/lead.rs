@@ -1730,10 +1730,7 @@ pub(crate) async fn owner(txn: &DatabaseTransaction) -> Result<Option<i64>, DbEr
 }
 
 // --- sinov tugashi ---
-/// Shuncha darsga kelgach, mas'ulga «qabul qilasizmi» eslatmasi tushadi.
-// ponytail: markazda birinchi 3 dars bepul, boshqacha bo'lsa sozlamaga chiqadi.
-const TRIAL: u64 = 3;
-/// Davomat belgilangandan keyin, shu tranzaksiyada.
+/// Sozlamadagi sinov darslari tugasa, mas'ulga «qabul qilasizmi» eslatmasi tushadi. Davomat belgilangandan keyin, shu tranzaksiyada.
 pub(crate) async fn tried(txn: &DatabaseTransaction, enrolls: &[i64]) -> Result<(), DbErr> {
     let tries = enroll::Entity::find()
         .filter(enroll::Column::Id.is_in(enrolls.iter().copied()))
@@ -1745,11 +1742,12 @@ pub(crate) async fn tried(txn: &DatabaseTransaction, enrolls: &[i64]) -> Result<
         return Ok(());
     }
     let trial = stage_by_key(txn, "trial").await?;
+    let free = crate::settings::load_center(txn).await?.trial_lessons;
     for e in tries {
         let came = mark::Entity::find()
             .filter(mark::Column::EnrollId.eq(e.id))
             .filter(mark::Column::Came.is_in([mark::Came::Keldi, mark::Came::Kechikdi]));
-        if came.count(txn).await? < TRIAL {
+        if came.count(txn).await? < u64::from(free) {
             continue;
         }
         let own = lead::Entity::find()

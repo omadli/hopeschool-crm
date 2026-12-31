@@ -330,8 +330,16 @@ pub async fn told<C: ConnectionTrait>(db: &C, person: &staff::Model) -> Result<S
             text += &format!("\n📚 O'tgan darslari: {} ta", m.lessons);
         }
         text += &format!("\n📈 Hisoblandi: {} so'm", money(m.amount));
+        if m.extra != 0 {
+            let word = if m.extra > 0 {
+                "Qo'shildi"
+            } else {
+                "Ushlab qolindi"
+            };
+            text += &format!("\n📌 {word}: {} so'm. {}", money(m.extra.abs()), m.note);
+        }
         text += &format!("\n✅ Berildi: {} so'm", money(m.paid));
-        let left = m.amount - m.paid;
+        let left = m.amount + m.extra - m.paid;
         text += &match left {
             0 => String::new(),
             1.. => format!("\n💸 Qoldi: {} so'm", money(left)),

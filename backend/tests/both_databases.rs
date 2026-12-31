@@ -460,6 +460,14 @@ async fn settings(owner: &mut Browser, clerk: &Browser) {
         assert_eq!(owner.send("PUT", "/api/center", center.clone()).await.0, OK);
     }
     assert_eq!(owner.get("/api/center").await.1["hours"], "09:00–20:00");
+    assert_eq!(center["trial_lessons"], 3);
+    for n in [0, 31] {
+        center["trial_lessons"] = json!(n);
+        assert_eq!(
+            owner.send("PUT", "/api/center", center.clone()).await.0,
+            BAD
+        );
+    }
 }
 
 async fn history(db: &DatabaseConnection, owner: &mut Browser, clerk: &Browser) {
@@ -2040,6 +2048,10 @@ async fn journal(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browse
         )
         .await;
     assert_eq!(alien.0, OK, "{}", alien.1);
+    // Davomatni faqat ko'radigan xodim baho tizimini almashtira olmaydi.
+    let can = json!({"davomat": 1, "guruhlar": 1});
+    let mut looker = hire(apps, owner, "Kuzatuvchi", "971118877", can, &s.here).await;
+    assert_eq!(looker.send("PUT", &scale, to(10)).await.0, NO);
     let far = format!("/api/groups/{}/scale", alien.1);
     assert_eq!(teacher.send("PUT", &far, to(10)).await.0, MISSING);
     let gone = format!("/api/groups/{}/archive", alien.1);
@@ -2355,6 +2367,57 @@ async fn family(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser
         MISSING
     );
     assert_eq!(teacher.get(&view).await.0, MISSING);
+    // Kabinetda faqat o'ziga yetib borgan va shu farzandi haqidagi xabarlar.
+    let parent_phone = parent.get("/api/me").await.1["phone"].clone();
+    let sql = format!(
+        "INSERT INTO chat (telegram_id, phone, linked_at) VALUES (88001, '{}', '2026-01-01 00:00:00+00:00'), (88002, '900009999', '2026-01-01 00:00:00+00:00')",
+        parent_phone.as_str().unwrap()
+    );
+    db.execute_unprepared(&sql).await.unwrap();
+    for (n, (names, to, sent)) in [
+        ("Nodira, Sarvar", 88001, true),
+        ("Sarvar", 88001, true),
+        ("Nodira", 88001, false),
+        ("Nodira", 88002, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        use crm::entity::{letter, letter_to};
+        use sea_orm::{ActiveModelTrait, ActiveValue::Set};
+        let row = letter::ActiveModel {
+            staff_id: Set(1),
+            branch_id: Set(None),
+            who: Set("Rahbar".into()),
+            title: Set("Oila".into()),
+            text: Set(format!("{n}-xabar {{ism}}")),
+            missed: Set(0),
+            at: Set(chrono::Utc::now()),
+            album_id: Set(None),
+            ..Default::default()
+        };
+        let row = row.insert(db).await.unwrap();
+        let to = letter_to::ActiveModel {
+            letter_id: Set(row.id),
+            telegram_id: Set(to),
+            names: Set(names.into()),
+            parent: Set(true),
+            sent_at: Set(sent.then(chrono::Utc::now)),
+            error: Set("sinov".into()),
+            reply: Set(String::new()),
+            ..Default::default()
+        };
+        to.insert(db).await.unwrap();
+    }
+    let news = format!("{view}/letters");
+    let (status, got) = parent.get(&news).await;
+    assert_eq!(status, OK, "{got}");
+    assert_eq!(got.as_array().unwrap().len(), 1, "{got}");
+    assert_eq!(got[0]["text"], "0-xabar Nodira, Sarvar");
+    assert_eq!(own.get(&news).await.1, json!([]));
+    assert_eq!(other.get(&news).await.0, MISSING);
+    let sql = "DELETE FROM letter_to WHERE error = 'sinov'; DELETE FROM letter WHERE title = 'Oila' AND text LIKE '%{ism}'; DELETE FROM chat WHERE telegram_id IN (88001, 88002)";
+    db.execute_unprepared(sql).await.unwrap();
     let shot = |n: &Value| format!("/api/family/photos/{n}");
     assert_eq!(parent.raw("GET", &shot(&shots[0]), vec![]).await.0, OK);
     assert_eq!(parent.raw("GET", &shot(&shots[1]), vec![]).await.0, MISSING);
@@ -4917,6 +4980,17 @@ async fn wages(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser)
         (&before["closed"], &before["extra"], &before["late"]),
         (&json!(true), &json!(-5_000), &json!(0)),
         "{before}"
+    );
+    // Botda ham ushlanma ko'rinadi va qoldiqdan ayiriladi.
+    let who = crm::entity::staff::Entity::find_by_id(one.as_i64().unwrap());
+    let who = who.one(db).await.unwrap().unwrap();
+    let told = crm::wage::told(db, &who).await.unwrap();
+    let paid = before["paid"].as_i64().unwrap();
+    let left = format!(": {}so'm", (45_000 - paid).abs());
+    assert!(
+        told.contains("Ushlab qolindi: 5 000 so'm. kechikkan")
+            && told.replace(' ', "").contains(&left.replace(' ', "")),
+        "{told}"
     );
     // Yangi stavka, orqa sanali dars va to'lov yopilgan oyni o'zgartirmaydi, faqat farqi ko'rinadi.
     let body = json!({"kind": "lesson", "value": 90_000});
