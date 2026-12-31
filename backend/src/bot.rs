@@ -658,7 +658,8 @@ pub(crate) async fn end_turn(db: &DatabaseConnection, turn: &str, result: Result
         Err(Fail::Wait(n)) => n,
         Err(e) => {
             tracing::warn!("{turn} yubora olmadi: {e:?}");
-            60
+            // Aloqa bir lahza uzilgani navbatni bir daqiqa ushlab turmasin.
+            if matches!(e, Fail::Net(_)) { 10 } else { 60 }
         }
     };
     let _ = put(db, turn, Utc::now().timestamp() + pause).await;

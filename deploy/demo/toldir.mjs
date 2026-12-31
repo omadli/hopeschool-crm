@@ -94,16 +94,15 @@ await form('ochiq-eshiklar', 'Ochiq eshiklar kuni', "O'qituvchilar bilan tanishi
 
 // --- har kun ---
 const leads = []; const HW = ["Unit 4, 1–5-mashqlar", "10 ta yangi so'z yodlash", "34-bet, 1–8-masalalar", "Mavzuni o'qib, savol yozib kelish", "Test, 20 ta savol", "O'tilgan mavzu bo'yicha konspekt"], GOOD = ['Darsda juda faol', "Uyga vazifa to'liq", 'Zo\'r natija, shunday davom eting'], WEAK = ["Vazifani chala qilgan", 'Mavzuni takrorlash kerak'];
-const HOLIDAY = plus(T, -33);
+const OFFICIAL = { '01-01': 'Yangi yil', '03-08': 'Xotin-qizlar kuni', '03-21': "Navro'z", '05-09': 'Xotira va qadrlash kuni', '09-01': 'Mustaqillik kuni', '10-01': "O'qituvchi va murabbiylar kuni", '12-08': 'Konstitutsiya kuni' }, holiday = (d) => OFFICIAL[d.slice(5)];
 for (let i = PAST; i >= 0; i--) {
   const d = plus(T, -i), dom = Number(d.slice(8)), last = i === 0;
   clock(d, '09:10');
   if (dom === 1 || i === PAST) { // Yangi oy hisobini server daqiqada bir ochadi
     for (let k = 0; k < 75 && i !== PAST; k++) { const w = await boss.get(`/api/students/${ali.id}/money`); if (JSON.stringify(w).includes(`"${d.slice(0, 7)}-01"`)) break; await new Promise((r) => setTimeout(r, 1000)); }
   }
-  if (i === 36) await boss.post('/api/holidays', { name: 'Ustozlar kuni', from: HOLIDAY, to: HOLIDAY });
-  if (i === 12) { const m = plus(T, week(plus(T, -11)) === 7 ? -10 : -11); const g = groups.find((g) => g.days.includes(week(m))); const slot = { day: plus(m, 1), start: '18:00', end: '19:30', room_id: rooms[3] }; await boss.post(`/api/groups/${g.id}/moves`, { dry: false, items: [{ from: m, ...slot }], reason: "O'qituvchi seminarda" }); g.moved = m; }
-  if (last) await boss.post('/api/holidays', { name: "Navro'z", from: `${Number(d.slice(0, 4)) + (d.slice(5) > '03-20' ? 1 : 0)}-03-21`, to: `${Number(d.slice(0, 4)) + (d.slice(5) > '03-20' ? 1 : 0)}-03-21` });
+  if (i === PAST) for (let k = 0; k < PAST + 300; k++) { const h = plus(d, k); if (holiday(h)) await boss.post('/api/holidays', { name: holiday(h), from: h, to: h }); }
+  if (i === 12) { const m = [-11, -10, -9, -8].map((n) => plus(T, n)).find((x) => week(x) !== 7 && !holiday(x) && !holiday(plus(x, 1))); const g = groups.find((g) => g.days.includes(week(m))); const slot = { day: plus(m, 1), start: '18:00', end: '19:30', room_id: rooms[3] }; await boss.post(`/api/groups/${g.id}/moves`, { dry: false, items: [{ from: m, ...slot }], reason: "O'qituvchi seminarda" }); g.moved = m; }
 
   // Lidlar
   for (let k = chance(0.55) ? int(1, 2) : 0; k > 0; k--) {
@@ -137,7 +136,7 @@ for (let i = PAST; i >= 0; i--) {
   if (dom === 5) { const m = month(plus(d, -10)); for (const w of (await boss.get(`/api/wages?month=${m}`)) ?? []) if (w.now.kind && !w.now.closed && w.now.amount > 0) { const bonus = chance(0.3); await boss.post(`/api/wages/${w.id}/close`, { month: m, amount: w.now.amount, extra: bonus ? 200000 : 0, note: bonus ? "Yaxshi natija uchun" : '' }); await boss.post(`/api/wages/${w.id}/pay`, { amount: w.now.amount + (bonus ? 200000 : 0), branch_id: branch, cash: false, day: d, month: m, note: '', key: key() }); } }
 
   // Darslar
-  clock(d, '18:00'); if (d !== HOLIDAY) await Promise.all(groups.map(async (g) => {
+  clock(d, '18:00'); if (!holiday(d)) await Promise.all(groups.map(async (g) => {
     if (!g.days.includes(week(d)) || g.moved === d || (last && g.start > now().toISOString().slice(11, 16))) return;
     const j = await g.t.get(`/api/groups/${g.id}/journal?from=${d}&to=${d}`); if (!j?.days.some((x) => x.day === d)) return;
     const here = j.pupils.filter((p) => p.from <= d && (!p.to || p.to > d) && !p.pauses.some((x) => x.from <= d && d <= x.to)).map((p) => ({ e: p.enroll_id, p: pupils.find((x) => x.id === p.student_id) ?? { good: 0.95, wit: 0.75 } })); if (!here.length) return;
