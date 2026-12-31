@@ -618,6 +618,25 @@ pub struct StaffStat {
     pub notes: u64,
     pub moves: u64,
 }
+/// Bitta manba yoki reklamadan kelganlar qayergacha yetgan.
+#[derive(Default, Serialize, ToSchema)]
+pub struct CameStat {
+    /// Reklamada bo'sh
+    pub source_id: Option<i64>,
+    /// Manbada bo'sh
+    pub ad: String,
+    pub leads: u64,
+    /// Sinov darsiga yetgan
+    pub trial: u64,
+    pub won: u64,
+}
+impl CameStat {
+    fn add(&mut self, trial: bool, won: bool) {
+        self.leads += 1;
+        self.trial += u64::from(trial);
+        self.won += u64::from(won);
+    }
+}
 #[derive(Serialize, ToSchema)]
 pub struct LeadStats {
     pub total: u64,
@@ -625,6 +644,10 @@ pub struct LeadStats {
     /// Rad etishdan tashqari, tartibi bilan
     pub stages: Vec<StageStat>,
     pub rejects: Vec<RejectStat>,
+    /// Ko'p lid bergani oldinda
+    pub sources: Vec<CameStat>,
+    /// Forma havolasidagi reklama nomi bo'yicha
+    pub ads: Vec<CameStat>,
     /// Lidlarni o'zgartira oladigan xodimga
     pub staff: Vec<StaffStat>,
 }
@@ -643,7 +666,7 @@ pub async fn lead_stats(
     let list = list.all(&s.db).await?;
     let ids = lead::Entity::find().select_only().column(lead::Column::Id);
     let events = lead_event::Entity::find()
-        .filter(lead_event::Column::LeadId.in_subquery(ids.filter(only).into_query()))
+        .filter(lead_event::Column::LeadId.in_subquery(ids.filter(only.clone()).into_query()))
         .order_by_asc(lead_event::Column::Id)
         .all(&s.db)
         .await?;
@@ -713,6 +736,38 @@ pub async fn lead_stats(
             }
         }
     }
+    let trial = stages.iter().find(|x| x.key.as_deref() == Some("trial"));
+    let trial = trial.map_or(usize::MAX, |x| place(x.id));
+    let mut sources: BTreeMap<i64, CameStat> = BTreeMap::new();
+    for l in &list {
+        let one = sources.entry(l.source_id).or_default();
+        one.source_id = Some(l.source_id);
+        one.add(far[&l.id] >= trial, is(l.stage_id, "student"));
+    }
+    let ids = lead::Entity::find().select_only().column(lead::Column::Id);
+    let named: Vec<(String, i64)> = form_sent::Entity::find()
+        .select_only()
+        .columns([form_sent::Column::Ad, form_sent::Column::LeadId])
+        .filter(form_sent::Column::Ad.ne(""))
+        .filter(form_sent::Column::LeadId.in_subquery(ids.filter(only).into_query()))
+        .distinct()
+        .into_tuple()
+        .all(&s.db)
+        .await?;
+    let mut ads: BTreeMap<String, CameStat> = BTreeMap::new();
+    for (ad, id) in named {
+        let Some(l) = list.iter().find(|l| l.id == id) else {
+            continue;
+        };
+        let one = ads.entry(ad.clone()).or_default();
+        one.ad = ad;
+        one.add(far[&id] >= trial, is(l.stage_id, "student"));
+    }
+    let most = |all: Vec<CameStat>| {
+        let mut all = all;
+        all.sort_by_key(|x| std::cmp::Reverse(x.leads));
+        all
+    };
     let mut rejects: Vec<_> = why
         .into_iter()
         .map(|(reject_id, n)| RejectStat { reject_id, n })
@@ -730,6 +785,8 @@ pub async fn lead_stats(
         rejected: list.iter().filter(|l| is(l.stage_id, "rejected")).count() as u64,
         stages: path.iter().enumerate().map(stage).collect(),
         rejects,
+        sources: most(sources.into_values().collect()),
+        ads: most(ads.into_values().collect()),
         staff,
     }))
 }

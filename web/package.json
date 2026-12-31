@@ -8,6 +8,9 @@
     "check": "bun src/lib.check.ts",
     "build": "tsc --noEmit && vite build"
   },
+  "overrides": {
+    "js-yaml": "^4.3.3"
+  },
   "dependencies": {
     "@fingerprintjs/fingerprintjs": "^5.3.0",
     "@fontsource-variable/inter": "^5.3.2",

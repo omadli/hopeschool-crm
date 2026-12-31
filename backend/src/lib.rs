@@ -164,6 +164,7 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(form::forms, form::create_form))
         .routes(routes!(form::update_form))
         .routes(routes!(form::archive_form))
+        .routes(routes!(form::form_answers))
         .routes(routes!(lead::merge_leads))
         .routes(routes!(lead::lead_one, lead::update_lead))
         .routes(routes!(lead::archive_lead))

@@ -887,6 +887,45 @@ pub async fn send_form(State(s): State<AppState>, Json(f): Json<SendForm>) -> Re
     Ok(txn.commit().await?)
 }
 
+// --- javoblar tahlili ---
+#[derive(Serialize, ToSchema)]
+pub struct FormAnswer {
+    pub lead_id: i64,
+    pub ad: String,
+    pub at: DateTime<Utc>,
+    pub answers: Vec<Told>,
+}
+/// Bitta formaga kelgan javoblar, yangisi oldinda. Raqam va email faqat ruxsati borga ko'rinadi.
+// ponytail: oxirgi 2000 tasi, ko'paysa sana bo'yicha so'raladi.
+#[utoipa::path(get, path = "/api/forms/{id}/answers", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi", body = Vec<FormAnswer>), (status = 403, description = "Xato", body = ErrorBody), (status = 404, description = "Xato", body = ErrorBody)))]
+pub async fn form_answers(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+) -> Result<Json<Vec<FormAnswer>>, ApiError> {
+    me.need(Area::Marketing, 1)?;
+    me.need(Area::Lidlar, 1)?;
+    let f = find(&s.db, &me, id).await?;
+    let rows = form_sent::Entity::find()
+        .filter(form_sent::Column::FormId.eq(f.id))
+        .order_by_desc(form_sent::Column::Id)
+        .limit(2000)
+        .all(&s.db)
+        .await?;
+    let one = |r: form_sent::Model| FormAnswer {
+        answers: told(&me, &r.answers),
+        lead_id: r.lead_id,
+        ad: r.ad,
+        at: r.at,
+    };
+    Ok(Json(rows.into_iter().map(one).collect()))
+}
+fn told(me: &Me, saved: &str) -> Vec<Told> {
+    let mut all: Vec<Told> = serde_json::from_str(saved).unwrap_or_default();
+    all.retain(|a| me.can(Area::Telefon, 1) || !matches!(a.kind, Ask::Phone | Ask::Email));
+    all
+}
+
 // --- lid kartasida ---
 #[derive(Serialize, ToSchema)]
 pub struct Sent {
@@ -913,16 +952,11 @@ pub(crate) async fn sent_by(
     for f in known.all(db).await? {
         titles.insert(f.id, def_of(&f)?.title);
     }
-    let see = me.can(Area::Telefon, 1);
-    let one = |r: form_sent::Model| {
-        let mut answers: Vec<Told> = serde_json::from_str(&r.answers).unwrap_or_default();
-        answers.retain(|a| see || !matches!(a.kind, Ask::Phone | Ask::Email));
-        Sent {
-            title: titles.get(&r.form_id).cloned().unwrap_or_default(),
-            ad: r.ad,
-            at: r.at,
-            answers,
-        }
+    let one = |r: form_sent::Model| Sent {
+        title: titles.get(&r.form_id).cloned().unwrap_or_default(),
+        answers: told(me, &r.answers),
+        ad: r.ad,
+        at: r.at,
     };
     Ok(rows.into_iter().map(one).collect())
 }

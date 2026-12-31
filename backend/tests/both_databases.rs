@@ -5171,6 +5171,59 @@ async fn forms(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
     assert_eq!(status, OK, "{own}");
     assert_eq!(row(&mut far, &own).await["def"]["branch_id"], s.here);
 
+    // Javoblar tahlili: lidlarni ko'rmaydigan marketolog ism va raqamlarni ham ko'rmaydi.
+    let answers = format!("{put}/answers");
+    let (status, got) = owner.get(&answers).await;
+    assert_eq!(status, OK, "{got}");
+    let all = got.as_array().unwrap();
+    assert!(
+        all.iter()
+            .any(|x| x["ad"] == "qish" && x["answers"].to_string().contains("Ertalab")),
+        "{got}"
+    );
+    assert_eq!(
+        (clerk.get(&answers).await.0, far.get(&answers).await.0),
+        (NO, NO)
+    );
+    let can = json!({"marketing": 2, "lidlar": 1});
+    let mut blind = hire(
+        apps,
+        owner,
+        "Raqamsiz marketing",
+        "971119983",
+        can,
+        &Value::Null,
+    )
+    .await;
+    let (status, got) = blind.get(&answers).await;
+    assert_eq!(status, OK, "{got}");
+    assert!(
+        got.to_string().contains("Ertalab") && !got.to_string().contains("983330001"),
+        "{got}"
+    );
+
+    // Manba va reklama bo'yicha: bitta lid ikki marta yozilsa ham reklamada bitta.
+    let (_, stats) = owner.get("/api/leads/stats").await;
+    let sum: u64 = stats["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["leads"].as_u64().unwrap())
+        .sum();
+    assert_eq!(json!(sum), stats["total"], "{stats}");
+    let mut ads = stats["ads"].as_array().unwrap().iter();
+    let winter = ads.find(|x| x["ad"] == "qish").unwrap()["leads"]
+        .as_u64()
+        .unwrap();
+    let mut people: Vec<_> = all
+        .iter()
+        .filter(|x| x["ad"] == "qish")
+        .map(|x| x["lead_id"].as_i64())
+        .collect();
+    people.sort();
+    people.dedup();
+    assert!(winter >= 1 && winter <= people.len() as u64, "{stats}");
+
     let shut = format!("{put}/archive");
     assert_eq!(
         owner.send("POST", &shut, json!({"archived": true})).await.0,

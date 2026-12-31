@@ -155,6 +155,28 @@ export const Came = {
   kelmadi: 'kelmadi',
 } as const;
 
+/**
+ * Bitta manba yoki reklamadan kelganlar qayergacha yetgan.
+ */
+export interface CameStat {
+  /** Manbada bo'sh */
+  ad: string;
+  /** @minimum 0 */
+  leads: number;
+  /**
+     * Reklamada bo'sh
+     * @nullable
+     */
+  source_id?: number | null;
+  /**
+     * Sinov darsiga yetgan
+     * @minimum 0
+     */
+  trial: number;
+  /** @minimum 0 */
+  won: number;
+}
+
 export interface CancelForm {
   reason: string;
 }
@@ -577,6 +599,23 @@ export interface Finance {
   months: MonthMoney[];
   /** Filial tanlanganda: o'sha oydagi umumiy xarajat, hisobga kirmagan */
   shared: number;
+}
+
+/**
+ * Lid kartasida turadigan javob. Savol keyin o'zgarsa ham o'zgarmaydi.
+ */
+export interface Told {
+  id: string;
+  kind: Ask;
+  label: string;
+  text: string;
+}
+
+export interface FormAnswer {
+  ad: string;
+  answers: Told[];
+  at: string;
+  lead_id: number;
 }
 
 /**
@@ -1037,16 +1076,6 @@ export interface LeadEvent {
   who: string;
 }
 
-/**
- * Lid kartasida turadigan javob. Savol keyin o'zgarsa ham o'zgarmaydi.
- */
-export interface Told {
-  id: string;
-  kind: Ask;
-  label: string;
-  text: string;
-}
-
 export interface Sent {
   ad: string;
   answers: Told[];
@@ -1223,9 +1252,13 @@ export interface StageStat {
 }
 
 export interface LeadStats {
+  /** Forma havolasidagi reklama nomi bo'yicha */
+  ads: CameStat[];
   /** @minimum 0 */
   rejected: number;
   rejects: RejectStat[];
+  /** Ko'p lid bergani oldinda */
+  sources: CameStat[];
   /** Lidlarni o'zgartira oladigan xodimga */
   staff: StaffStat[];
   /** Rad etishdan tashqari, tartibi bilan */
@@ -4886,6 +4919,108 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUpdateFormMutationOptions(options), queryClient);
     }
+
+export const getFormAnswersUrl = (id: number,) => {
+
+
+
+
+  return `/api/forms/${id}/answers`
+}
+
+/**
+ * @summary Bitta formaga kelgan javoblar, yangisi oldinda. Raqam va email faqat ruxsati borga ko'rinadi.
+ */
+export const formAnswers = async (id: number, options?: Parameters<typeof http>[1]): Promise<FormAnswer[]> => {
+
+  return http<FormAnswer[]>(getFormAnswersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getFormAnswersQueryKey = (id: number,) => {
+    const queryKey = [
+    `/api/forms/${id}/answers`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof formAnswers>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getFormAnswersQueryOptions = <TData = Awaited<ReturnType<typeof formAnswers>>, TError = ErrorType<ErrorBody>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof formAnswers>>, TError, TData>>, request?: SecondParameter<typeof http>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFormAnswersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof formAnswers>>> = ({ signal }) => formAnswers(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof formAnswers>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof formAnswers>>, TError> }
+}
+
+export type FormAnswersQueryResult = NonNullable<Awaited<ReturnType<typeof formAnswers>>>
+export type FormAnswersQueryError = ErrorType<ErrorBody>
+
+
+/** @summary Bitta formaga kelgan javoblar, yangisi oldinda. Raqam va email faqat ruxsati borga ko'rinadi. */
+export function useFormAnswers<TData = Awaited<ReturnType<typeof formAnswers>>, TError = ErrorType<ErrorBody>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof formAnswers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof formAnswers>>,
+          TError,
+          Awaited<ReturnType<typeof formAnswers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof formAnswers>>, TError> }
+/** @summary Bitta formaga kelgan javoblar, yangisi oldinda. Raqam va email faqat ruxsati borga ko'rinadi. */
+export function useFormAnswers<TData = Awaited<ReturnType<typeof formAnswers>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof formAnswers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof formAnswers>>,
+          TError,
+          Awaited<ReturnType<typeof formAnswers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof formAnswers>>, TError> }
+/** @summary Bitta formaga kelgan javoblar, yangisi oldinda. Raqam va email faqat ruxsati borga ko'rinadi. */
+export function useFormAnswers<TData = Awaited<ReturnType<typeof formAnswers>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof formAnswers>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof formAnswers>>, TError> }
+/** @summary Bitta formaga kelgan javoblar, yangisi oldinda. Raqam va email faqat ruxsati borga ko'rinadi. */
+export function useFormAnswers<TData = Awaited<ReturnType<typeof formAnswers>>, TError = ErrorType<ErrorBody>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof formAnswers>>, TError, TData>>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof formAnswers>>, TError> } {
+
+  const queryOptions = getFormAnswersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof formAnswers>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getArchiveFormUrl = (id: number,) => {
 

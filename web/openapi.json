@@ -1562,6 +1562,58 @@
         }
       }
     },
+    "/api/forms/{id}/answers": {
+      "get": {
+        "summary": "Bitta formaga kelgan javoblar, yangisi oldinda. Raqam va email faqat ruxsati borga ko'rinadi.",
+        "operationId": "form_answers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FormAnswer"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/forms/{id}/archive": {
       "post": {
         "operationId": "archive_form",
@@ -7241,6 +7293,46 @@
           "kelmadi"
         ]
       },
+      "CameStat": {
+        "type": "object",
+        "description": "Bitta manba yoki reklamadan kelganlar qayergacha yetgan.",
+        "required": [
+          "ad",
+          "leads",
+          "trial",
+          "won"
+        ],
+        "properties": {
+          "ad": {
+            "type": "string",
+            "description": "Manbada bo'sh"
+          },
+          "leads": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "source_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Reklamada bo'sh"
+          },
+          "trial": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sinov darsiga yetgan",
+            "minimum": 0
+          },
+          "won": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "CancelForm": {
         "type": "object",
         "required": [
@@ -8362,6 +8454,34 @@
             "type": "integer",
             "format": "int64",
             "description": "Filial tanlanganda: o'sha oydagi umumiy xarajat, hisobga kirmagan"
+          }
+        }
+      },
+      "FormAnswer": {
+        "type": "object",
+        "required": [
+          "lead_id",
+          "ad",
+          "at",
+          "answers"
+        ],
+        "properties": {
+          "ad": {
+            "type": "string"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Told"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lead_id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -9576,9 +9696,18 @@
           "rejected",
           "stages",
           "rejects",
+          "sources",
+          "ads",
           "staff"
         ],
         "properties": {
+          "ads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameStat"
+            },
+            "description": "Forma havolasidagi reklama nomi bo'yicha"
+          },
           "rejected": {
             "type": "integer",
             "format": "int64",
@@ -9589,6 +9718,13 @@
             "items": {
               "$ref": "#/components/schemas/RejectStat"
             }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameStat"
+            },
+            "description": "Ko'p lid bergani oldinda"
           },
           "staff": {
             "type": "array",
