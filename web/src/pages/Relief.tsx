@@ -1,9 +1,9 @@
 // Chegirma va muzlatish. Summani server hisoblaydi, oynadagisi faqat taxminiy ko'rsatish.
 import { ActionIcon, Badge, Button, Group as Row, Menu, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { IconArchive, IconArrowBackUp, IconDiscount2, IconDots, IconDownload, IconPlayerStop, IconPlus, IconSnowflake } from '@tabler/icons-react';
-import { keepPreviousData } from '@tanstack/react-query';
+import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { useState } from 'react';
-import { createDiscount, createPause, type DiscountRow, discounts, endPause, type EnrollRow, type GroupRow, type Pause, stopDiscount, type StudentRow, useDiscounts, useLists, useStudentOne } from '../api.gen';
+import { createDiscount, createPause, type DiscountRow, discounts, endPause, type EnrollRow, type GroupRow, lookup, type Pause, stopDiscount, type StudentRow, useDiscounts, useLists, useStudentOne } from '../api.gen';
 import { addDays, addMonths, dayText, monthText, num, today, useMine, useMyGroups, useSave } from '../lib';
 import { Day, GroupTag } from '../study';
 import { Card, Empty, Face, Fail, Form, Head, Line, Load, Pages, Search, Sheet, useQuery } from '../ui';
@@ -97,10 +97,15 @@ export function EnrollMore({ s, e, g }: { s: StudentRow; e: EnrollRow; g: GroupR
     </>
   );
 }
-/** O'quvchi sahifasidagi amaldagi chegirmalari. */
-export function StudentDiscounts({ student, group }: { student: number; group: number }) {
+/** O'quvchi sahifasidagi amaldagi chegirmalari. Yo'q bo'lsa va aka-ukasi ham o'qisa, eslatib qo'yadi. */
+export function StudentDiscounts({ s, group, trial }: { s: StudentRow; group: number; trial: boolean }) {
+  const { can } = useMine(); const student = s.id; const [open, setOpen] = useState(false); const phone = s.parent_phone;
+  const kin = useRequest({ queryKey: ['lookup', phone], queryFn: () => lookup({ phone: phone! }), enabled: !!phone && !trial && can('chegirma') && can('oquvchilar', 2) }).data?.filter((x) => x.id !== s.id && !x.archived && x.groups.length > 0) ?? [];
   const list = useDiscounts({ student, over: false }).data?.rows.filter((d) => d.group_id === group); const kinds = useKinds('discounts');
-  return <>{list?.map((d) => <Text key={d.id} size="sm" mt={4}>Chegirma {size(d)}: {kinds.of(d.kind_id)?.name}. {span(d)}</Text>)}</>;
+  return <>{list?.map((d) => <Text key={d.id} size="sm" mt={4}>Chegirma {size(d)}: {kinds.of(d.kind_id)?.name}. {span(d)}</Text>)}
+    {list?.length === 0 && kin.length > 0 && <Text size="sm" mt={4}>Shu oiladan {kin.map((x) => x.name).join(', ')} ham o'qiydi. <button type="button" className="link" onClick={() => setOpen(true)}>Chegirma berish</button></Text>}
+    {open && <DiscountSheet student={s} group={group} onClose={() => setOpen(false)} />}
+  </>;
 }
 
 function DiscountLine({ d }: { d: DiscountRow }) {

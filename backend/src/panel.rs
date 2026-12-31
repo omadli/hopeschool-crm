@@ -21,6 +21,7 @@ const GRADES: &str = "Baholar";
 const TASKS: &str = "Uyga vazifa";
 const PAY: &str = "To'lov";
 const LESSONS: &str = "Bugungi darslar";
+const WAGE: &str = "Maoshim";
 const CABINET: &str = "Kabinet";
 const PARENT: &str = "Ota-onasiman";
 const PUPIL: &str = "O'zim o'qiyman";
@@ -72,6 +73,13 @@ impl Person {
             r.key.as_deref() == Some("owner") || sees(Area::Guruhlar) || sees(Area::Davomat)
         })
     }
+    /// Stavkasi bor va maoshini saytda ham ko'ra oladigan xodim.
+    fn paid(&self) -> Option<&staff::Model> {
+        let (w, r) = self.worker.as_ref()?;
+        let sees = r.key.as_deref() == Some("owner")
+            || parse_can(&r.can).get(&Area::Maosh).is_some_and(|v| *v >= 1);
+        (sees && w.pay_kind.is_some()).then_some(w)
+    }
     pub fn menu(&self) -> Value {
         let mut rows = vec![];
         if !self.kids.is_empty() {
@@ -81,8 +89,15 @@ impl Person {
         if self.kids.iter().any(|k| k.parent) {
             rows.push(vec![key('💰', PAY)]);
         }
+        let mut work = vec![];
         if self.schedule().is_some() {
-            rows.push(vec![key('📚', LESSONS)]);
+            work.push(key('📚', LESSONS));
+        }
+        if self.paid().is_some() {
+            work.push(key('💰', WAGE));
+        }
+        if !work.is_empty() {
+            rows.push(work);
         }
         rows.push(vec![blue(key('🔐', CABINET)), key('ℹ', ABOUT)]);
         json!({"keyboard": rows, "resize_keyboard": true, "is_persistent": true})
@@ -180,6 +195,9 @@ impl Person {
     ) -> Result<Option<String>, DbErr> {
         if let (true, Some((w, r))) = (is(button, LESSONS), self.schedule()) {
             return lessons(db, w, r).await.map(Some);
+        }
+        if let (true, Some(w)) = (is(button, WAGE), self.paid()) {
+            return crate::wage::told(db, w).await.map(Some);
         }
         let writers: [(&str, Write); 5] = [
             (PLAN, plan),
@@ -495,8 +513,8 @@ pub async fn about<C: ConnectionTrait>(db: &C) -> Result<String, DbErr> {
     Ok(short(&text, 3900))
 }
 pub(crate) fn money(n: i64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
+    let digits = n.abs().to_string();
+    let mut out = String::from(if n < 0 { "-" } else { "" });
     for (i, d) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(' ');
@@ -508,6 +526,6 @@ pub(crate) fn money(n: i64) -> String {
 
 #[test]
 fn money_is_grouped() {
-    let got = [0, 950, 300_000, 1_250_000].map(money);
-    assert_eq!(got, ["0", "950", "300 000", "1 250 000"]);
+    let got = [0, 950, 300_000, -1_250_000].map(money);
+    assert_eq!(got, ["0", "950", "300 000", "-1 250 000"]);
 }

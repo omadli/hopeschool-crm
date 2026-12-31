@@ -58,3 +58,20 @@ test("muzlatilgan o'quvchiga davomat ham, pul ham yozilmaydi", async ({ page }) 
   await expect(page.getByText('gacha muzlatilgan')).toBeHidden();
   expect((await charge()).lessons).toBe(before);
 });
+
+test("aka-ukasi ham o'qisa, chegirma eslatiladi", async ({ page }) => {
+  const s = await school(page); const [kid, other] = s.pupils;
+  await must(page, 'POST', '/api/students', { name: `Ukasi ${s.t}`, phone: '', parent_name: '', parent_phone: kid.parent_phone, group_id: s.group.id, trial: false });
+  await page.goto(`/oquvchilar/${other.id}`);
+  await expect(page.getByRole('heading', { name: other.name })).toBeVisible();
+  await expect(page.getByText('Shu oiladan')).toHaveCount(0);
+  await page.goto(`/oquvchilar/${kid.id}`);
+  const offer = page.getByText(`Shu oiladan Ukasi ${s.t} ham o'qiydi`);
+  await expect(offer).toBeVisible(); await fits(page);
+  await offer.getByRole('button', { name: 'Chegirma berish' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Chegirma berish' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText(/Chegirma 10%/)).toBeVisible();
+  await expect(offer).toHaveCount(0);
+});

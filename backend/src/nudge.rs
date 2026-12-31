@@ -3,14 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
-use sea_orm::{Condition, DatabaseConnection, DbErr, QueryOrder, QuerySelect, entity::prelude::*};
+use sea_orm::{
+    Condition, DatabaseConnection, DbErr, QueryOrder, QuerySelect, QueryTrait, entity::prelude::*,
+};
 use serde_json::Value;
 
 use crate::{
     auth::{Area, parse_can},
     bot::{Bot, Fail, get, put},
     entity::{
-        branch, chat, enroll, expense, lead, list_item, mark, receipt, role, staff, student,
+        branch, chat, enroll, expense, lead, list_item, mark, pause, receipt, role, staff, student,
         study_group,
     },
     groups, journal,
@@ -220,25 +222,7 @@ pub async fn tills(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
     let open = open_tills(db).await?;
     let mut letters: BTreeMap<i64, Vec<String>> = BTreeMap::new();
     if !open.is_empty() {
-        let roles = role::Entity::find().all(db).await?;
-        let roles: BTreeMap<i64, role::Model> = roles.into_iter().map(|r| (r.id, r)).collect();
-        let people = staff::Entity::find()
-            .filter(staff::Column::ArchivedAt.is_null())
-            .all(db)
-            .await?;
-        let (mut owners, mut clerks) = (vec![], vec![]);
-        for p in &people {
-            let Some(r) = roles.get(&p.role_id) else {
-                continue;
-            };
-            let owner = r.key.as_deref() == Some("owner");
-            let closes = parse_can(&r.can).get(&Area::Kassa).is_some_and(|v| *v >= 2);
-            if owner || closes {
-                let chats = notice::staff_chats(db, p.id).await?;
-                let list = if owner { &mut owners } else { &mut clerks };
-                list.extend(chats.into_iter().map(|c| (c, p.branch_id)));
-            }
-        }
+        let (owners, clerks) = keepers(db, Area::Kassa, 2).await?;
         for (b, t) in &open {
             let here = |own: &Option<i64>| own.is_none_or(|x| x == b.id);
             let mut to: BTreeSet<i64> = clerks.iter().filter(|c| here(&c.1)).map(|c| c.0).collect();
@@ -261,6 +245,131 @@ pub async fn tills(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
         );
         let page = bot.open("Kassani yopish", "/kassa");
         send(db, bot, to, &[(key, today)], &text, page, now).await?;
+    }
+    put(db, DONE, today).await
+}
+
+/// Xodimning chati va filiali. Filiali bo'sh bo'lsa, hammasiga qaraydi.
+type Desk = (i64, Option<i64>);
+/// Botga ulangan rahbarlar va shu ruxsati bor boshqa xodimlar.
+async fn keepers(
+    db: &DatabaseConnection,
+    area: Area,
+    level: u8,
+) -> Result<(Vec<Desk>, Vec<Desk>), DbErr> {
+    let roles = role::Entity::find().all(db).await?;
+    let roles: BTreeMap<i64, role::Model> = roles.into_iter().map(|r| (r.id, r)).collect();
+    let people = staff::Entity::find()
+        .filter(staff::Column::ArchivedAt.is_null())
+        .all(db)
+        .await?;
+    let (mut owners, mut clerks) = (vec![], vec![]);
+    for p in &people {
+        let Some(r) = roles.get(&p.role_id) else {
+            continue;
+        };
+        let owner = r.key.as_deref() == Some("owner");
+        if owner || parse_can(&r.can).get(&area).is_some_and(|v| *v >= level) {
+            let chats = notice::staff_chats(db, p.id).await?;
+            let list = if owner { &mut owners } else { &mut clerks };
+            list.extend(chats.into_iter().map(|c| (c, p.branch_id)));
+        }
+    }
+    Ok((owners, clerks))
+}
+
+/// Muzlatishning oxirgi kuni ertaga: ota-onaga va filialda muzlatadigan xodimga (bo'lmasa rahbarga).
+pub async fn thaws(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
+    const DONE: &str = "eslatma:muzlatish";
+    let (day, time) = tashkent(now);
+    let today = stamp(day);
+    if !("10:00".."20:00").contains(&time.as_str()) || get(db, DONE).await? == Some(today) {
+        return Ok(());
+    }
+    let (last, back) = (day + Days::new(1), day + Days::new(2));
+    // Ketma-ket yana muzlatilgan bo'lsa, hali qaytmaydi.
+    let longer = pause::Entity::find()
+        .select_only()
+        .column(pause::Column::EnrollId)
+        .filter(pause::Column::FromDay.eq(back))
+        .into_query();
+    let ends = pause::Entity::find()
+        .select_only()
+        .column(pause::Column::EnrollId)
+        .filter(pause::Column::ToDay.eq(last))
+        .into_query();
+    let rows = enroll::Entity::find()
+        .filter(enroll::Column::Id.in_subquery(ends))
+        .filter(enroll::Column::Id.not_in_subquery(longer))
+        .filter(enroll::Column::ToDay.is_null())
+        .order_by_asc(enroll::Column::Id)
+        .all(db)
+        .await?;
+    let mut letters: Vec<(i64, &str, String)> = vec![];
+    if !rows.is_empty() {
+        let kids = student::Entity::find()
+            .filter(student::Column::Id.is_in(rows.iter().map(|e| e.student_id)))
+            .filter(student::Column::ArchivedAt.is_null())
+            .all(db)
+            .await?;
+        let rooms = study_group::Entity::find()
+            .filter(study_group::Column::Id.is_in(rows.iter().map(|e| e.group_id)))
+            .all(db)
+            .await?;
+        let phones = kids.iter().filter_map(|k| k.parent_phone.as_deref());
+        let chats = chat::Entity::find()
+            .filter(chat::Column::Phone.is_in(phones))
+            .filter(chat::Column::OffAt.is_null())
+            .all(db)
+            .await?;
+        let (owners, clerks) = keepers(db, Area::Muzlat, 1).await?;
+        let from = day_text(back);
+        let mut staff: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+        let mut parents: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+        for e in &rows {
+            let kid = kids.iter().find(|k| k.id == e.student_id);
+            let group = rooms.iter().find(|g| g.id == e.group_id);
+            let (Some(k), Some(g)) = (kid, group) else {
+                continue;
+            };
+            for c in chats
+                .iter()
+                .filter(|c| k.parent_phone.as_ref() == Some(&c.phone))
+            {
+                let text = format!("{}\n📚 {}", whose(&k.name, true), g.name);
+                parents.entry(c.telegram_id).or_default().push(text);
+            }
+            let here = |d: &&Desk| d.1.is_none_or(|b| b == g.branch_id);
+            let mut to: BTreeSet<i64> = clerks.iter().filter(here).map(|d| d.0).collect();
+            if to.is_empty() {
+                to = owners.iter().map(|d| d.0).collect();
+            }
+            for c in to {
+                let line = format!("👤 {}, {}", k.name, g.name);
+                staff.entry(c).or_default().push(line);
+            }
+        }
+        for (to, lines) in parents {
+            let text = format!(
+                "{BOLD}🔔 Darslar yana boshlanadi\n{}\n📆 {from} kunidan kutamiz",
+                lines.join("\n")
+            );
+            letters.push((to, "muz", text));
+        }
+        for (to, lines) in staff {
+            let text = format!(
+                "{BOLD}🔔 Muzlatish tugayapti\n\n{}\n\n📆 {from} kunidan yana davomat va to'lov hisoblanadi.",
+                lines.join("\n")
+            );
+            letters.push((to, "muz-ish", text));
+        }
+    }
+    for (to, kind, text) in letters {
+        let key = format!("{kind}:{to}");
+        if get(db, &key).await? == Some(today) {
+            continue;
+        }
+        send(db, bot, to, &[(key, today)], &text, None, now).await?;
     }
     put(db, DONE, today).await
 }

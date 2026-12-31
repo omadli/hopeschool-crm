@@ -986,6 +986,11 @@ export interface JoinForm {
   group_id?: number | null;
   /** Lidning raqami ota-onasiniki: bolaning o'z telefoni yo'q */
   parents?: boolean;
+  /**
+     * Shu raqamdagi bor o'quvchi. Bo'sh: yangi karta (ismi ham bir xil bo'lsa, borining o'zi)
+     * @nullable
+     */
+  student_id?: number | null;
   trial: boolean;
 }
 

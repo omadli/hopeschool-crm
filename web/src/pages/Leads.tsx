@@ -97,21 +97,24 @@ export function Extras({ v, lead, people, put, disabled }: { v: Pick<LeadForm, '
 
 function JoinSheet({ lead, trial, onClose }: { lead: LeadRow; trial: boolean; onClose: () => void }) {
   const card = useLeadOne(lead.id); const { live, of } = useMyGroups(); const save = useSave(); const [gid, setGid] = useState<number>(); const [whose, setWhose] = useState('self');
+  const { can } = useMine(); const [kid, setKid] = useState<number>(); const asks = !lead.student_id && !!lead.phone && can('oquvchilar', 2);
+  const own = useRequest({ queryKey: ['lookup', lead.phone], queryFn: () => lookup({ phone: lead.phone! }), enabled: asks, staleTime: 0 }).data?.filter((x) => !x.archived) ?? []; const known = own.find((x) => x.id === kid);
   const groups = live.filter((g) => !lead.branch_id || g.branch_id === lead.branch_id);
   return (
     <Sheet opened onClose={onClose} title={`${lead.name}: ${trial ? 'sinov darsiga yozish' : "o'qishga qabul qilish"}`}>
       <Load of={card}>{(c) => {
-        const tried = trial ? undefined : c.groups.find((g) => g.trial); const busy = c.groups.map((g) => g.group_id);
-        const submit = () => (!tried && !gid ? save.setError('Guruhni tanlang') : save.run(() => joinLead(lead.id, { group_id: tried ? null : gid, trial, parents: whose === 'parent' }), trial ? `${lead.name} sinov darsiga yozildi` : `${lead.name} o'qishga qabul qilindi`, onClose));
+        const tried = trial ? undefined : c.groups.find((g) => g.trial); const busy = [...c.groups.map((g) => g.group_id), ...(known?.groups ?? [])];
+        const submit = () => (!tried && !gid ? save.setError('Guruhni tanlang') : save.run(() => joinLead(lead.id, { group_id: tried ? null : gid, trial, parents: whose === 'parent', student_id: kid ?? null }), trial ? `${lead.name} sinov darsiga yozildi` : `${lead.name} o'qishga qabul qilindi`, onClose));
         return (
           <Form save={save} submit={submit} label={trial ? 'Yozish' : 'Qabul qilish'} hide={!tried && !groups.length}>
+            {own.length > 0 && !tried && <div role="group" aria-label="Kim o'qiydi"><Text size="sm" fw={500} mb={6}>Bu raqamda o'quvchi bor. Kim o'qiydi?</Text><Row gap={8}>{[...own, { id: undefined, name: `Yangi: ${lead.name}` }].map((x) => <button key={x.id ?? 0} type="button" className="chip" aria-pressed={kid === x.id} onClick={() => { setKid(x.id); setGid(undefined); }}>{x.name}</button>)}</Row></div>}
             {tried ? <Text size="sm">«{of(tried.group_id)?.name}» guruhida sinovda. Qabul qilinsa, bugundan pul hisoblanadi.</Text>
               : !groups.length ? <Empty>Bu filialda guruh yo'q</Empty>
               : <Stack gap={8} role="group" aria-label="Guruh">{groups.map((g) => (
                 <button key={g.id} type="button" className="moveline choose" aria-pressed={gid === g.id} disabled={busy.includes(g.id)} onClick={() => { save.setError(''); setGid(g.id); }}>
                   <GroupTag g={g} /><Text size="xs" c="dimmed" mt={2}>{daysText(g.plan.days)}, {g.plan.start}. {g.teacher}{busy.includes(g.id) ? ". Shu guruhda o'qiyapti" : ''}</Text>
                 </button>))}</Stack>}
-            {!lead.student_id && !lead.parent_phone && groups.length > 0 && <div><Text size="sm" fw={500} mb={6}>Lidning raqami kimniki</Text><SegmentedControl fullWidth aria-label="Lidning raqami kimniki" value={whose} onChange={setWhose} data={[{ value: 'self', label: "O'quvchining o'zi" }, { value: 'parent', label: 'Ota-onasi' }]} /><Text size="xs" c="dimmed" mt={6}>Davomat va to'lov xabarlari ota-ona raqamiga boradi</Text></div>}
+            {!lead.student_id && !kid && !lead.parent_phone && groups.length > 0 && <div><Text size="sm" fw={500} mb={6}>Lidning raqami kimniki</Text><SegmentedControl fullWidth aria-label="Lidning raqami kimniki" value={whose} onChange={setWhose} data={[{ value: 'self', label: "O'quvchining o'zi" }, { value: 'parent', label: 'Ota-onasi' }]} /><Text size="xs" c="dimmed" mt={6}>Davomat va to'lov xabarlari ota-ona raqamiga boradi</Text></div>}
           </Form>
         );
       }}</Load>

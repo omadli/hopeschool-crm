@@ -9144,6 +9144,14 @@
             "type": "boolean",
             "description": "Lidning raqami ota-onasiniki: bolaning o'z telefoni yo'q"
           },
+          "student_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Shu raqamdagi bor o'quvchi. Bo'sh: yangi karta (ismi ham bir xil bo'lsa, borining o'zi)"
+          },
           "trial": {
             "type": "boolean"
           }

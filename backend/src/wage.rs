@@ -57,12 +57,13 @@ struct Part {
     lessons: i64,
     money: i64,
 }
+type Bases = BTreeMap<(i64, NaiveDate, i64), Base>;
 /// (xodim, oy, guruh) bo'yicha. Arxivlangan guruhlar ham kiradi.
 async fn bases<C: ConnectionTrait>(
     db: &C,
     from: NaiveDate,
     end: NaiveDate,
-) -> Result<BTreeMap<(i64, NaiveDate, i64), Base>, DbErr> {
+) -> Result<Bases, DbErr> {
     let sql = "SELECT l.teacher_id AS staff_id, l.group_id, l.day, \
          CAST(COUNT(*) AS BIGINT) AS lessons, CAST(0 AS BIGINT) AS money FROM lesson l \
          WHERE l.day >= $1 AND l.day < $2 AND EXISTS \
@@ -287,6 +288,58 @@ pub struct WagePerson {
     /// Tanlangan oy uchun berilgani, yangisi birinchi
     pub payouts: Vec<Payout>,
 }
+/// Bitta xodimning shu oydan orqaga `count` oyi, hisobning o'zi va berilgan pullari (yangisi birinchi).
+async fn history<C: ConnectionTrait>(
+    db: &C,
+    person: &staff::Model,
+    month: NaiveDate,
+    count: u32,
+) -> Result<(Vec<WageMonth>, Bases, Vec<expense::Model>), DbErr> {
+    let id = person.id;
+    // ponytail: hammanikini yig'ib, bittasini oladi. Yuzlab guruhda sekinlashsa, so'rovga xodim filtri.
+    let mut base = bases(db, month - Months::new(count - 1), month + Months::new(1)).await?;
+    base.retain(|k, _| k.0 == id);
+    let shut = wage::Entity::find().filter(wage::Column::StaffId.eq(id));
+    let shut = shut.all(db).await?;
+    let paid = expense::Entity::find()
+        .filter(expense::Column::PaidTo.eq(id))
+        .order_by_desc(expense::Column::Day)
+        .order_by_desc(expense::Column::Id)
+        .all(db)
+        .await?;
+    let months = (0..count).map(|n| {
+        let m = month - Months::new(n);
+        let own = base.iter().filter(|x| x.0.1 == m).map(|x| x.1);
+        let own = own.fold(Base::default(), |a, b| Base {
+            lessons: a.lessons + b.lessons,
+            money: a.money + b.money,
+        });
+        let shut = shut.iter().find(|w| w.month == m);
+        month_row(person, m, own, shut, paid_of(&paid, id, m))
+    });
+    Ok((months.collect(), base, paid))
+}
+/// Botdagi «Maoshim»: shu oy va o'tgan oy.
+pub async fn told<C: ConnectionTrait>(db: &C, person: &staff::Model) -> Result<String, DbErr> {
+    let (months, ..) = history(db, person, first(today()), 2).await?;
+    let mut text = String::from("\u{1}💰 Maoshim");
+    for m in months.iter().filter(|m| m.kind.is_some()) {
+        text += &format!("\n\n📆 {}", month_text(m.month));
+        text += if m.closed { "" } else { ", hali yopilmagan" };
+        if m.lessons > 0 {
+            text += &format!("\n📚 O'tgan darslari: {} ta", m.lessons);
+        }
+        text += &format!("\n📈 Hisoblandi: {} so'm", money(m.amount));
+        text += &format!("\n✅ Berildi: {} so'm", money(m.paid));
+        let left = m.amount - m.paid;
+        text += &match left {
+            0 => String::new(),
+            1.. => format!("\n💸 Qoldi: {} so'm", money(left)),
+            _ => format!("\n💸 Ortiqcha berilgan: {} so'm", money(-left)),
+        };
+    }
+    Ok(text)
+}
 #[utoipa::path(get, path = "/api/wages/{id}", params(("id" = i64, Path), WageFilter), responses((status = 200, description = "Bajarildi", body = WagePerson), (status = 403, description = "Xato", body = ErrorBody), (status = 404, description = "Xato", body = ErrorBody)))]
 pub async fn wage_one(
     State(s): State<AppState>,
@@ -301,29 +354,7 @@ pub async fn wage_one(
         .one(&s.db)
         .await?;
     let person = person.ok_or(ApiError::NotFound)?;
-    // ponytail: hammanikini yig'ib, bittasini oladi. Yuzlab guruhda sekinlashsa, so'rovga xodim filtri.
-    let mut base = bases(&s.db, month - Months::new(5), month + Months::new(1)).await?;
-    base.retain(|k, _| k.0 == id);
-    let shut = wage::Entity::find().filter(wage::Column::StaffId.eq(id));
-    let shut = shut.all(&s.db).await?;
-    let paid = expense::Entity::find()
-        .filter(expense::Column::PaidTo.eq(id))
-        .order_by_desc(expense::Column::Day)
-        .order_by_desc(expense::Column::Id)
-        .all(&s.db)
-        .await?;
-    let months: Vec<WageMonth> = (0..6)
-        .map(|n| {
-            let m = month - Months::new(n);
-            let own = base.iter().filter(|x| x.0.1 == m).map(|x| x.1);
-            let own = own.fold(Base::default(), |a, b| Base {
-                lessons: a.lessons + b.lessons,
-                money: a.money + b.money,
-            });
-            let shut = shut.iter().find(|w| w.month == m);
-            month_row(&person, m, own, shut, paid_of(&paid, id, m))
-        })
-        .collect();
+    let (months, base, paid) = history(&s.db, &person, month, 6).await?;
     let names: BTreeMap<i64, String> = study_group::Entity::find()
         .filter(study_group::Column::Id.is_in(base.keys().map(|k| k.2)))
         .all(&s.db)

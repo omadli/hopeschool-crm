@@ -251,7 +251,7 @@ export function StudentPage() {
                     <EnrollMore s={s} e={e} g={g} /></Row>
                   </Row>
                   <Text size="sm" c="dimmed" mt={6}>{g.teacher}. {dayText(e.from)}dan{e.to ? ` ${dayText(e.to)}gacha` : ''}</Text>
-                  {can('tolovlar') && !e.to && <StudentDiscounts student={s.id} group={g.id} />}
+                  {can('tolovlar') && !e.to && <StudentDiscounts s={s} group={g.id} trial={e.trial} />}
                 </Card>); })}
               {can('tolovlar') && s.enrolls.length > 0 && <StudentMoney who={s} />}
               {can('davomat') && s.enrolls.length > 0 && <Marks id={s.id} />}
