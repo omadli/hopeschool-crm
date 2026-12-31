@@ -6,7 +6,7 @@ use chrono::{DateTime, Datelike, Days, FixedOffset, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::entity::{group_plan, holiday, lesson_move};
+use crate::entity::{group_plan, holiday, lesson_change, lesson_move};
 
 /// Server UTC'da ishlaydi, markaz esa Toshkentda: yarim tundan 05:00 gacha sana farq qiladi.
 /// Toshkentda shu kun boshlangan payt.
@@ -159,6 +159,8 @@ pub struct Table {
     pub now: String,
     pub classes: Vec<Class>,
     pub moves: Vec<lesson_move::Model>,
+    /// Bekor qilingan va qo'shimcha darslar
+    pub changes: Vec<lesson_change::Model>,
     pub holidays: Vec<holiday::Model>,
     /// Filialdagi ishlayotgan xonalar
     pub rooms: BTreeMap<i64, Vec<i64>>,
@@ -187,10 +189,15 @@ impl Table {
             .iter()
             .find(|m| m.room_id == room && m.to_day >= self.today)
             .and_then(|m| self.class(m.group_id));
+        let mut extra = self.changes.iter().filter(|x| x.extra);
+        let by_extra = extra
+            .find(|x| x.room_id == room && x.day >= self.today)
+            .and_then(|x| self.class(x.group_id));
         self.classes
             .iter()
             .find(plan)
             .or(by_move)
+            .or(by_extra)
             .map(|c| c.name.as_str())
     }
     pub fn holiday(&self, d: NaiveDate) -> Option<&holiday::Model> {
@@ -208,6 +215,18 @@ impl Table {
             .iter()
             .find(|m| m.group_id == class && m.from_day == d)
     }
+    fn change(&self, class: i64, d: NaiveDate, extra: bool) -> Option<&lesson_change::Model> {
+        self.changes
+            .iter()
+            .find(|x| x.group_id == class && x.day == d && x.extra == extra)
+    }
+    /// Shu kungi dars bekor qilingan.
+    pub fn off(&self, class: i64, d: NaiveDate) -> Option<&lesson_change::Model> {
+        self.change(class, d, false)
+    }
+    pub fn extra(&self, class: i64, d: NaiveDate) -> Option<&lesson_change::Model> {
+        self.change(class, d, true)
+    }
     /// Doimiy jadval bo'yicha, ko'chirishlarni hisobga olmay.
     fn planned(&self, c: &Class, d: NaiveDate) -> Option<Slot> {
         let p = c.plan_on(d).filter(|p| p.on(d))?;
@@ -223,15 +242,27 @@ impl Table {
         if let Some(h) = self.held.get(&(c.id, d)) {
             return Some(h.slot.clone());
         }
-        if self.holiday(d).is_some() {
+        if self.holiday(d).is_some() || self.off(c.id, d).is_some() {
             return None;
         }
+        self.set(c, d)
+    }
+    /// Bekor qilinmaganda shu kuni bo'ladigan dars.
+    pub fn set(&self, c: &Class, d: NaiveDate) -> Option<Slot> {
         if let Some(m) = self.move_to(c.id, d) {
             return Some(Slot {
                 day: d,
                 start: m.start.clone(),
                 end: m.end.clone(),
                 room_id: m.room_id,
+            });
+        }
+        if let Some(x) = self.extra(c.id, d) {
+            return Some(Slot {
+                day: d,
+                start: x.start.clone(),
+                end: x.end.clone(),
+                room_id: x.room_id,
             });
         }
         if self.move_from(c.id, d).is_some() {
@@ -292,22 +323,37 @@ impl Table {
         if !self.can_move(c, from) {
             return Some(Text("Bu darsni endi ko'chirib bo'lmaydi".into()));
         }
-        if to.day < self.today {
-            return Some(Text("Yangi kun bugundan oldin bo'lmasin".into()));
-        }
-        if to.day > plus(self.today, 180) {
-            return Some(Text("Ko'pi bilan 6 oy oldinga ko'chiriladi".into()));
-        }
-        if let Some(h) = self.holiday(to.day) {
-            return Some(Text(format!("Bu kun bayram: {}", h.name)));
-        }
-        if to.day != from && self.lesson(c, to.day).is_some() {
-            return Some(Text("Bu kuni guruhning o'z darsi bor".into()));
-        }
         if *to == now {
             return Some(Text(
                 "Hech narsa o'zgarmadi, boshqa kun yoki vaqt tanlang".into(),
             ));
+        }
+        self.place_error(c, Some(from), to)
+    }
+    /// Shu joyga dars qo'yishga nima xalaqit beradi. `from`: dars shu kundan ko'chyapti, berilmasa yangi dars.
+    pub fn place_error(
+        &self,
+        c: &Class,
+        from: Option<NaiveDate>,
+        to: &Slot,
+    ) -> Option<MoveError<'_>> {
+        use MoveError::Text;
+        if to.day < self.today {
+            return Some(Text("Yangi kun bugundan oldin bo'lmasin".into()));
+        }
+        if to.day > plus(self.today, 180) {
+            return Some(Text("Ko'pi bilan 6 oy keyingi kun tanlanadi".into()));
+        }
+        if let Some(h) = self.holiday(to.day) {
+            return Some(Text(format!("Bu kun bayram: {}", h.name)));
+        }
+        if self.off(c.id, to.day).is_some() {
+            return Some(Text(
+                "Bu kungi dars bekor qilingan, avval uni tiklang".into(),
+            ));
+        }
+        if from != Some(to.day) && self.lesson(c, to.day).is_some() {
+            return Some(Text("Bu kuni guruhning o'z darsi bor".into()));
         }
         if self.passed(to) {
             return Some(Text("Bu vaqt o'tib ketgan".into()));
@@ -315,16 +361,19 @@ impl Table {
         Self::busy(c, to, &self.others(c, to.day)).map(MoveError::Busy)
     }
     /// O'qituvchi ham, xona ham bo'sh yaqin kunlar.
-    pub fn free_days(&self, c: &Class, from: NaiveDate, like: &Slot) -> Vec<NaiveDate> {
+    pub fn free_days(&self, c: &Class, from: Option<NaiveDate>, like: &Slot) -> Vec<NaiveDate> {
         (0..21)
             .map(|i| plus(self.today, i))
-            .filter(|d| *d != from)
+            .filter(|d| Some(*d) != from)
             .filter(|d| {
                 let slot = Slot {
                     day: *d,
                     ..like.clone()
                 };
-                self.move_error(c, from, &slot).is_none()
+                match from {
+                    Some(from) => self.move_error(c, from, &slot).is_none(),
+                    None => self.place_error(c, None, &slot).is_none(),
+                }
             })
             .take(5)
             .collect()
@@ -342,7 +391,7 @@ impl Table {
         let days: Vec<_> = (0..21)
             .map(|i| plus(first, i))
             .filter(|d| !taken.contains(d) && self.holiday(*d).is_none())
-            .filter(|d| self.lesson(c, *d).is_none())
+            .filter(|d| self.lesson(c, *d).is_none() && self.off(c.id, *d).is_none())
             .map(|d| (d, self.others(c, d)))
             .collect();
         let fits = |s: &Slot, others: &[(&Class, Slot)], alone: bool| {
@@ -400,6 +449,11 @@ impl Table {
                 "{day} kuniga boshqa dars ko'chirilgan, avval uni qaytaring"
             )));
         }
+        if self.extra(c.id, m.from_day).is_some() {
+            return Some(Text(format!(
+                "{day} kuniga qo'shimcha dars qo'yilgan, avval uni bekor qiling"
+            )));
+        }
         if let Some(h) = self.holiday(m.from_day) {
             return Some(Text(format!("{day} endi bayram: {}", h.name)));
         }
@@ -408,6 +462,20 @@ impl Table {
         }
         let slot = self.planned(c, m.from_day)?;
         Self::busy(c, &slot, &self.others(c, m.from_day)).map(MoveError::Busy)
+    }
+
+    /// Bekor qilingan darsni tiklashga nima xalaqit beradi.
+    pub fn restore_error(&self, x: &lesson_change::Model) -> Option<MoveError<'_>> {
+        use MoveError::Text;
+        if plus(x.day, 14) < self.today {
+            return Some(Text("Bu darsni endi tiklab bo'lmaydi".into()));
+        }
+        if let Some(h) = self.holiday(x.day) {
+            return Some(Text(format!("Bu kun bayram: {}", h.name)));
+        }
+        let c = self.class(x.group_id)?;
+        let slot = self.set(c, x.day).filter(|_| x.day >= self.today)?;
+        Self::busy(c, &slot, &self.others(c, x.day)).map(MoveError::Busy)
     }
 
     /// Guruhning `from` dan keyingi doimiy jadvali va ko'chirilgan darslari boshqalar bilan to'qnashadimi.
@@ -438,10 +506,11 @@ impl Table {
                 }
             }
         }
-        // Bir martalik ko'chirishlar: ikkala tomonniki ham.
-        self.moves
-            .iter()
-            .map(|m| m.to_day)
+        // Bir martalik o'zgarishlar: ikkala tomonniki ham.
+        let extra = self.changes.iter().filter(|x| x.extra).map(|x| x.day);
+        let moved = self.moves.iter().map(|m| m.to_day);
+        moved
+            .chain(extra)
             .filter(|d| *d >= from)
             .find_map(|d| Self::busy(c, &self.lesson(c, d)?, &self.others(c, d)))
     }
@@ -449,6 +518,14 @@ impl Table {
     pub fn plan_error(&self, class: i64, plan: &Plan) -> Option<String> {
         if plan.from < self.today {
             return Some("Yangi jadval bugundan oldin boshlanmasin".into());
+        }
+        let mut extra = self.changes.iter().filter(|x| x.extra);
+        if let Some(x) = extra.find(|x| x.group_id == class && x.day >= plan.from && plan.on(x.day))
+        {
+            return Some(format!(
+                "{} kuniga qo'shimcha dars qo'yilgan, avval uni bekor qiling",
+                day_text(x.day)
+            ));
         }
         self.moves
             .iter()
@@ -536,6 +613,7 @@ mod tests {
                 class(2, 20, plan("2027-01-01", "135", "11:00", "12:30", 1)),
             ],
             moves: vec![],
+            changes: vec![],
             holidays: vec![],
             held: BTreeMap::new(),
             rooms: BTreeMap::from([(1, vec![1, 2])]),
@@ -575,6 +653,65 @@ mod tests {
         let back = slot("2027-03-03", "09:00", "10:30", 1);
         t.moves.push(moved(2, 1, "2027-03-05", back));
         assert!(text(t.undo_error(&t.moves[0])).contains("03.03."));
+    }
+
+    fn change(id: i64, group_id: i64, extra: bool, at: Slot) -> lesson_change::Model {
+        lesson_change::Model {
+            id,
+            group_id,
+            day: at.day,
+            extra,
+            start: at.start,
+            end: at.end,
+            room_id: at.room_id,
+            reason: String::new(),
+            who: String::new(),
+            at: Utc::now(),
+            cancelled_at: None,
+        }
+    }
+    #[test]
+    fn a_cancelled_lesson_frees_its_place() {
+        let mut t = table();
+        let (day, own) = (d("2027-03-03"), slot("2027-03-03", "09:00", "10:30", 1));
+        t.changes.push(change(1, 1, false, own.clone()));
+        assert!(t.lesson(&t.classes[0], day).is_none());
+        // Kelasi hafta joyida, bekor qilingan kunga esa boshqa dars qo'yilmaydi.
+        assert!(t.lesson(&t.classes[0], d("2027-03-10")).is_some());
+        let later = slot("2027-03-03", "15:00", "16:00", 1);
+        let from = d("2027-03-05");
+        assert!(text(t.move_error(&t.classes[0], from, &later)).contains("bekor"));
+        assert!(!t.free_days(&t.classes[0], None, &own).contains(&day));
+        assert_eq!(text(t.restore_error(&t.changes[0])), "");
+        // Bo'shagan xonani boshqa guruh oldi: endi tiklab bo'lmaydi.
+        assert_eq!(text(t.place_error(&t.classes[1], Some(day), &own)), "");
+        t.moves.push(moved(1, 2, "2027-03-03", own));
+        assert_eq!(text(t.restore_error(&t.changes[0])), "xona 2");
+    }
+    #[test]
+    fn an_extra_lesson_takes_a_place() {
+        let mut t = table();
+        let to = slot("2027-03-02", "09:00", "10:30", 1);
+        assert_eq!(text(t.place_error(&t.classes[0], None, &to)), "");
+        let own = slot("2027-03-03", "15:00", "16:00", 1);
+        let e = text(t.place_error(&t.classes[0], None, &own));
+        assert!(e.contains("o'z darsi bor"), "{e}");
+        t.changes.push(change(1, 1, true, to.clone()));
+        assert_eq!(t.lesson(&t.classes[0], to.day), Some(to.clone()));
+        assert_eq!(text(t.place_error(&t.classes[1], None, &to)), "xona 1");
+        assert!(t.uses_room(1).is_some());
+        let e = t.plan_error(1, &plan("2027-03-02", "24", "09:00", "10:30", 1));
+        assert!(e.unwrap().contains("qo'shimcha"));
+        // Ko'chirilgan darsning eski kuniga qo'yilgani ham ko'rinadi.
+        t.moves.push(moved(
+            1,
+            1,
+            "2027-03-03",
+            slot("2027-03-04", "09:00", "10:30", 1),
+        ));
+        t.changes.push(change(2, 1, true, own.clone()));
+        assert_eq!(t.lesson(&t.classes[0], own.day), Some(own));
+        assert!(text(t.undo_error(&t.moves[0])).contains("qo'shimcha"));
     }
 
     #[test]
@@ -644,7 +781,7 @@ mod tests {
         let mut t = table();
         let (from, after) = (d("2027-03-03"), d("2027-03-06"));
         let c = t.classes[0].clone();
-        let days = t.free_days(&c, from, &t.lesson(&c, from).unwrap());
+        let days = t.free_days(&c, Some(from), &t.lesson(&c, from).unwrap());
         assert_eq!(days[..2], [d("2027-03-02"), d("2027-03-04")]);
         let first = t.free_slot(&c, from, after, &[]).unwrap();
         assert_eq!(first, slot("2027-03-06", "09:00", "10:30", 1));

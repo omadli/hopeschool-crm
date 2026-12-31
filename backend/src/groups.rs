@@ -20,8 +20,8 @@ use crate::{
     auth::{Area, Me},
     clean,
     entity::{
-        branch, course, enroll, group_plan, holiday, lesson, lesson_move, mark, photo, role, room,
-        setting, staff, student, study_group,
+        branch, course, enroll, group_plan, holiday, lesson, lesson_change, lesson_move, mark,
+        photo, role, room, setting, staff, student, study_group,
     },
     letter,
     money::{Settle, first, settle},
@@ -176,6 +176,11 @@ pub async fn load_since<C: ConnectionTrait>(
         moves: lesson_move::Entity::find()
             .filter(lesson_move::Column::CancelledAt.is_null())
             .filter(lesson_move::Column::GroupId.in_subquery(ids()))
+            .all(db)
+            .await?,
+        changes: lesson_change::Entity::find()
+            .filter(lesson_change::Column::CancelledAt.is_null())
+            .filter(lesson_change::Column::GroupId.in_subquery(ids()))
             .all(db)
             .await?,
         holidays: holiday::Entity::find()
@@ -743,6 +748,17 @@ async fn change_plan(
     if let Some(c) = t.classes.iter_mut().find(|c| c.id == id) {
         *c = class;
     }
+    // Yangi jadvalda dars bo'lmaydigan kunning bekor qilingani ham kerak emas.
+    if let Some(c) = t.class(id) {
+        let own = |x: &&lesson_change::Model| !x.extra && x.group_id == id && x.day >= from;
+        let idle = t.changes.iter().filter(own);
+        let idle: Vec<i64> = idle
+            .filter(|x| t.set(c, x.day).is_none())
+            .map(|x| x.id)
+            .collect();
+        end_changes(txn, &idle).await?;
+        t.changes.retain(|x| !idle.contains(&x.id));
+    }
     let rooms = room_names(txn).await?;
     let before = before.map_or(String::new(), |p| plan_text(&p, &rooms));
     if let Some(c) = t.class(id) {
@@ -953,6 +969,26 @@ pub struct Lesson {
     /// Davomat kiritilgan
     pub marked: bool,
     pub moved: Option<Moved>,
+    /// Jadvaldan tashqari qo'yilgan
+    pub extra: Option<Why>,
+}
+#[derive(Serialize, ToSchema)]
+pub struct Why {
+    pub reason: String,
+    pub who: String,
+}
+/// Bekor qilingan dars.
+#[derive(Serialize, ToSchema)]
+pub struct Cancelled {
+    pub id: i64,
+    pub group_id: i64,
+    #[serde(flatten)]
+    pub slot: Slot,
+    pub room: String,
+    #[serde(flatten)]
+    pub why: Why,
+    /// Tiklashga nima xalaqit beradi
+    pub stuck: Option<String>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct Moved {
@@ -995,6 +1031,7 @@ pub struct Schedule {
     pub today: NaiveDate,
     pub lessons: Vec<Lesson>,
     pub gone: Vec<Gone>,
+    pub cancelled: Vec<Cancelled>,
     pub holidays: Vec<HolidayRow>,
 }
 #[utoipa::path(get, path = "/api/schedule", params(Range), responses((status = 200, description = "Bajarildi", body = Schedule), (status = 403, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
@@ -1015,6 +1052,7 @@ pub async fn schedule(
         .collect();
     let mut lessons = vec![];
     let mut gone = vec![];
+    let mut cancelled = vec![];
     for day in &days {
         for c in &mine {
             if let Some(slot) = t.lesson(c, *day) {
@@ -1030,8 +1068,29 @@ pub async fn schedule(
                     room: rooms.get(&slot.room_id).cloned().unwrap_or_default(),
                     can_move: t.can_move(c, *day),
                     marked: t.held.get(&(c.id, *day)).is_some_and(|h| h.marked),
+                    extra: t.extra(c.id, *day).map(|x| Why {
+                        reason: x.reason.clone(),
+                        who: x.who.clone(),
+                    }),
                     slot,
                     moved,
+                });
+            } else if let Some(x) = t.off(c.id, *day).filter(|_| t.holiday(*day).is_none()) {
+                cancelled.push(Cancelled {
+                    id: x.id,
+                    group_id: c.id,
+                    room: rooms.get(&x.room_id).cloned().unwrap_or_default(),
+                    slot: Slot {
+                        day: x.day,
+                        start: x.start.clone(),
+                        end: x.end.clone(),
+                        room_id: x.room_id,
+                    },
+                    why: Why {
+                        reason: x.reason.clone(),
+                        who: x.who.clone(),
+                    },
+                    stuck: t.restore_error(x).map(|e| say(&me, e)),
                 });
             }
             if let Some(m) = t.move_from(c.id, *day).filter(|m| m.to_day != *day) {
@@ -1049,6 +1108,7 @@ pub async fn schedule(
         today: t.today,
         lessons,
         gone,
+        cancelled,
         holidays: holidays
             .filter(|h| h.from_day <= r.to && h.to_day >= r.from)
             .cloned()
@@ -1156,8 +1216,25 @@ async fn apply(
     reason: &str,
     dry: bool,
 ) -> Result<(), ApiError> {
-    let old = t.move_to(c.id, item.from).cloned();
     let to = &item.to;
+    // Qo'shimcha darsning o'zi suriladi: qaytadigan "o'z vaqti" yo'q.
+    let mut extra = t.changes.iter_mut().filter(|x| x.extra);
+    if let Some(x) = extra.find(|x| x.group_id == c.id && x.day == item.from) {
+        (x.day, x.start, x.end, x.room_id) = (to.day, to.start.clone(), to.end.clone(), to.room_id);
+        if !dry {
+            let row = lesson_change::ActiveModel {
+                id: sea_orm::ActiveValue::Unchanged(x.id),
+                day: Set(x.day),
+                start: Set(x.start.clone()),
+                end: Set(x.end.clone()),
+                room_id: Set(x.room_id),
+                ..Default::default()
+            };
+            lesson_change::Entity::update(row).exec(txn).await?;
+        }
+        return Ok(());
+    }
+    let old = t.move_to(c.id, item.from).cloned();
     let home = old.as_ref().is_some_and(|m| {
         let plan = c.plan_on(m.from_day);
         m.from_day == to.day
@@ -1239,10 +1316,188 @@ pub async fn undo_move(
     Ok(txn.commit().await?)
 }
 
+// --- bekor qilish va qo'shimcha dars ---
+async fn end_changes(txn: &DatabaseTransaction, ids: &[i64]) -> Result<(), DbErr> {
+    lesson_change::Entity::update_many()
+        .col_expr(
+            lesson_change::Column::CancelledAt,
+            Expr::value(Some(Utc::now())),
+        )
+        .filter(lesson_change::Column::Id.is_in(ids.iter().copied()))
+        .exec(txn)
+        .await?;
+    Ok(())
+}
+fn new_change(
+    me: &Me,
+    group: i64,
+    extra: bool,
+    at: Slot,
+    reason: &str,
+) -> lesson_change::ActiveModel {
+    lesson_change::ActiveModel {
+        group_id: Set(group),
+        day: Set(at.day),
+        extra: Set(extra),
+        start: Set(at.start),
+        end: Set(at.end),
+        room_id: Set(at.room_id),
+        reason: Set(reason.into()),
+        who: Set(me.name.clone()),
+        at: Set(Utc::now()),
+        ..Default::default()
+    }
+}
+#[derive(Deserialize, ToSchema)]
+pub struct OffForm {
+    /// Bekor bo'ladigan dars kunlari
+    pub days: Vec<NaiveDate>,
+    pub reason: String,
+}
+/// Darslarni bekor qiladi. Qo'shimcha dars bo'lsa, u olib tashlanadi. Oylik to'lov o'zgarmaydi.
+#[utoipa::path(post, path = "/api/groups/{id}/off", params(("id" = i64, Path)), request_body = OffForm, responses((status = 200, description = "Bajarildi"), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn cancel_lessons(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<OffForm>,
+) -> Result<(), ApiError> {
+    me.need(Area::Kochir, 2)?;
+    let days: std::collections::BTreeSet<_> = form.days.into_iter().collect();
+    if days.is_empty() || days.len() > 62 {
+        return Err(ApiError::Invalid("Bekor qilinadigan darsni tanlang"));
+    }
+    let reason: String = form.reason.trim().chars().take(200).collect();
+    let txn = lock(&s.db).await?;
+    let g = live(&txn, &me, id).await?;
+    let t = load(&txn).await?;
+    let c = t.class(id).ok_or(ApiError::NotFound)?;
+    let (mut changes, mut news) = (vec![], vec![]);
+    for day in days {
+        let Some(at) = t.lesson(c, day).filter(|_| t.can_move(c, day)) else {
+            return Err(ApiError::Refused(format!(
+                "{} kungi darsni bekor qilib bo'lmaydi",
+                day_text(day)
+            )));
+        };
+        changes.push(format!("Dars: {} {}", day_text(day), at.start));
+        // O'tib ketgan kunni tartibga solish hech kimni bezovta qilmaydi.
+        if day >= t.today {
+            news.push(format!(
+                "{}, soat {}–{} dagi dars bo'lmaydi",
+                long_day(day),
+                at.start,
+                at.end
+            ));
+        }
+        match t.extra(id, day) {
+            Some(x) => end_changes(&txn, &[x.id]).await?,
+            None => {
+                let row = new_change(&me, id, false, at, &reason);
+                lesson_change::Entity::insert(row).exec(&txn).await?;
+            }
+        }
+    }
+    if !reason.is_empty() {
+        changes.push(format!("Sababi: {reason}"));
+    }
+    let what = format!("Dars bekor qilindi: {}", g.name);
+    if !news.is_empty() {
+        letter::announce(&txn, &me, (id, g.teacher_id), what.clone(), news).await?;
+    }
+    audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
+    Ok(txn.commit().await?)
+}
+#[utoipa::path(post, path = "/api/offs/{id}/undo", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody)))]
+pub async fn restore_lesson(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+) -> Result<(), ApiError> {
+    me.need(Area::Kochir, 2)?;
+    let txn = lock(&s.db).await?;
+    let t = load(&txn).await?;
+    let x = t.changes.iter().find(|x| x.id == id && !x.extra);
+    let x = x.ok_or(ApiError::NotFound)?;
+    let g = live(&txn, &me, x.group_id).await?;
+    if let Some(e) = t.restore_error(x) {
+        return Err(ApiError::Refused(say(&me, e)));
+    }
+    end_changes(&txn, &[id]).await?;
+    let what = format!("Dars tiklandi: {}", g.name);
+    let at = t.class(g.id).and_then(|c| t.set(c, x.day));
+    if let Some(at) = at.filter(|at| at.day >= t.today) {
+        let news = format!(
+            "{}, soat {}–{} dagi dars bo'ladi",
+            long_day(at.day),
+            at.start,
+            at.end
+        );
+        letter::announce(&txn, &me, (g.id, g.teacher_id), what.clone(), vec![news]).await?;
+    }
+    let change = format!("Dars: {} {}", day_text(x.day), x.start);
+    audit::write(&txn, Some(&me), Kind::Edit, what, vec![change]).await?;
+    Ok(txn.commit().await?)
+}
+#[derive(Deserialize, ToSchema)]
+pub struct ExtraForm {
+    #[serde(flatten)]
+    pub at: Slot,
+    pub reason: String,
+    /// Faqat tekshiradi, saqlamaydi
+    pub dry: bool,
+}
+/// Jadvaldan tashqari bitta dars.
+#[utoipa::path(post, path = "/api/groups/{id}/extra", params(("id" = i64, Path)), request_body = ExtraForm, responses((status = 200, description = "Bajarildi", body = MoveCheck), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn add_lesson(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<ExtraForm>,
+) -> Result<Json<MoveCheck>, ApiError> {
+    me.need(Area::Kochir, 2)?;
+    let at = form.at;
+    check_time(&at.start, &at.end)?;
+    let reason: String = form.reason.trim().chars().take(200).collect();
+    // Tekshirish navbat kutmaydi va hech narsa yozmaydi.
+    let txn = if form.dry {
+        s.db.begin().await?
+    } else {
+        lock(&s.db).await?
+    };
+    let g = live(&txn, &me, id).await?;
+    let t = load(&txn).await?;
+    let c = t.class(id).ok_or(ApiError::NotFound)?;
+    check_room(&t, c.branch_id, at.room_id)?;
+    let error = t.place_error(c, None, &at).map(|e| say(&me, e));
+    let kids = t.kids(c, &at);
+    if form.dry {
+        return Ok(Json(MoveCheck { error, kids }));
+    }
+    if let Some(e) = error {
+        return Err(ApiError::Refused(e));
+    }
+    let rooms = room_names(&txn).await?;
+    let room = rooms.get(&at.room_id).map_or("", String::as_str);
+    let news = format!("{}, soat {}–{}, {room}", long_day(at.day), at.start, at.end);
+    let mut changes = vec![format!("Dars: {} {}, {room}", day_text(at.day), at.start)];
+    if !reason.is_empty() {
+        changes.push(format!("Sababi: {reason}"));
+    }
+    lesson_change::Entity::insert(new_change(&me, id, true, at, &reason))
+        .exec(&txn)
+        .await?;
+    let what = format!("Qo'shimcha dars: {}", g.name);
+    letter::announce(&txn, &me, (id, g.teacher_id), what.clone(), vec![news]).await?;
+    audit::write(&txn, Some(&me), Kind::Add, what, changes).await?;
+    txn.commit().await?;
+    Ok(Json(MoveCheck { error: None, kids }))
+}
+
 #[derive(Deserialize, IntoParams)]
 pub struct FreeFor {
-    /// Ko'chadigan dars kuni
-    pub day: NaiveDate,
+    /// Ko'chadigan dars kuni. Qo'shimcha dars uchun berilmaydi
+    pub day: Option<NaiveDate>,
     pub start: String,
     pub end: String,
     pub room_id: i64,
@@ -1262,7 +1517,7 @@ pub async fn free_days(
     let t = load(&txn).await?;
     let c = t.class(id).ok_or(ApiError::NotFound)?;
     let like = Slot {
-        day: q.day,
+        day: q.day.unwrap_or(t.today),
         start: q.start,
         end: q.end,
         room_id: q.room_id,
@@ -1333,7 +1588,18 @@ fn no_moves(t: &Table, from: NaiveDate, to: NaiveDate) -> Result<(), ApiError> {
             day_text(m.to_day),
             c.name
         ))),
-        None => Ok(()),
+        None => {
+            let mut extra = t.changes.iter().filter(|x| x.extra);
+            let hit = extra.find(|x| from <= x.day && x.day <= to);
+            match hit.and_then(|x| Some((x, t.class(x.group_id)?))) {
+                Some((x, c)) => Err(ApiError::Refused(format!(
+                    "{} kuniga «{}» qo'shimcha darsi qo'yilgan, avval uni boshqa kunga o'tkazing",
+                    day_text(x.day),
+                    c.name
+                ))),
+                None => Ok(()),
+            }
+        }
     }
 }
 #[utoipa::path(post, path = "/api/holidays", request_body = HolidayForm, responses((status = 200, description = "Bajarildi", body = i64), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]

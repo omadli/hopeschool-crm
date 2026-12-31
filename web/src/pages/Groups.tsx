@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Checkbox, Group as Row, Menu, NumberInput, Progress, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
-import { IconArchive, IconCalendarShare, IconChecklist, IconDots, IconEdit, IconMessage2, IconPlus, IconUserPlus, IconUsers } from '@tabler/icons-react';
+import { IconArchive, IconCalendarPlus, IconCalendarShare, IconCalendarX, IconChecklist, IconDots, IconEdit, IconMessage2, IconPlus, IconUserPlus, IconUsers } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { archiveGroup, createGroup, type GroupRow, type PlanRow, updateGroup, useBranches, useCourses, useSchedule, useTeachers } from '../api.gen';
@@ -7,7 +7,7 @@ import { addDays, dayText, daysText, num, today, useMine, useMyGroups, useSave }
 import { blank, Day, PlanFields, planError, planOf } from '../study';
 import { Ask, Card, Empty, Form, Head, Load, Search, Sheet, useQuery } from '../ui';
 import { LetterSheet } from './Letters';
-import { MoveModal } from './Schedule';
+import { CancelSheet, ExtraSheet, MoveModal } from './Schedule';
 import { StudentAdd, StudentTable } from './Students';
 
 const planText = (p: PlanRow) => `${daysText(p.days)}, ${p.start}–${p.end}, ${p.room}`;
@@ -84,8 +84,9 @@ export default function Groups() {
 
 export function GroupPage() {
   const id = Number(useParams().id); const { q, of } = useMyGroups(); const { can } = useMine(); const go = useNavigate(); const branches = useBranches().data ?? [];
-  const [open, setOpen] = useState<'edit' | 'move' | 'away' | 'add' | 'letter'>(); const close = () => setOpen(undefined); const now = today();
-  const moves = (useSchedule({ from: now, to: addDays(now, 60), group: id }).data?.lessons ?? []).filter((l) => l.moved);
+  const [open, setOpen] = useState<'edit' | 'move' | 'cancel' | 'extra' | 'away' | 'add' | 'letter'>(); const close = () => setOpen(undefined); const now = today();
+  const near = useSchedule({ from: now, to: addDays(now, 60), group: id }).data; const moves = (near?.lessons ?? []).filter((l) => l.moved);
+  const others = [...(near?.lessons ?? []).filter((l) => l.extra).map((l) => ({ day: l.day, text: `Qo'shimcha dars: ${dayText(l.day)}, ${l.start}, ${l.room}` })), ...(near?.cancelled ?? []).map((l) => ({ day: l.day, text: `${dayText(l.day)} kungi dars bekor qilingan` }))].sort((a, b) => a.day.localeCompare(b.day));
   return (
     <Load of={q}>{() => {
       const g = of(id); if (!g) return <Card><Empty>Guruh topilmadi</Empty></Card>;
@@ -100,6 +101,8 @@ export function GroupPage() {
                 {edits && <Menu.Item leftSection={<IconEdit size={17} />} onClick={() => setOpen('edit')}>Tahrirlash</Menu.Item>}
                 {can('xabarlar') && <Menu.Item leftSection={<IconMessage2 size={17} />} onClick={() => setOpen('letter')}>Xabar yuborish</Menu.Item>}
                 {can('kochir') && <Menu.Item leftSection={<IconCalendarShare size={17} />} onClick={() => setOpen('move')}>Darsni ko'chirish</Menu.Item>}
+                {can('kochir') && <Menu.Item leftSection={<IconCalendarX size={17} />} onClick={() => setOpen('cancel')}>Darsni bekor qilish</Menu.Item>}
+                {can('kochir') && <Menu.Item leftSection={<IconCalendarPlus size={17} />} onClick={() => setOpen('extra')}>Qo'shimcha dars</Menu.Item>}
                 {edits && can('arxiv') && <Menu.Item leftSection={<IconArchive size={17} />} onClick={() => setOpen('away')}>Arxivga solish</Menu.Item>}
               </Menu.Dropdown>
             </Menu>}
@@ -112,11 +115,14 @@ export function GroupPage() {
               {live && g.plan.from > now && <Text size="sm" className="note" mt="md">Darslar {dayText(g.plan.from)}dan boshlanadi</Text>}
               {live && g.next && <Text size="sm" className="note" mt="md">Yangi jadval {dayText(g.next.from)}dan: {planText(g.next)}</Text>}
               {live && moves.map((l) => <Text key={l.moved!.id} component={Link} to={`/jadval?kun=${l.day}`} size="sm" className="note" display="block" mt="md">{l.moved!.from === l.day ? `${dayText(l.day)} kungi dars: ${l.start}, ${l.room}` : `${dayText(l.moved!.from)} kungi dars ${dayText(l.day)}, ${l.start}ga ko'chirilgan`}</Text>)}
+              {live && others.map((x) => <Text key={x.text} component={Link} to={`/jadval?kun=${x.day}`} size="sm" className="note" display="block" mt="md">{x.text}</Text>)}
             </Card>
             {can('oquvchilar') && <Card icon={IconUsers} title="O'quvchilar"><StudentTable filter={{ group: g.id, status: g.archived ? 'ketgan' : 'hozir' }} /></Card>}
           </Stack>
           {open === 'edit' && <GroupForm g={g} onClose={close} />}
           {open === 'move' && <MoveModal g={g} onClose={close} />}
+          {open === 'cancel' && <CancelSheet g={g} onClose={close} />}
+          {open === 'extra' && <ExtraSheet groups={[]} g={g} onClose={close} />}
           {open === 'letter' && <LetterSheet to={{ scope: 'guruhlar', ids: [g.id], name: g.name }} onClose={close} />}
           {open === 'add' && <StudentAdd groupId={g.id} onClose={close} />}
           {open === 'away' && <Ask name={g.name} text={`${g.members ? `${g.members} o'quvchining bu guruhdagi o'qishi bugun tugaydi. ` : ''}Tarixi saqlanadi, xohlagan payt o'quvchilari bilan qaytarasiz.`} run={() => archiveGroup(g.id, { archived: true })} onClose={close} onDone={() => go('/guruhlar')} />}
