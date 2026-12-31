@@ -741,6 +741,9 @@ pub async fn run(db: DatabaseConnection, bot: Arc<Bot>, secret: Arc<str>) {
             if result.is_ok() {
                 result = nudge::tills(&db, &bot, Utc::now()).await;
             }
+            if result.is_ok() {
+                result = nudge::thaws(&db, &bot, Utc::now()).await;
+            }
         }
         bot::end_turn(&db, bot::PEOPLE_TURN, result).await;
     }

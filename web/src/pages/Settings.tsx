@@ -21,6 +21,7 @@ function CenterForm({ center }: { center: Center }) {
           <TextInput label="Telegram kanal" placeholder="https://t.me/kanal" {...text('channel')} />
           <TextInput label="Telegram guruh" placeholder="https://t.me/guruh" {...text('group')} />
           <TextInput label="Sayt" description="Forma havolalari ham shu manzil bilan beriladi" placeholder="https://sayt.uz" {...text('site')} />
+          <NumberInput label="Sinov darslari soni" description="Shuncha darsga kelgach, qabul qilish eslatiladi" min={1} max={30} allowDecimal={false} allowNegative={false} value={c.trial_lessons} onChange={(n) => setC({ ...c, trial_lessons: Number(n) })} />
           <div>
             <Text size="sm" fw={500} mb={6}>Asosiy rang</Text>
             <Row gap={8} role="group" aria-label="Asosiy rang">{Object.entries(PALETTES).map(([k, p]) => <button key={k} type="button" className="chip" aria-pressed={c.color === k} onClick={() => setC({ ...c, color: k })}><Box w={14} h={14} bg={p.colors[5]} style={{ borderRadius: 5, boxShadow: '0 0 0 1.5px #fff' }} />{p.name}</button>)}</Row>

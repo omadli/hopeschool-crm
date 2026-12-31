@@ -410,6 +410,16 @@ fn by_phone(phone: &str) -> Condition {
         .add(student::Column::Phone.eq(phone))
         .add(student::Column::ParentPhone.eq(phone))
 }
+/// Shu raqamlardan biri yozilgan o'quvchi: boshqa filialniki bo'lsa ham topiladi, begonaniki topilmaydi.
+pub(crate) async fn with_phone(
+    txn: &DatabaseTransaction,
+    id: i64,
+    phones: impl Iterator<Item = &String>,
+) -> Result<student::Model, ApiError> {
+    let any = phones.fold(Condition::any(), |c, p| c.add(by_phone(p)));
+    let found = student::Entity::find_by_id(id).filter(any).one(txn).await?;
+    found.ok_or(ApiError::NotFound)
+}
 /// Raqamni to'liq bilgan xodimga faqat ism aytiladi, boshqa filial o'quvchisi bo'lsa ham:
 /// bitta bola ikki marta yozilib qolmaydi.
 #[utoipa::path(post, path = "/api/students/lookup", request_body = LookupForm, responses((status = 200, description = "Bajarildi", body = [Found]), (status = 422, description = "Xato", body = ErrorBody)))]

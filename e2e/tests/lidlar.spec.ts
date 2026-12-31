@@ -110,3 +110,21 @@ test("lidlar: ko'piga birdan, Excel, tahlil", async ({ page }) => {
   await page.locator('label', { hasText: 'Tahlil' }).click();
   await page.getByRole('button', { name: "O'tgan oy" }).click(); await expect(page.getByText('Bu davrda lid kelmagan')).toBeVisible();
 });
+
+test("lid: raqami bor o'quvchi tanlanadi, yangi karta ochilmaydi", async ({ page }) => {
+  const s = await school(page); const [kid] = s.pupils;
+  const second = await must(page, 'POST', '/api/groups', { ...s.body, name: `Kimyo ${s.t}`, plan: { ...s.body.plan, room_id: s.rooms[1] }, teacher_id: await must(page, 'POST', '/api/staff', { name: `Olim ${s.t}`, phone: `94${s.t}2`, role_id: (await must(page, 'GET', '/api/roles')).find((r: any) => r.key === 'teacher').id, branch_id: s.branch, password: 'vaqtincha-1' }) });
+  const source = (await must(page, 'GET', '/api/lists')).find((x: any) => x.list === 'sources').id;
+  const id = await must(page, 'POST', '/api/leads', { name: `Onasi ${s.t}`, phone: kid.parent_phone, parent_name: '', parent_phone: '', course_id: null, branch_id: s.branch, source_id: source, staff_id: null, tags: [], note: '' });
+  await page.goto(`/lidlar?lid=${id}`);
+  await page.getByRole('button', { name: 'Sinov darsiga' }).click();
+  const join = page.getByRole('dialog', { name: /sinov darsiga yozish/ });
+  await join.getByRole('group', { name: "Kim o'qiydi" }).getByRole('button', { name: kid.name }).click();
+  await expect(join.getByRole('button', { name: new RegExp(s.group.name) })).toBeDisabled();
+  await expect(join.getByText('Lidning raqami kimniki')).toHaveCount(0);
+  await join.getByRole('button', { name: new RegExp(`Kimyo ${s.t}`) }).click();
+  await join.getByRole('button', { name: 'Yozish', exact: true }).click();
+  await expect(join).toHaveCount(0);
+  const { enrolls } = await must(page, 'GET', `/api/students/${kid.id}`);
+  expect(enrolls.map((e: any) => e.group_id).sort()).toEqual([s.group.id, second].sort());
+});

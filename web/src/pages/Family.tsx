@@ -1,9 +1,9 @@
 // Ota-ona va o'quvchi kabineti. Bitta so'rov hamma sahifaga yetadi.
 import { ActionIcon, Badge, Button, Grid, Group as Row, RingProgress, Stack, Text } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
-import { IconBook2, IconBrandTelegram, IconCalendarMonth, IconCash, IconChecklist, IconChevronLeft, IconChevronRight, IconClock, IconPhone, IconSchool, IconStar } from '@tabler/icons-react';
+import { IconBook2, IconBrandTelegram, IconCalendarMonth, IconCash, IconChecklist, IconChevronLeft, IconChevronRight, IconClock, IconMessage, IconPhone, IconSchool, IconStar } from '@tabler/icons-react';
 import { type ReactNode, useState } from 'react';
-import { Came, type Family, type MarkRow, useCenter, useFamily } from '../api.gen';
+import { Came, type Family, type MarkRow, useCenter, useFamily, useFamilyLetters } from '../api.gen';
 import { addDays, addMonths, dayText, DAYS, daysText, mean, monthText, nearDay, phoneText, share, time, useMine, weekday } from '../lib';
 import { Photos } from '../photo';
 import { Grade, GroupTag, MarkIcon } from '../study';
@@ -17,7 +17,7 @@ const inMonth = (f: Family, m = f.today.slice(0, 7)) => f.marks.filter((x) => x.
 const nextOf = (f: Family) => f.coming.filter((c) => c.day > f.today || (c.end > time() && !f.marks.some((m) => m.came && m.day === c.day && m.group_id === c.group_id)));
 
 /** Sarlavha, farzandni almashtirish va tanlangan farzand ma'lumoti. */
-function Page({ title, children }: { title: (first: string, parent: boolean) => string; children: (f: Family, name: string) => ReactNode }) {
+function Page({ title, children }: { title: (first: string, parent: boolean) => string; children: (f: Family, id: number) => ReactNode }) {
   const { kids } = useMine().me; const [saved, pick] = useLocalStorage<number>({ key: 'farzand', getInitialValueInEffect: false });
   const kid = kids.find((k) => k.id === saved) ?? kids[0];
   if (!kid) return <Empty>Farzandingiz topilmadi. Markazga qo'ng'iroq qiling</Empty>;
@@ -25,7 +25,7 @@ function Page({ title, children }: { title: (first: string, parent: boolean) => 
     <>
       <Head title={title(kid.name.split(' ')[0], kid.parent)} hint={kids.length < 2 ? kid.name : undefined} />
       {kids.length > 1 && <div className="pick" style={{ marginBottom: 14 }}>{kids.map((k) => <button key={k.id} type="button" className="chip kid" aria-pressed={k.id === kid.id} onClick={() => pick(k.id)}><Face name={k.name} size={28} />{k.name}</button>)}</div>}
-      <One key={kid.id} id={kid.id}>{(f) => children(f, kid.name)}</One>
+      <One key={kid.id} id={kid.id}>{(f) => children(f, kid.id)}</One>
     </>
   );
 }
@@ -90,6 +90,17 @@ function Pay({ f }: { f: Family }) {
     </Card>
   );
 }
+/** Botga borgan xabarlar. Yo'q bo'lsa, karta ham chiqmaydi. */
+function Letters({ id }: { id: number }) {
+  const [all, setAll] = useState(false); const list = useFamilyLetters(id).data ?? [];
+  if (!list.length) return null;
+  return (
+    <Card icon={IconMessage} title="Markazdan xabarlar">
+      {(all ? list : list.slice(0, 2)).map((x) => <div key={x.id} className="line" style={{ display: 'block' }}><Row justify="space-between" gap="xs"><Text size="sm" fw={600}>{x.who}</Text><Text size="xs" c="dimmed">{x.at && dayText(new Date(Date.parse(x.at) + 5 * 36e5).toISOString().slice(0, 10))}</Text></Row><Text size="sm" mt={4} style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{x.text}</Text></div>)}
+      {!all && list.length > 2 && <Button fullWidth variant="default" mt="sm" onClick={() => setAll(true)}>Oldingi xabarlar</Button>}
+    </Card>
+  );
+}
 function Contacts() {
   const c = useCenter().data; if (!c) return null;
   const call = (tel?: string) => tel && <Button key={tel} component="a" href={`tel:+998${tel}`} variant="default" leftSection={<IconPhone size={18} />}>{phoneText(tel)}</Button>;
@@ -101,7 +112,7 @@ function Contacts() {
 /** full: xodimning "Farzandlarim" sahifasi, baholar ham shu yerda. */
 export function FamilyHome({ full }: { full?: boolean }) {
   return (
-    <Page title={(first, parent) => (full ? 'Farzandlarim' : parent ? 'Farzandim' : `Salom, ${first}!`)}>{(f) => {
+    <Page title={(first, parent) => (full ? 'Farzandlarim' : parent ? 'Farzandim' : `Salom, ${first}!`)}>{(f, id) => {
       const next = nextOf(f)[0]; const now = f.marks.find((m) => m.day === f.today && m.came); const rate = share(inMonth(f));
       const soon = next && `${nearDay(next.day, f.today).toLowerCase()}, ${next.start}`;
       return (
@@ -113,7 +124,7 @@ export function FamilyHome({ full }: { full?: boolean }) {
             right={rate !== undefined && <Stack gap={0} align="center" flex="none"><RingProgress size={84} thickness={8} roundCaps rootColor="rgba(255,255,255,.25)" sections={[{ value: rate, color: '#fff' }]} label={<Text ta="center" fw={700}>{rate}%</Text>} role="img" aria-label={`Shu oy darslarning ${rate} foiziga kelgan`} /><Text size="xs">Shu oy davomat</Text></Stack>}
           />
           <Grid gap="md">
-            <Grid.Col span={{ base: 12, md: 7 }}><Stack><Tasks f={f} limit={2} /><Coming f={f} />{full && <Grades f={f} />}</Stack></Grid.Col>
+            <Grid.Col span={{ base: 12, md: 7 }}><Stack><Tasks f={f} limit={2} /><Letters id={id} /><Coming f={f} />{full && <Grades f={f} />}</Stack></Grid.Col>
             <Grid.Col span={{ base: 12, md: 5 }}><Stack><Pay f={f} /><Calendar f={f} /><Groups f={f} /><Contacts /></Stack></Grid.Col>
           </Grid>
         </>

@@ -247,7 +247,8 @@ pub async fn create_todo(
         ));
     }
     row.author_id = Set(me.staff_id);
-    save(&s, &me, Kind::Add, row, other).await
+    let new = other.is_some();
+    save(&s, &me, Kind::Add, row, other, new).await
 }
 /// Boshqa xodimga berilgani tarixga yoziladi, o'ziniki shaxsiy.
 async fn save(
@@ -256,14 +257,33 @@ async fn save(
     kind: Kind,
     row: todo::ActiveModel,
     other: Option<String>,
+    tell: bool,
 ) -> Result<(), ApiError> {
     let txn = sea_orm::TransactionTrait::begin(&s.db).await?;
     let row = row.save(&txn).await?;
     if let Some(name) = other {
         let what = format!("Topshiriq: {name}");
-        audit::write(&txn, Some(me), kind, what, vec![row.text.unwrap()]).await?;
+        let text = row.text.clone().unwrap();
+        audit::write(&txn, Some(me), kind, what, vec![text]).await?;
     }
-    Ok(txn.commit().await?)
+    txn.commit().await?;
+    if let Some(bot) = s.bot.clone().filter(|_| tell) {
+        let (db, who, id) = (s.db.clone(), me.name.clone(), row.id.unwrap());
+        // Javob Telegramni kutmaydi. Ketmay qolsa ham vaqti kelganda eslatiladi.
+        tokio::spawn(async move {
+            let sent = async {
+                let t = todo::Entity::find_by_id(id).one(&db).await?;
+                let Some(t) = t else { return Ok(()) };
+                let body = about(&t, Some(t.start_at));
+                let text = format!("{BOLD}🔔 Yangi topshiriq\n\n{body}\n👤 {who} topshirdi");
+                deliver(&db, &bot, &t, &text, Utc::now()).await
+            };
+            if let Err(why) = sent.await {
+                tracing::warn!("topshiriq xabari ketmadi: {why:?}");
+            }
+        });
+    }
+    Ok(())
 }
 /// Qo'ygan odamning o'zi o'zgartiradi va o'chiradi.
 async fn written(s: &AppState, me: &Me, id: i64) -> Result<todo::Model, ApiError> {
@@ -281,10 +301,11 @@ pub async fn update_todo(
     Path(id): Path<i64>,
     Json(form): Json<TodoForm>,
 ) -> Result<(), ApiError> {
-    written(&s, &me, id).await?;
+    let old = written(&s, &me, id).await?;
     let (mut row, other) = check(&s, &me, form).await?;
     row.id = Set(id);
-    save(&s, &me, Kind::Edit, row, other).await
+    let moved = other.is_some() && row.staff_id != Set(old.staff_id);
+    save(&s, &me, Kind::Edit, row, other, moved).await
 }
 #[utoipa::path(post, path = "/api/todos/{id}/remove", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody)))]
 pub async fn remove_todo(
@@ -325,6 +346,43 @@ pub async fn finish_todo(
     Ok(())
 }
 
+/// Matni, vaqti va takrorlanishi.
+fn about(t: &todo::Model, at: Option<DateTime<Utc>>) -> String {
+    let mut text = format!("📌 {}\n", t.text);
+    if let Some(at) = at {
+        let (day, time) = tashkent(at);
+        text += &format!("\n⏰ {}, soat {time}", long_day(day));
+    }
+    text += match t.repeat {
+        Repeat::Bir => "",
+        Repeat::Kun => "\n🔄 Har kuni eslatiladi",
+        Repeat::Hafta => "\n🔄 Har hafta eslatiladi",
+        Repeat::Oy => "\n🔄 Har oy eslatiladi",
+    };
+    text
+}
+async fn deliver(
+    db: &DatabaseConnection,
+    bot: &Bot,
+    t: &todo::Model,
+    text: &str,
+    now: DateTime<Utc>,
+) -> Result<(), Fail> {
+    for to in notice::staff_chats(db, t.staff_id).await? {
+        let open = match t.lead_id {
+            Some(id) => bot.open("Lidni ochish", &format!("/lidlar?lid={id}")),
+            None => bot.open("Eslatmalar", "/eslatmalar"),
+        };
+        match notice::send(bot, to, text, &[], open, now).await {
+            Err(Fail::Refused(why)) if !why.contains("Unauthorized") => {
+                notice::refused(db, to, &why).await?;
+            }
+            other => other?,
+        }
+    }
+    Ok(())
+}
+
 /// Vaqti kelganini egasining botiga yuboradi. Botga ulanmagan bo'lsa, saytda ko'rinadi.
 pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Result<(), Fail> {
     let rows = todo::Entity::find()
@@ -334,35 +392,13 @@ pub async fn tick(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Res
         .all(db)
         .await?;
     for t in rows {
-        let mut text = format!("{BOLD}🔔 Eslatma\n\n📌 {}\n", t.text);
-        if let Some(at) = t.next_at {
-            let (day, time) = tashkent(at);
-            text += &format!("\n⏰ {}, soat {time}", long_day(day));
-        }
-        let again = match t.repeat {
-            Repeat::Bir => "",
-            Repeat::Kun => "\n🔄 Har kuni eslatiladi",
-            Repeat::Hafta => "\n🔄 Har hafta eslatiladi",
-            Repeat::Oy => "\n🔄 Har oy eslatiladi",
-        };
-        text += again;
+        let mut text = format!("{BOLD}🔔 Eslatma\n\n{}", about(&t, t.next_at));
         if t.author_id != t.staff_id {
             let author = staff::Entity::find_by_id(t.author_id).one(db).await?;
             let author = author.map_or(String::new(), |a| a.name);
             text += &format!("\n👤 {author} topshirgan");
         }
-        for to in notice::staff_chats(db, t.staff_id).await? {
-            let open = match t.lead_id {
-                Some(id) => bot.open("Lidni ochish", &format!("/lidlar?lid={id}")),
-                None => bot.open("Eslatmalar", "/eslatmalar"),
-            };
-            match notice::send(bot, to, &text, &[], open, now).await {
-                Err(Fail::Refused(why)) if !why.contains("Unauthorized") => {
-                    notice::refused(db, to, &why).await?;
-                }
-                other => other?,
-            }
-        }
+        deliver(db, bot, &t, &text, now).await?;
         // Shu orada bajarilgan yoki vaqti o'zgargan bo'lsa, tegilmaydi.
         todo::Entity::update_many()
             .col_expr(todo::Column::DueAt, Expr::value(t.next_at))

@@ -178,7 +178,7 @@ function GradePick({ e, m, scale, off, away, onSave }: { e: Pupil; m: MarkRow; s
   const save = (grade: number | null) => { if (grade !== now) onSave({ grade, out_of: scale }); };
   return (
     <Row gap={8} wrap="nowrap">
-      {old && <Grade m={m} />}
+      {old && <Row gap={2} wrap="nowrap"><Grade m={m} />{!off && <ActionIcon variant="subtle" color="gray" size={34} aria-label={`${e.name}: eski bahoni olib tashlash`} title="Eski bahoni olib tashlash" onClick={() => onSave({ grade: null, out_of: scale })}><IconX size={16} /></ActionIcon>}</Row>}
       {scale === 5 ? <div className="choices">{[5, 4, 3, 2].map((n) => <button key={n} type="button" disabled={off || (away && now !== n)} className={`choice g${n}`} aria-pressed={now === n} aria-label={`${e.name}: ${n} baho`} onClick={() => save(now === n ? null : n)}><b>{n}</b></button>)}</div>
         : <NumberInput key={now} w={104} hideControls readOnly={off} aria-label={`${e.name}: baho, ${scale} balldan`} min={0} max={scale} clampBehavior="strict" allowDecimal={false} allowNegative={false} rightSection={<Text size="sm" c="dimmed">/ {scale}</Text>} rightSectionWidth={50} rightSectionPointerEvents="none" defaultValue={now ?? ''}
           onKeyDown={(x) => { if (x.key === 'Enter') x.currentTarget.blur(); }} onBlur={(x) => save(x.currentTarget.value === '' ? null : Number(x.currentTarget.value))} />}

@@ -1730,10 +1730,7 @@ pub(crate) async fn owner(txn: &DatabaseTransaction) -> Result<Option<i64>, DbEr
 }
 
 // --- sinov tugashi ---
-/// Shuncha darsga kelgach, mas'ulga «qabul qilasizmi» eslatmasi tushadi.
-// ponytail: markazda birinchi 3 dars bepul, boshqacha bo'lsa sozlamaga chiqadi.
-const TRIAL: u64 = 3;
-/// Davomat belgilangandan keyin, shu tranzaksiyada.
+/// Sozlamadagi sinov darslari tugasa, mas'ulga «qabul qilasizmi» eslatmasi tushadi. Davomat belgilangandan keyin, shu tranzaksiyada.
 pub(crate) async fn tried(txn: &DatabaseTransaction, enrolls: &[i64]) -> Result<(), DbErr> {
     let tries = enroll::Entity::find()
         .filter(enroll::Column::Id.is_in(enrolls.iter().copied()))
@@ -1745,11 +1742,12 @@ pub(crate) async fn tried(txn: &DatabaseTransaction, enrolls: &[i64]) -> Result<
         return Ok(());
     }
     let trial = stage_by_key(txn, "trial").await?;
+    let free = crate::settings::load_center(txn).await?.trial_lessons;
     for e in tries {
         let came = mark::Entity::find()
             .filter(mark::Column::EnrollId.eq(e.id))
             .filter(mark::Column::Came.is_in([mark::Came::Keldi, mark::Came::Kechikdi]));
-        if came.count(txn).await? < TRIAL {
+        if came.count(txn).await? < u64::from(free) {
             continue;
         }
         let own = lead::Entity::find()
@@ -1866,6 +1864,9 @@ pub struct JoinForm {
     /// Lidning raqami ota-onasiniki: bolaning o'z telefoni yo'q
     #[serde(default)]
     pub parents: bool,
+    /// Shu raqamdagi bor o'quvchi. Bo'sh: yangi karta (ismi ham bir xil bo'lsa, borining o'zi)
+    #[serde(default)]
+    pub student_id: Option<i64>,
 }
 /// Sinov darsiga yozadi yoki o'qishga qabul qiladi. O'quvchi kartasi shu yerda ochiladi.
 #[utoipa::path(post, path = "/api/leads/{id}/join", params(("id" = i64, Path)), request_body = JoinForm, responses((status = 200, description = "Bajarildi", body = i64), (status = 403, description = "Xato", body = ErrorBody), (status = 404, description = "Xato", body = ErrorBody), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
@@ -1897,9 +1898,13 @@ pub async fn join_lead(
         txn.commit().await?;
         return Ok(Json(e.student_id));
     };
-    let person = match l.student_id {
-        Some(x) => student::Entity::find_by_id(x).one(&txn).await?,
-        None => None,
+    let person = match (l.student_id, f.student_id) {
+        (Some(x), _) => student::Entity::find_by_id(x).one(&txn).await?,
+        (None, Some(x)) => {
+            let phones = [Some(&l.phone), l.parent_phone.as_ref()];
+            Some(students::with_phone(&txn, x, phones.into_iter().flatten()).await?)
+        }
+        (None, None) => None,
     };
     // Davomat va to'lov xabarlari ota-ona raqamiga boradi, shuning uchun kimniki ekani muhim.
     let (phone, parent_phone) = match &l.parent_phone {

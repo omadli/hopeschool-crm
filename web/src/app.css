@@ -228,3 +228,12 @@ button.grade-add { display: none; font-weight: 500; font-size: 13px; min-height:
 .qcard { padding: 9px 12px; border: 1px solid var(--line); border-radius: 13px; background: var(--mantine-color-body); } .qcard[data-open] { border-color: var(--mantine-color-brand-5); }
 .qname { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .grip { display: grid; color: var(--mantine-color-dimmed); cursor: grab; }
+
+/* Kirim-chiqim ustunlari: rangi markaz rangiga bog'liq emas, rang ajrata olmaydiganga ham farqli */
+.months { --in: #2a78d6; --out: #eb6834; margin-bottom: 14px; }
+[data-mantine-color-scheme='dark'] .months { --in: #3987e5; --out: #d95926; }
+.months i.in { background: var(--in); } .months i.out { background: var(--out); }
+.months > :first-child i { width: 10px; height: 10px; border-radius: 3px; }
+.plot { display: grid; grid-template-columns: repeat(6, 1fr); text-align: center; }
+.plot > div > div { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 120px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
+.plot i { width: min(38%, 18px); border-radius: 4px 4px 0 0; }

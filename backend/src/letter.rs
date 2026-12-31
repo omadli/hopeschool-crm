@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Path, Query, State},
 };
 use chrono::{DateTime, Utc};
 use sea_orm::{ActiveValue::Set, QueryOrder, QuerySelect, QueryTrait, entity::prelude::*};
@@ -13,7 +13,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::{
     ApiError, AppState, ErrorBody,
     audit::{self, Kind, PAGE},
-    auth::{Area, Me},
+    auth::{Area, Me, Signed},
     bot::{Bot, Fail},
     entity::{album, chat, enroll, lesson, letter, letter_to, shot, staff, student, study_group},
     groups,
@@ -380,6 +380,50 @@ pub async fn letters(
         rows: rows.collect(),
         pages,
     }))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Received {
+    pub id: i64,
+    pub at: Option<DateTime<Utc>>,
+    pub who: String,
+    pub text: String,
+}
+/// Kabinetda: shu odamning botiga farzandi haqida borgan oxirgi xabarlar.
+#[utoipa::path(get, path = "/api/family/{id}/letters", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi", body = [Received]), (status = 404, description = "Xato", body = ErrorBody)))]
+pub async fn family_letters(
+    State(s): State<AppState>,
+    who: Signed,
+    Path(id): Path<i64>,
+) -> Result<Json<Vec<Received>>, ApiError> {
+    let kid = who.kids.iter().find(|k| k.id == id);
+    let kid = kid.ok_or(ApiError::NotFound)?;
+    let chats = chat::Entity::find()
+        .filter(chat::Column::Phone.eq(&who.phone))
+        .all(&s.db)
+        .await?;
+    let rows = letter_to::Entity::find()
+        .find_also_related(letter::Entity)
+        .filter(letter_to::Column::TelegramId.is_in(chats.iter().map(|c| c.telegram_id)))
+        .filter(letter_to::Column::SentAt.is_not_null())
+        .order_by_desc(letter_to::Column::Id)
+        .limit(100)
+        .all(&s.db)
+        .await?;
+    let own = rows.into_iter().filter_map(|(t, l)| {
+        let l = l.filter(|_| t.names.split(", ").any(|n| n == kid.name))?;
+        let text = l.text.replace("{ism}", &t.names);
+        Some(Received {
+            id: t.id,
+            at: t.sent_at,
+            who: l.who,
+            text: match l.album_id {
+                Some(_) => format!("{}\n{text}", l.title).trim_end().to_owned(),
+                None => text,
+            },
+        })
+    });
+    Ok(Json(own.take(20).collect()))
 }
 
 /// Lavha olingan darsning o'qituvchisi: o'rniga boshqasi kirgan bo'lsa, o'sha.

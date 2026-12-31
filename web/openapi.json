@@ -1374,6 +1374,48 @@
         }
       }
     },
+    "/api/family/{id}/letters": {
+      "get": {
+        "summary": "Kabinetda: shu odamning botiga farzandi haqida borgan oxirgi xabarlar.",
+        "operationId": "family_letters",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Received"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance": {
       "get": {
         "operationId": "finance",
@@ -7379,6 +7421,13 @@
           "site": {
             "type": "string",
             "default": ""
+          },
+          "trial_lessons": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Shuncha darsga kelgach, mas'ulga «qabul qilasizmi» eslatmasi tushadi",
+            "default": 3,
+            "minimum": 0
           }
         }
       },
@@ -9143,6 +9192,14 @@
           "parents": {
             "type": "boolean",
             "description": "Lidning raqami ota-onasiniki: bolaning o'z telefoni yo'q"
+          },
+          "student_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Shu raqamdagi bor o'quvchi. Bo'sh: yangi karta (ismi ham bir xil bo'lsa, borining o'zi)"
           },
           "trial": {
             "type": "boolean"
@@ -11239,6 +11296,33 @@
           "student_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
+      "Received": {
+        "type": "object",
+        "required": [
+          "id",
+          "who",
+          "text"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text": {
+            "type": "string"
           },
           "who": {
             "type": "string"
