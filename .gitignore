@@ -12,3 +12,8 @@ e2e/node_modules/
 e2e/.auth/
 e2e/test-results/
 e2e/playwright-report/
+
+# demo
+deploy/demo/soat/
+deploy/demo/.hook
+deploy/demo/.lock

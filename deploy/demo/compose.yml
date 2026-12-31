@@ -1,0 +1,62 @@
+# Ochiq demo: alohida baza, soxta Telegram. Haqiqiy tizim bilan hech narsasi umumiy emas. Ishga tushirish: ./yangila.sh
+name: ${PROJECT:-hopeschool-demo}
+
+x-api: &api
+  image: ${IMAGE:?IMAGE berilmagan}
+  environment: &env
+    DATABASE_URL: postgres://crm:demo@db/demo
+    TELEGRAM_WEBHOOK_SECRET: ${HOOK:?HOOK berilmagan}
+    TELEGRAM_BOT_TOKEN: 123456:demo
+    TELEGRAM_GROUP_ID: "-1001"
+    TELEGRAM_API: http://telegram:8099
+    SITE_URL: https://demo.hopeschool.uz
+    BEHIND_PROXY: "1"
+  mem_limit: 256m
+  cpus: 1
+  pids_limit: 200
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &log { driver: json-file, options: { max-size: 5m, max-file: "2" } }
+
+x-bun: &bun
+  image: oven/bun:1-alpine
+  mem_limit: 256m
+  cpus: 1
+  pids_limit: 100
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *log
+
+services:
+  db:
+    image: postgres:18-alpine
+    # Tashqaridan ochilmaydi, ichida faqat o'ylab topilgan ma'lumot: har kecha qayta yoziladi.
+    environment: { POSTGRES_USER: crm, POSTGRES_DB: crm, POSTGRES_PASSWORD: demo }
+    command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c jit=off
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "crm"], interval: 30s, start_period: 60s, start_interval: 1s, retries: 3 }
+    mem_limit: 512m
+    cpus: 1
+    restart: unless-stopped
+    logging: *log
+
+  telegram: { <<: *bun, command: bun /telegram.mjs 8099, volumes: ["../../e2e/telegram.mjs:/telegram.mjs:ro"], restart: unless-stopped }
+
+  api: { <<: *api, restart: unless-stopped, ports: ["${HTTP_PORT:-127.0.0.1:8096}:8080"] }
+
+  # Bir martalik: yangi bazani tayyorlaydi
+  ish: { <<: *api, profiles: [ish], healthcheck: { disable: true }, environment: { <<: *env, DATABASE_URL: "postgres://crm:demo@db/demo_yangi" } }
+  toldiruvchi:
+    <<: *api
+    image: hopeschool-demo-soat
+    build: { context: ., args: { IMAGE: "${IMAGE}" } }
+    profiles: [ish]
+    environment: { <<: *env, DATABASE_URL: "postgres://crm:demo@db/demo_yangi" }
+    volumes: ["./soat:/soat:ro"]
+  toldir: { <<: *bun, profiles: [ish], command: bun /toldir.mjs, environment: { TELEGRAM_WEBHOOK_SECRET: "${HOOK}" }, user: "${ODAM:-0}", volumes: ["./toldir.mjs:/toldir.mjs:ro", "./soat:/soat"] }
+
+volumes:
+  db:
