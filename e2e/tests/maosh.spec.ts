@@ -43,8 +43,12 @@ test('stavka qo\'yiladi, maosh beriladi, oy yopiladi, o\'qituvchi o\'zinikini ko
   await sheet.getByRole('button', { name: 'Qayta ochish' }).click();
   await expect(page.getByText('Oy yopilmagan')).toBeVisible();
 
-  // Hammasini birdan yopish. Boshqa testlarning xodimlari tegilmasin: ro'yxatda faqat shu o'qituvchi.
-  await page.route('**/api/wages?*', async (r) => { const got = await r.fetch(); await r.fulfill({ response: got, json: (await got.json()).filter((w: any) => w.id === s.teacherId) }); });
+  // Hammasini birdan yopish. Shu oy kelgan o'qituvchi o'tgan oy ro'yxatida turmaydi, boshqa testlarning xodimlari esa tegilmasin:
+  // ro'yxatga faqat shu o'qituvchining haqiqiy hisobi qo'yiladi.
+  await page.route(/\/api\/wages\?/, async (r) => {
+    const { id, name, branch_id, months } = await (await page.request.get(`/api/wages/${s.teacherId}?month=${last.toISOString().slice(0, 10)}`)).json();
+    await r.fulfill({ json: [{ id, name, branch_id, now: months[0] }] });
+  });
   await page.goto(`/maosh?oy=${last.toISOString().slice(0, 7)}`);
   await page.getByRole('button', { name: 'Oyni yopish' }).click();
   await expect(sheet).toContainText(s.teacher.name);
