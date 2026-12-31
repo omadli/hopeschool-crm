@@ -59,7 +59,6 @@ jobs:
 
   # Image yig'iladi, serverdagidek o'rnatiladi, brauzerda sinaladi. Asosiy kodda aynan shu sinalgan image chiqadi.
   image:
-    needs: [backend, web]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions: { contents: read, packages: write }
@@ -138,7 +137,7 @@ jobs:
 
   # Asosiy kodga qo'shilgan commit serverga o'zi chiqadi. DEPLOY_HOST kiritilmaguncha o'tkazib yuboriladi.
   deploy:
-    needs: image
+    needs: [backend, web, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
