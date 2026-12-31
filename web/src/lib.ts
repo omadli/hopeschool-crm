@@ -137,3 +137,15 @@ export const mean = (marks: Score[]) => {
   if (g.some((s) => s.out_of !== of)) return { n, text: `${Math.round(avg(percent))}%` };
   const text = avg((s) => s.grade!).toFixed(1).replace('.0', ''); return { n, text: of === 5 ? text : `${text} / ${of}` };
 };
+
+/** Savolning javoblari: variant bo'yicha soni, ko'pi oldinda. Erkin yozilgan javob sanalmaydi. */
+export function tally(q: { kind: string; opts: { name: string }[] }, texts: string[]): [string, number][] {
+  const n = new Map<string, number>(); const add = (x: string) => n.set(x, (n.get(x) ?? 0) + 1);
+  for (const text of texts) {
+    if (q.kind !== 'checks') { add(q.kind === 'rate' ? `${text} yulduz` : text); continue; }
+    // Bir nechta tanlov vergul bilan yozilgan. Variant nomining o'zida ham vergul bo'lishi mumkin.
+    let rest = text; for (const o of [...q.opts].sort((a, b) => b.name.length - a.name.length)) if (`, ${rest}, `.includes(`, ${o.name}, `)) { add(o.name); rest = `, ${rest}, `.replace(`, ${o.name}, `, ', ').slice(2, -2); }
+    if (rest.trim()) add('Boshqa');
+  }
+  return [...n].sort((a, b) => b[1] - a[1]);
+}

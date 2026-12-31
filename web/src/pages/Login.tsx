@@ -29,14 +29,20 @@ async function deviceId() {
   }
 }
 
+// Faqat demo.hopeschool.uz da: parol yozmasdan, rolni tanlab kiriladi. Haqiqiy tizimda bunday odamlar yo'q.
+const DEMO = /^demo\./.test(location.hostname) ? [['Rahbar', '900000001'], ['Qabul xodimi', '900000002'], ["O'qituvchi", '900000011'], ['Ota-ona', '900001001'], ["O'quvchi", '900002001']] : [];
+
 export function Login() {
   const all = useQueryClient(); const center = useCenter().data;
   const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState(telegram.error);
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
     if (phone.length < 9) return setError("Raqamni to'liq yozing");
     if (!password) return setError('Parolni yozing');
+    enter(phone, password);
+  }
+  async function enter(phone: string, password: string) {
     setBusy(true); setError('');
     try {
       const me = await signIn({ phone, password, device: await deviceId() });
@@ -48,6 +54,15 @@ export function Login() {
       setBusy(false);
     }
   }
+  if (DEMO.length) return (
+    <Gate title="Hope School CRM: demo" hint="Kim bo'lib kirasiz? Hamma ma'lumot o'ylab topilgan, istagancha bosib ko'ring.">
+      <Stack gap="xs">
+        {DEMO.map(([name, tel]) => <Button key={tel} size="md" variant="default" disabled={busy} onClick={() => enter(tel, 'demo-parol-1')}>{name}</Button>)}
+        <Fail text={error} />
+        <Text size="xs" c="dimmed" ta="center" mt="xs">Demo har kecha tozalanib, yangidan to'ldiriladi.</Text>
+      </Stack>
+    </Gate>
+  );
   return (
     <Gate title={`${center?.name ?? 'Hope School'} CRM`} hint="Telefon raqamingiz bilan kiring">
       <form noValidate onSubmit={submit}><Stack>

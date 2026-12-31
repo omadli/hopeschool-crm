@@ -24,6 +24,10 @@ test("forma: shablondan tuziladi, begona odam to'ldiradi, ariza Lidlarga tushadi
 
   await page.goto('/formalar'); const card = page.locator('.card', { hasText: title }); await expect(card.getByRole('link', { name: /^1\s*ariza$/ })).toBeVisible(); await card.getByRole('link').click();
   await page.getByText(name).first().click(); const lead = page.getByRole('dialog', { name }); await expect(lead.getByText('Maktabdan keyin')).toBeVisible(); await expect(lead.getByText('reklama: qish')).toBeVisible(); await expect(lead.getByText(`«${title}» formasidan ariza keldi`)).toBeVisible();
+  // Javoblar tahlili va Excel
+  await page.goto('/formalar'); await page.getByRole('button', { name: `${title}: boshqa amallar` }).click(); await page.getByRole('menuitem', { name: 'Javoblar' }).click();
+  const told = page.getByRole('dialog', { name: title }); await expect(told.getByText('1 ta javob', { exact: true })).toBeVisible(); await expect(told.getByRole('progressbar', { name: 'Kechqurun' })).toHaveAttribute('aria-valuenow', '100');
+  const file = page.waitForEvent('download'); await told.getByRole('button', { name: 'Excel' }).click(); expect((await file).suggestedFilename()).toContain(`${title} javoblari`);
   // O'chirilsa, ochiq sahifa yopiladi
   await page.goto('/formalar'); await page.getByRole('switch', { name: `${title}: yoqilgan` }).click({ force: true }); await expect(page.getByText("Forma o'chirildi")).toBeVisible();
   const two = await person(browser); await two.page.goto(url); await expect(two.page.getByText('Qabul yakunlandi')).toBeVisible(); await two.done();

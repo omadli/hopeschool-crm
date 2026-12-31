@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with: { fetch-depth: 0 }
-      - run: shellcheck -S warning -e SC2154 deploy/*.sh deploy/backup/*.sh scripts/*.sh
+      - run: shellcheck -S warning -e SC2154 deploy/*.sh deploy/backup/*.sh deploy/demo/*.sh scripts/*.sh
       - uses: docker/setup-buildx-action@v4.4.1
       - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - uses: docker/build-push-action@v7.4.0

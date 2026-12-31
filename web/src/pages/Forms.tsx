@@ -9,6 +9,7 @@ import { useMine, useSave } from '../lib';
 import { Day } from '../study';
 import { PALETTES } from '../theme';
 import { Ask, Card, Empty, Fail, Head, IconBtn, Load, Sheet, usePhone } from '../ui';
+import { FormAnswers } from './FormAnswers';
 import { FormView, quiet } from './FormView';
 import { useItems } from './Leads';
 
@@ -58,7 +59,7 @@ function Share({ f, onClose }: { f: FormRow; onClose: () => void }) {
 }
 
 export default function Forms() {
-  const page = useForms(); const go = useNavigate(); const { can } = useMine(); const save = useSave(); const [q, setQ] = useSearchParams(); const [making, setMaking] = useState(false); const [link, setLink] = useState<number>(); const [away, setAway] = useState<FormRow>(); const [old, setOld] = useState(false);
+  const page = useForms(); const go = useNavigate(); const { can } = useMine(); const save = useSave(); const [q, setQ] = useSearchParams(); const [making, setMaking] = useState(false); const [link, setLink] = useState<number>(); const [away, setAway] = useState<FormRow>(); const [told, setTold] = useState<FormRow>(); const [old, setOld] = useState(false);
   const share = link ?? (Number(q.get('ulash')) || undefined);
   return (
     <>
@@ -70,12 +71,13 @@ export default function Forms() {
           <Card key={f.id} title={f.def.title} hint={f.shut ?? `${asks(f.def)} ta savol`} right={<Switch size="md" aria-label={`${f.def.title}: yoqilgan`} checked={f.def.on} disabled={save.busy} onChange={() => save.run(() => updateForm(f.id, { ...f.def, on: !f.def.on }), f.def.on ? "Forma o'chirildi" : 'Forma yoqildi')} />}>
             <SimpleGrid cols={3} spacing={8} mb="md"><div className="fact"><b>{f.views}</b>ochilgan</div>{can('lidlar') ? <Link className="fact" to={`/lidlar?korinish=jadval&forma=${f.id}`}><b>{f.sent}</b>ariza</Link> : <div className="fact"><b>{f.sent}</b>ariza</div>}<div className="fact"><b>{f.views ? Math.min(100, Math.round((f.sent / f.views) * 100)) : 0}%</b>natija</div></SimpleGrid>
             <Row gap={8} wrap="nowrap"><Button flex={1} leftSection={<IconShare size={17} />} onClick={() => setLink(f.id)}>Ulashish</Button><IconBtn label={`${f.def.title}: tahrirlash`} icon={IconEdit} onClick={() => go(`/formalar/${f.id}`)} />
-              <Menu position="bottom-end"><Menu.Target><ActionIcon variant="default" size={38} aria-label={`${f.def.title}: boshqa amallar`}><IconDots size={18} /></ActionIcon></Menu.Target><Menu.Dropdown><Menu.Item leftSection={<IconCopy size={16} />} onClick={() => go(`/formalar/yangi?nusxa=${f.id}`)}>Nusxa olish</Menu.Item>{can('arxiv') && <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => setAway(f)}>Arxivga solish</Menu.Item>}</Menu.Dropdown></Menu></Row>
+              <Menu position="bottom-end"><Menu.Target><ActionIcon variant="default" size={38} aria-label={`${f.def.title}: boshqa amallar`}><IconDots size={18} /></ActionIcon></Menu.Target><Menu.Dropdown>{can('lidlar') && <Menu.Item leftSection={<IconListCheck size={16} />} onClick={() => setTold(f)}>Javoblar</Menu.Item>}<Menu.Item leftSection={<IconCopy size={16} />} onClick={() => go(`/formalar/yangi?nusxa=${f.id}`)}>Nusxa olish</Menu.Item>{can('arxiv') && <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => setAway(f)}>Arxivga solish</Menu.Item>}</Menu.Dropdown></Menu></Row>
           </Card>))}</SimpleGrid>
         {gone.length > 0 && <><Button variant="subtle" color="gray" mt="md" px={0} rightSection={<IconChevronDown size={16} />} aria-expanded={old} onClick={() => setOld(!old)}>Arxivda {gone.length} ta</Button><Collapse expanded={old}><Card>{gone.map((f) => <div key={f.id} className="line"><Text size="sm" fw={600} flex={1}>{f.def.title}</Text>{can('arxiv') && <Button size="xs" variant="default" loading={save.busy} onClick={() => save.run(() => archiveForm(f.id, { archived: false }), 'Qaytarildi')}>Qaytarish</Button>}</div>)}</Card></Collapse></>}
         {shared && <Share f={shared} onClose={() => { setLink(undefined); if (q.has('ulash')) setQ({}, { replace: true }); }} />}
       </>; }}</Load>
       {making && <Sheet opened onClose={() => setMaking(false)} title="Nimadan boshlaymiz"><Stack gap="sm">{TEMPLATES.map((x) => <UnstyledButton key={x.key} className="pickbox" onClick={() => go(`/formalar/yangi?shablon=${x.key}`)}><IconForms size={22} color="var(--mantine-primary-color-filled)" /><div><Text size="sm" fw={600}>{x.name}</Text><Text size="xs" c="dimmed">{x.text}</Text></div></UnstyledButton>)}</Stack></Sheet>}
+      {told && <FormAnswers f={told} onClose={() => setTold(undefined)} />}
       {away && <Ask name={away.def.title} text="Havolasi ochilmay qoladi. Kelgan arizalar Lidlarda turadi, formani keyin qaytarsa bo'ladi." run={() => archiveForm(away.id, { archived: true })} onClose={() => setAway(undefined)} />}
     </>
   );
