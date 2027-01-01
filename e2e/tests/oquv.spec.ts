@@ -57,7 +57,8 @@ test("bitta darsni ko'chirish va qaytarish", async ({ page }) => {
 });
 
 test("darsni bekor qilish, tiklash va qo'shimcha dars", async ({ page }) => {
-  const s = await school(page); await page.setViewportSize({ width: 390, height: 844 });
+  // Har kuni darsi bor guruhda qo'shimcha darsga bo'sh kun qolmaydi: haftada uch kunlik qilinadi
+  const s = await school(page); await must(page, 'PUT', `/api/groups/${s.group.id}`, { ...s.body, plan: { ...s.body.plan, days: [1, 3, 5], start: '10:00', end: '11:00' } }); await page.setViewportSize({ width: 390, height: 844 });
   const until = new Date(Date.parse(today()) + 45 * 864e5).toISOString().slice(0, 10); const view = () => must(page, 'GET', `/api/schedule?from=${today()}&to=${until}&group=${s.group.id}`);
   const l = (await view()).lessons.find((x: any) => x.day > today());
   await page.goto(`/jadval?kun=${l.day}`); const slot = page.locator('button.slot', { hasText: s.group.name }); const box = page.getByRole('dialog');
