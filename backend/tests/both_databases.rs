@@ -161,7 +161,7 @@ async fn works_the_same_on_both_databases() {
     leads(&db, &apps, &mut owner, &study).await;
     forms(&apps, &mut owner, &study).await;
     site(&apps, &mut owner).await;
-    erasing(&db, &mut owner, &study).await;
+    erasing(&db, &apps, &mut owner, &study).await;
     webhook(&db, &apps).await;
 }
 
@@ -4609,7 +4609,7 @@ async fn till(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
 }
 
 /// Arxivdan butunlay o'chirish: faqat rahbar, faqat tarixi yo'q yozuv.
-async fn erasing(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
+async fn erasing(db: &DatabaseConnection, apps: &[Router; 2], owner: &mut Browser, s: &Study) {
     use crm::entity::{lesson, receipt};
     let uri = "/api/erase";
     let it = |what: &str, id: &Value| json!({"what": what, "id": id});
@@ -4619,9 +4619,9 @@ async fn erasing(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         let mut all = roles.as_array().unwrap().iter();
         all.find(|r| r["key"] == key).unwrap()["id"].clone()
     };
-    let hire = json!({"name": "Xato Xodim", "phone": "978000001", "role_id": role("teacher"), "branch_id": s.here, "password": PASSWORD, "shares": false});
-    let (_, person) = owner.send("POST", "/api/staff", hire.clone()).await;
-    let mut plan = s.group("Xato guruh", &person, "06:00", "06:30", &s.rooms[0]);
+    let wrong = json!({"name": "Xato Xodim", "phone": "978000001", "role_id": role("teacher"), "branch_id": s.here, "password": PASSWORD, "shares": false});
+    let (_, person) = owner.send("POST", "/api/staff", wrong.clone()).await;
+    let mut plan = s.group("Xato guruh", &person, "04:00", "04:30", &s.rooms[1]);
     plan["plan"]["days"] = json!([7]);
     let (status, group) = owner.send("POST", "/api/groups", plan).await;
     assert_eq!(status, OK, "{group}");
@@ -4638,12 +4638,9 @@ async fn erasing(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         owner.send("POST", uri, it("oquvchi", &kid)).await.0,
         MISSING
     );
-    for who in [&s.admin, &s.teacher] {
-        assert_eq!(
-            who.clone().send("POST", uri, it("oquvchi", &kid)).await.0,
-            NO
-        );
-    }
+    let can = json!({"oquvchilar": 2, "guruhlar": 2, "arxiv": 2, "telefon": 2});
+    let mut clerk = hire(apps, owner, "Arxivchi", "978000009", can, &Value::Null).await;
+    assert_eq!(clerk.send("POST", uri, it("oquvchi", &kid)).await.0, NO);
     for (what, path, id) in [
         ("oquvchi", "students", &kid),
         ("guruh", "groups", &group),
@@ -4665,7 +4662,7 @@ async fn erasing(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
         assert_eq!(owner.send("POST", uri, it(what, id)).await.0, MISSING);
     }
     // Raqami bo'shadi: shu odam qaytadan olinadi.
-    assert_eq!(owner.send("POST", "/api/staff", hire).await.0, OK);
+    assert_eq!(owner.send("POST", "/api/staff", wrong).await.0, OK);
     let (_, log) = owner.get("/api/audit?q=Xato%20Bola").await;
     assert_eq!(log["rows"][0]["kind"], "erase", "{log}");
 
