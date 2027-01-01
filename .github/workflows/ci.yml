@@ -3,12 +3,37 @@ on:
   push: { branches: [main] }
   pull_request:
   schedule: [{ cron: "0 3 * * 1" }]
+  workflow_dispatch:
 
 permissions: { contents: read }
 concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: "${{ github.event_name == 'pull_request' }}" }
 
+env:
+  REPO: ghcr.io/${{ github.repository }}
+
 jobs:
+  # PR'da sinalgan kod asosiy kodga aynan o'sha holida qo'shilsa, qayta sinalmaydi: sinalgan image'ning o'zi chiqadi.
+  # Farqi bo'lsa yoki image topilmasa, hammasi boshidan sinaladi. Haftalik tekshiruv doim to'liq.
+  avval:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    outputs: { sinalgan: "${{ steps.top.outputs.sinalgan }}" }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - id: top
+        run: |
+          t=$REPO:sinalgan-$(git rev-parse 'HEAD^{tree}')
+          if docker buildx imagetools inspect "$t" >/dev/null && docker buildx imagetools inspect "$t-backup" >/dev/null; then
+            docker buildx imagetools create --prefer-index=false -t "$REPO:$GITHUB_SHA" "$t"
+            docker buildx imagetools create --prefer-index=false -t "$REPO:$GITHUB_SHA-backup" "$t-backup"
+            echo "sinalgan=1" >> "$GITHUB_OUTPUT"
+          fi
+
   backend:
+    needs: avval
+    if: ${{ !cancelled() && needs.avval.outputs.sinalgan != '1' }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     services:
@@ -24,15 +49,20 @@ jobs:
         with: { workspaces: backend }
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - name: SQLite
-        run: cargo test --locked
-      - name: PostgreSQL
-        run: cargo test --locked
-        env: { TEST_DATABASE_URL: "postgres://postgres:test@localhost/crm" }
+      - run: cargo test --locked --no-run
+      - name: SQLite va PostgreSQL birdan
+        run: |
+          TEST_DATABASE_URL=postgres://postgres:test@localhost/crm cargo test --locked --test both_databases > pg.txt 2>&1 & pg=$!
+          ok=0; cargo test --locked || ok=1
+          wait $pg || ok=1
+          echo "PostgreSQL:"; cat pg.txt; exit $ok
+      # Testlar bilan birga yig'ilgan dastur: qayta yig'ilmaydi.
       - name: openapi.json eskirmaganmi
-        run: cargo run --locked -- openapi | diff - ../web/openapi.json
+        run: target/debug/crm openapi | diff - ../web/openapi.json
 
   web:
+    needs: avval
+    if: ${{ !cancelled() && needs.avval.outputs.sinalgan != '1' }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: web } }
     steps:
@@ -59,12 +89,13 @@ jobs:
 
   # Image yig'iladi, serverdagidek o'rnatiladi, brauzerda sinaladi. Asosiy kodda aynan shu sinalgan image chiqadi.
   image:
+    needs: avval
+    if: ${{ !cancelled() && needs.avval.outputs.sinalgan != '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions: { contents: read, packages: write }
     env:
       NEW: ghcr.io/${{ github.repository }}:${{ github.sha }}
-      REPO: ghcr.io/${{ github.repository }}
       BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
       HTTP_PORT: "8092"
       DB_PASSWORD: sinov
@@ -79,8 +110,9 @@ jobs:
         with:
           load: true
           tags: ${{ env.NEW }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Kesh registrda: GitHub'niki har PR uchun alohida bo'lib, 10 GB chegaradan oshib ketgan.
+          cache-from: type=registry,ref=${{ env.REPO }}:kesh
+          cache-to: type=registry,ref=${{ env.REPO }}:kesh,mode=max,ignore-error=true
       - uses: docker/build-push-action@v7.4.0
         with:
           context: deploy/backup
@@ -134,11 +166,29 @@ jobs:
         with: { name: brauzer-testlari, path: e2e/playwright-report, retention-days: 7, if-no-files-found: ignore }
       - if: github.ref == 'refs/heads/main'
         run: docker push -q "$NEW" && docker push -q "$NEW-backup"
+      # Begona PR'ning ruxsati faqat o'qishga: u image qoldirmaydi.
+      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+        run: |
+          t=$REPO:sinov-$(git rev-parse 'HEAD^{tree}')
+          docker tag "$NEW" "$t" && docker tag "$NEW-backup" "$t-backup" && docker push -q "$t" && docker push -q "$t-backup"
+
+  # Hamma tekshiruv o'tgandagina "sinalgan" belgisi qo'yiladi.
+  belgi:
+    needs: [backend, web, image]
+    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.web.result == 'success' && needs.image.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: |
+          t=$(git rev-parse 'HEAD^{tree}')
+          for x in "" -backup; do docker buildx imagetools create --prefer-index=false -t "$REPO:sinalgan-$t$x" "$REPO:sinov-$t$x"; done
 
   # Asosiy kodga qo'shilgan commit serverga o'zi chiqadi. DEPLOY_HOST kiritilmaguncha o'tkazib yuboriladi.
   deploy:
-    needs: [backend, web, image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    needs: [avval, backend, web, image]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != '' && (needs.avval.outputs.sinalgan == '1' || (needs.backend.result == 'success' && needs.web.result == 'success' && needs.image.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
