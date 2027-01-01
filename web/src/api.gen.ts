@@ -144,6 +144,11 @@ export interface Cabinet {
 export interface CabinetForm {
   /** Ota-onasiga. Yo'q bo'lsa, o'quvchining o'ziga */
   parent: boolean;
+  /**
+     * Yaqinlaridan biriga
+     * @nullable
+     */
+  relative?: number | null;
 }
 
 export type Came = typeof Came[keyof typeof Came];
@@ -1700,6 +1705,23 @@ export interface Received {
   who: string;
 }
 
+export interface RelativeForm {
+  /** Kimi: "Buvisi", "Akasi Jasur" */
+  name: string;
+  phone: string;
+}
+
+export interface RelativeRow {
+  bot: boolean;
+  id: number;
+  name: string;
+  /**
+     * Telefon ruxsati bo'lmasa bo'sh
+     * @nullable
+     */
+  phone?: string | null;
+}
+
 export interface ReopenForm {
   month: string;
 }
@@ -1940,6 +1962,7 @@ export interface StudentRow {
 
 export type StudentFull = StudentRow & {
   notes: NoteRow[];
+  relatives: RelativeRow[];
 };
 
 export interface StudentPage {
@@ -10506,6 +10529,78 @@ export const useCancelReceipt = <TError = ErrorType<ErrorBody>,
       return useMutation(getCancelReceiptMutationOptions(options), queryClient);
     }
 
+export const getRemoveRelativeUrl = (id: number,) => {
+
+
+
+
+  return `/api/relatives/${id}/remove`
+}
+
+/**
+ * @summary Shu zahoti xabar olmaydi va kabinetda bu o'quvchini ko'rmaydi.
+ */
+export const removeRelative = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getRemoveRelativeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveRelativeMutationKey = () => ['removeRelative'] as const;
+
+export const getRemoveRelativeMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeRelative>>, TError,RemoveRelativeMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeRelative>>, TError,RemoveRelativeMutationVariables, TContext> => {
+
+const mutationKey = getRemoveRelativeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeRelative>>, RemoveRelativeMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removeRelative(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveRelativeMutationResult = NonNullable<Awaited<ReturnType<typeof removeRelative>>>
+
+    export type RemoveRelativeMutationError = ErrorType<ErrorBody>
+    export type RemoveRelativeMutationVariables = {id: number}
+
+    /** @summary Shu zahoti xabar olmaydi va kabinetda bu o'quvchini ko'rmaydi. */
+export const useRemoveRelative = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeRelative>>, TError,RemoveRelativeMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeRelative>>,
+        TError,
+        RemoveRelativeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveRelativeMutationOptions(options), queryClient);
+    }
+
 export const getRisksUrl = () => {
 
 
@@ -12764,6 +12859,79 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getAddNoteMutationOptions(options), queryClient);
+    }
+
+export const getAddRelativeUrl = (id: number,) => {
+
+
+
+
+  return `/api/students/${id}/relatives`
+}
+
+/**
+ * @summary Yana bir yaqini: ota-ona oladigan xabarlarni oladi, kabinetga ham kira oladi.
+ */
+export const addRelative = async (id: number,
+    relativeForm: RelativeForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getAddRelativeUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(relativeForm)
+  }
+);}
+
+
+
+
+
+export const getAddRelativeMutationKey = () => ['addRelative'] as const;
+
+export const getAddRelativeMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addRelative>>, TError,AddRelativeMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof addRelative>>, TError,AddRelativeMutationVariables, TContext> => {
+
+const mutationKey = getAddRelativeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addRelative>>, AddRelativeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addRelative(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddRelativeMutationResult = NonNullable<Awaited<ReturnType<typeof addRelative>>>
+    export type AddRelativeMutationBody = RelativeForm
+    export type AddRelativeMutationError = ErrorType<ErrorBody>
+    export type AddRelativeMutationVariables = {id: number;data: RelativeForm}
+
+    /** @summary Yana bir yaqini: ota-ona oladigan xabarlarni oladi, kabinetga ham kira oladi. */
+export const useAddRelative = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addRelative>>, TError,AddRelativeMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addRelative>>,
+        TError,
+        AddRelativeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddRelativeMutationOptions(options), queryClient);
     }
 
 export const getTeachersUrl = () => {

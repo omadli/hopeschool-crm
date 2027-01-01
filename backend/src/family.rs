@@ -1,6 +1,6 @@
 //! Ota-ona va o'quvchi kabineti. Kim kimning farzandi ekani telefon raqamidan bilinadi:
 //! o'quvchi kartasida raqam o'zgarsa, eski raqam egasi shu zahoti ko'rmay qoladi.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
     Json,
@@ -9,7 +9,8 @@ use axum::{
 };
 use chrono::{Datelike, Days, Months, NaiveDate, Utc};
 use sea_orm::{
-    ActiveValue::Set, Condition, QueryOrder, QuerySelect, TransactionTrait, entity::prelude::*,
+    ActiveValue::Set, Condition, QueryOrder, QuerySelect, QueryTrait, TransactionTrait,
+    entity::prelude::*,
 };
 
 use serde::{Deserialize, Serialize};
@@ -19,7 +20,7 @@ use crate::{
     ApiError, AppState, ErrorBody,
     audit::{self, Kind},
     auth::{self, Area, Me, Signed},
-    entity::{account, enroll, lesson, mark, photo, staff, student, study_group},
+    entity::{account, enroll, lesson, mark, photo, relative, staff, student, study_group},
     groups,
     journal::StudentMark,
     money::{self, Due},
@@ -38,11 +39,45 @@ pub struct Kid {
     #[serde(skip)]
     pub alone: bool,
 }
+/// O'quvchilarning ota-ona va yaqinlari raqamlari. Hammasi bir xil xabar oladi.
+pub struct Parents(BTreeSet<(i64, String)>);
+impl Parents {
+    pub async fn of<C: ConnectionTrait>(
+        db: &C,
+        kids: impl Iterator<Item = &student::Model> + Clone,
+    ) -> Result<Self, DbErr> {
+        let more = relative::Entity::find()
+            .filter(relative::Column::StudentId.is_in(kids.clone().map(|k| k.id)))
+            .all(db)
+            .await?;
+        let main = kids.filter_map(|k| Some((k.id, k.parent_phone.clone()?)));
+        Ok(Self(
+            main.chain(more.into_iter().map(|r| (r.student_id, r.phone)))
+                .collect(),
+        ))
+    }
+    pub fn has(&self, kid: i64, phone: &str) -> bool {
+        self.0.contains(&(kid, phone.into()))
+    }
+    pub fn phones(&self) -> impl Iterator<Item = &String> {
+        self.0.iter().map(|(_, phone)| phone)
+    }
+}
+/// Yaqinlari orasida shunday raqam bor o'quvchilar.
+pub fn by_relative(phone: impl sea_orm::sea_query::IntoCondition) -> Expr {
+    let ids = relative::Entity::find()
+        .select_only()
+        .column(relative::Column::StudentId)
+        .filter(phone);
+    student::Column::Id.in_subquery(ids.into_query())
+}
+
 /// Shu raqamli odamning farzandlari yoki o'zi. Arxivdagilar ko'rinmaydi.
 pub async fn kids<C: ConnectionTrait>(db: &C, phone: &str) -> Result<Vec<Kid>, DbErr> {
     let own = Condition::any()
         .add(student::Column::Phone.eq(phone))
-        .add(student::Column::ParentPhone.eq(phone));
+        .add(student::Column::ParentPhone.eq(phone))
+        .add(by_relative(relative::Column::Phone.eq(phone)));
     let rows = student::Entity::find()
         .filter(own)
         .filter(student::Column::ArchivedAt.is_null())
@@ -50,12 +85,22 @@ pub async fn kids<C: ConnectionTrait>(db: &C, phone: &str) -> Result<Vec<Kid>, D
         .order_by_asc(student::Column::Id)
         .all(db)
         .await?;
-    let kid = |s: student::Model| Kid {
-        parent: s.parent_phone.as_deref() == Some(phone),
-        alone: s.parent_phone.is_none(),
-        id: s.id,
-        name: s.name,
-        parent_name: s.parent_name,
+    let kin = relative::Entity::find()
+        .filter(relative::Column::StudentId.is_in(rows.iter().map(|s| s.id)))
+        .all(db)
+        .await?;
+    let kid = |s: student::Model| {
+        let main = s.parent_phone.as_deref() == Some(phone);
+        let mut kin = kin.iter().filter(|r| r.student_id == s.id).peekable();
+        let alone = s.parent_phone.is_none() && kin.peek().is_none();
+        let who = kin.find(|r| r.phone == phone && !main);
+        Kid {
+            parent: main || who.is_some(),
+            alone,
+            id: s.id,
+            name: s.name,
+            parent_name: who.map_or(s.parent_name, |r| r.name.clone()),
+        }
     };
     let mut kids: Vec<Kid> = rows.into_iter().map(kid).collect();
     // Ota-ona bo'lgan joyi oldinda: ismi ham shundan olinadi.
@@ -70,16 +115,26 @@ pub async fn names<C: ConnectionTrait>(
 ) -> Result<BTreeMap<String, String>, DbErr> {
     let known = Condition::any()
         .add(student::Column::Phone.is_in(phones.clone()))
-        .add(student::Column::ParentPhone.is_in(phones));
+        .add(student::Column::ParentPhone.is_in(phones.clone()))
+        .add(by_relative(relative::Column::Phone.is_in(phones.clone())));
     let rows = student::Entity::find()
         .filter(known)
         .filter(student::Column::ArchivedAt.is_null())
+        .all(db)
+        .await?;
+    let kin = relative::Entity::find()
+        .filter(relative::Column::Phone.is_in(phones))
         .all(db)
         .await?;
     let mut out = BTreeMap::new();
     for s in &rows {
         if let Some(p) = &s.phone {
             out.insert(p.clone(), format!("O'quvchi ({})", s.name));
+        }
+    }
+    for r in &kin {
+        if let Some(s) = rows.iter().find(|s| s.id == r.student_id) {
+            out.insert(r.phone.clone(), format!("{} ({})", r.name, s.name));
         }
     }
     for s in &rows {
@@ -334,6 +389,8 @@ pub async fn family_photo(
 pub struct CabinetForm {
     /// Ota-onasiga. Yo'q bo'lsa, o'quvchining o'ziga
     pub parent: bool,
+    /// Yaqinlaridan biriga
+    pub relative: Option<i64>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct Cabinet {
@@ -367,7 +424,16 @@ pub async fn open_cabinet(
     let hashed = auth::hash(password.clone()).await;
     let txn = s.db.begin().await?;
     let kid = students::live(&txn, &me, id).await?;
-    let phone = if form.parent {
+    let kin = match form.relative {
+        Some(r) => {
+            let own = relative::Entity::find_by_id(r).filter(relative::Column::StudentId.eq(id));
+            Some(own.one(&txn).await?.ok_or(ApiError::NotFound)?)
+        }
+        None => None,
+    };
+    let phone = if let Some(r) = &kin {
+        Some(r.phone.clone())
+    } else if form.parent {
         kid.parent_phone
     } else {
         kid.phone
@@ -397,7 +463,11 @@ pub async fn open_cabinet(
         .exec(&txn)
         .await?;
     }
-    let who = if form.parent { "ota-onasiga" } else { "o'ziga" };
+    let who = match &kin {
+        Some(r) => r.name.as_str(),
+        None if form.parent => "ota-onasiga",
+        None => "o'ziga",
+    };
     let what = format!("Kabinet paroli berildi: {}, {who}", kid.name);
     audit::write(&txn, Some(&me), Kind::Edit, what, vec![]).await?;
     txn.commit().await?;

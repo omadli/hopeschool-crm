@@ -136,6 +136,8 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(students::lookup))
         .routes(routes!(students::import_students))
         .routes(routes!(students::add_note))
+        .routes(routes!(students::add_relative))
+        .routes(routes!(students::remove_relative))
         .routes(routes!(family::open_cabinet))
         .routes(routes!(students::enroll_student))
         .routes(routes!(students::accept_trial))

@@ -4232,6 +4232,50 @@ async fn telegram_cabinet(db: &DatabaseConnection, owner: &mut Browser) {
     let got = write(json!({"text": "🔐 Kabinet"})).await;
     let url = &got["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"];
     assert_eq!(url, "https://sinov.example/", "{got}");
+
+    // Buvisi: ota-ona bilan bir xil xabar oladi va kabinetga kiradi, olib tashlansa shu zahoti yo'q.
+    let id = &page["rows"][0]["id"];
+    let uri = format!("/api/students/{id}/relatives");
+    let kin = |name: &str, phone: &str| json!({"name": name, "phone": phone});
+    for (want, body) in [
+        (BAD, kin("", "955550088")),
+        (BAD, kin("Buvisi", "12")),
+        (CONFLICT, kin("Onasi", "955550009")),
+        (OK, kin("Buvisi", "955550088")),
+        (CONFLICT, kin("Bobosi", "955550088")),
+    ] {
+        let got = owner.send("POST", &uri, body).await;
+        assert_eq!(got.0, want, "{}", got.1);
+    }
+    let got = write(json!({"contact": {"phone_number": "998955550088", "user_id": 507}})).await;
+    let text = got["text"].as_str().unwrap();
+    assert!(text.contains("Farzandingiz: Nodira"), "{got}");
+    let (_, full) = owner.get(&format!("/api/students/{id}")).await;
+    let row = &full["relatives"][0];
+    assert_eq!(
+        (&row["name"], &row["bot"]),
+        (&json!("Buvisi"), &json!(true))
+    );
+    let (_, found) = owner.get("/api/students?q=955550088").await;
+    assert_eq!(found["total"], 1, "{found}");
+    let reach = async |owner: &mut Browser, side: &str| {
+        let to = json!({"scope": "oquvchilar", "ids": [id], "side": side});
+        owner.send("POST", "/api/letters/reach", to).await.1
+    };
+    let (parents, pupil) = (reach(owner, "ota").await, reach(owner, "oquvchi").await);
+    assert_ne!(parents, pupil, "buvisi ota-onalar qatorida");
+    let mut granny = guest();
+    let got = granny
+        .send("POST", "/api/login/telegram", data(507, 0))
+        .await;
+    assert_eq!((got.0, &got.1["name"]), (OK, &json!("Buvisi")), "{}", got.1);
+    let family = format!("/api/family/{id}");
+    assert_eq!(granny.get(&family).await.0, OK);
+    let gone = format!("/api/relatives/{}/remove", row["id"]);
+    assert_eq!(granny.send("POST", &gone, json!({})).await.0, NO);
+    assert_eq!(owner.send("POST", &gone, json!({})).await.0, OK);
+    assert_ne!(granny.get(&family).await.0, OK);
+    assert_ne!(reach(owner, "ota").await, parents);
 }
 
 async fn till(apps: &[Router; 2], owner: &mut Browser, s: &Study) {

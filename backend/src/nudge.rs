@@ -15,6 +15,7 @@ use crate::{
         branch, chat, enroll, expense, lead, list_item, mark, pause, receipt, role, staff, student,
         study_group,
     },
+    family::Parents,
     groups, journal,
     look::{BOLD, whose},
     money::{self, Due},
@@ -101,14 +102,13 @@ pub async fn debts(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
     let kids = student::Entity::find()
         .filter(student::Column::Id.is_in(dues.iter().map(|d| d.student_id)))
         .filter(student::Column::ArchivedAt.is_null())
-        .filter(student::Column::ParentPhone.is_not_null())
         .order_by_asc(student::Column::Name)
         .order_by_asc(student::Column::Id)
         .all(db)
         .await?;
-    let phones = kids.iter().filter_map(|k| k.parent_phone.as_deref());
+    let parents = Parents::of(db, kids.iter()).await?;
     let chats = chat::Entity::find()
-        .filter(chat::Column::Phone.is_in(phones))
+        .filter(chat::Column::Phone.is_in(parents.phones()))
         .filter(chat::Column::OffAt.is_null())
         .all(db)
         .await?;
@@ -117,7 +117,7 @@ pub async fn debts(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
     for c in chats {
         let own: Vec<&student::Model> = kids
             .iter()
-            .filter(|k| k.parent_phone.as_ref() == Some(&c.phone))
+            .filter(|k| parents.has(k.id, &c.phone))
             .collect();
         let of = |k: &student::Model| {
             let id = k.id;
@@ -316,9 +316,9 @@ pub async fn thaws(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
             .filter(study_group::Column::Id.is_in(rows.iter().map(|e| e.group_id)))
             .all(db)
             .await?;
-        let phones = kids.iter().filter_map(|k| k.parent_phone.as_deref());
+        let kin = Parents::of(db, kids.iter()).await?;
         let chats = chat::Entity::find()
-            .filter(chat::Column::Phone.is_in(phones))
+            .filter(chat::Column::Phone.is_in(kin.phones()))
             .filter(chat::Column::OffAt.is_null())
             .all(db)
             .await?;
@@ -332,10 +332,7 @@ pub async fn thaws(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> Re
             let (Some(k), Some(g)) = (kid, group) else {
                 continue;
             };
-            for c in chats
-                .iter()
-                .filter(|c| k.parent_phone.as_ref() == Some(&c.phone))
-            {
+            for c in chats.iter().filter(|c| kin.has(k.id, &c.phone)) {
                 let text = format!("{}\n📚 {}", whose(&k.name, true), g.name);
                 parents.entry(c.telegram_id).or_default().push(text);
             }

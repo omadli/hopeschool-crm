@@ -5152,6 +5152,38 @@
         }
       }
     },
+    "/api/relatives/{id}/remove": {
+      "post": {
+        "summary": "Shu zahoti xabar olmaydi va kabinetda bu o'quvchini ko'rmaydi.",
+        "operationId": "remove_relative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/risks": {
       "get": {
         "operationId": "risks",
@@ -6481,6 +6513,58 @@
         }
       }
     },
+    "/api/students/{id}/relatives": {
+      "post": {
+        "summary": "Yana bir yaqini: ota-ona oladigan xabarlarni oladi, kabinetga ham kira oladi.",
+        "operationId": "add_relative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelativeForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/teachers": {
       "get": {
         "operationId": "teachers",
@@ -7479,6 +7563,14 @@
           "parent": {
             "type": "boolean",
             "description": "Ota-onasiga. Yo'q bo'lsa, o'quvchining o'ziga"
+          },
+          "relative": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Yaqinlaridan biriga"
           }
         }
       },
@@ -11595,6 +11687,49 @@
           }
         }
       },
+      "RelativeForm": {
+        "type": "object",
+        "required": [
+          "name",
+          "phone"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Kimi: \"Buvisi\", \"Akasi Jasur\""
+          },
+          "phone": {
+            "type": "string"
+          }
+        }
+      },
+      "RelativeRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bot"
+        ],
+        "properties": {
+          "bot": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Telefon ruxsati bo'lmasa bo'sh"
+          }
+        }
+      },
       "ReopenForm": {
         "type": "object",
         "required": [
@@ -12559,6 +12694,7 @@
           {
             "type": "object",
             "required": [
+              "relatives",
               "notes"
             ],
             "properties": {
@@ -12566,6 +12702,12 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/NoteRow"
+                }
+              },
+              "relatives": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RelativeRow"
                 }
               }
             }

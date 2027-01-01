@@ -32,6 +32,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0021),
             Box::new(M0022),
             Box::new(M0023),
+            Box::new(M0024),
         ]
     }
 }
@@ -942,6 +943,38 @@ impl MigrationTrait for M0013 {
             "ALTER TABLE till_close ADD COLUMN expense_upto BIGINT NOT NULL DEFAULT 0",
             "CREATE INDEX ix_expense_day ON expense (day)",
             "CREATE INDEX ix_expense_branch ON expense (branch_id, id)",
+        ] {
+            m.get_connection().execute_unprepared(sql).await?;
+        }
+        Ok(())
+    }
+}
+
+struct M0024;
+
+impl MigrationName for M0024 {
+    fn name(&self) -> &str {
+        "m0024_yaqinlar"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0024 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("relative")
+                .col(id())
+                .col(big_integer("student_id"))
+                .col(string("name"))
+                .col(string("phone"))
+                .foreign_key(&mut link("student_id", "student"))
+                .to_owned(),
+        )
+        .await?;
+        for sql in [
+            "CREATE UNIQUE INDEX ux_relative ON relative (student_id, phone)",
+            "CREATE INDEX ix_relative_phone ON relative (phone)",
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }

@@ -18,7 +18,8 @@ use crate::{
     audit::{self, Kind, PAGE, diff, has, same},
     auth::{Area, Me, parse_phone},
     clean,
-    entity::{chat, enroll, student, student_note, study_group},
+    entity::{chat, enroll, relative, student, student_note, study_group},
+    family,
     groups::{self, Side, close_or_reopen},
     lead,
     money::{Settle, pair, settle},
@@ -163,9 +164,10 @@ async fn linked<C: ConnectionTrait>(
     db: &C,
     list: &[student::Model],
 ) -> Result<BTreeSet<String>, DbErr> {
-    let phones = list.iter().flat_map(|s| [&s.phone, &s.parent_phone]);
+    let parents = family::Parents::of(db, list.iter()).await?;
+    let phones = list.iter().filter_map(|s| s.phone.as_ref());
     let rows = chat::Entity::find()
-        .filter(chat::Column::Phone.is_in(phones.flatten()))
+        .filter(chat::Column::Phone.is_in(phones.chain(parents.phones())))
         .filter(chat::Column::OffAt.is_null())
         .all(db)
         .await?;
@@ -270,7 +272,10 @@ pub async fn students(
         if digits.len() >= 3 && me.can(Area::Telefon, 1) {
             any = any
                 .add(student::Column::Phone.contains(digits))
-                .add(student::Column::ParentPhone.contains(digits));
+                .add(student::Column::ParentPhone.contains(digits))
+                .add(family::by_relative(
+                    relative::Column::Phone.contains(digits),
+                ));
         }
         base = base.filter(any);
     }
@@ -355,9 +360,18 @@ pub struct NoteRow {
     pub text: String,
 }
 #[derive(Serialize, ToSchema)]
+pub struct RelativeRow {
+    pub id: i64,
+    pub name: String,
+    /// Telefon ruxsati bo'lmasa bo'sh
+    pub phone: Option<String>,
+    pub bot: bool,
+}
+#[derive(Serialize, ToSchema)]
 pub struct StudentFull {
     #[serde(flatten)]
     pub student: StudentRow,
+    pub relatives: Vec<RelativeRow>,
     pub notes: Vec<NoteRow>,
 }
 #[utoipa::path(get, path = "/api/students/{id}", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi", body = StudentFull), (status = 404, description = "Xato", body = ErrorBody)))]
@@ -377,7 +391,20 @@ pub async fn student_one(
         .order_by_desc(student_note::Column::Id)
         .all(&txn)
         .await?;
+    let kin = relative::Entity::find()
+        .filter(relative::Column::StudentId.eq(id))
+        .order_by_asc(relative::Column::Id)
+        .all(&txn)
+        .await?;
+    let phones = me.can(Area::Telefon, 1);
+    let kin = kin.into_iter().map(|r| RelativeRow {
+        id: r.id,
+        name: r.name,
+        bot: linked.contains(&r.phone),
+        phone: Some(r.phone).filter(|_| phones),
+    });
     Ok(Json(StudentFull {
+        relatives: kin.collect(),
         student: row(&me, found, mine.unwrap_or_default(), &linked, &ice),
         notes: notes
             .into_iter()
@@ -409,6 +436,7 @@ fn by_phone(phone: &str) -> Condition {
     Condition::any()
         .add(student::Column::Phone.eq(phone))
         .add(student::Column::ParentPhone.eq(phone))
+        .add(family::by_relative(relative::Column::Phone.eq(phone)))
 }
 /// Shu raqamlardan biri yozilgan o'quvchi: boshqa filialniki bo'lsa ham topiladi, begonaniki topilmaydi.
 pub(crate) async fn with_phone(
@@ -633,6 +661,71 @@ pub async fn archive_student(
         n => vec![format!("{n} ta guruhiga qaytdi")],
     };
     audit::write(&txn, Some(&me), Kind::archived(a.archived), what, changes).await?;
+    Ok(txn.commit().await?)
+}
+
+// --- yaqinlari ---
+#[derive(Deserialize, ToSchema)]
+pub struct RelativeForm {
+    /// Kimi: "Buvisi", "Akasi Jasur"
+    pub name: String,
+    pub phone: String,
+}
+/// Yana bir yaqini: ota-ona oladigan xabarlarni oladi, kabinetga ham kira oladi.
+#[utoipa::path(post, path = "/api/students/{id}/relatives", params(("id" = i64, Path)), request_body = RelativeForm, responses((status = 200, description = "Bajarildi"), (status = 409, description = "Xato", body = ErrorBody), (status = 422, description = "Xato", body = ErrorBody)))]
+pub async fn add_relative(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+    Json(form): Json<RelativeForm>,
+) -> Result<(), ApiError> {
+    me.need(Area::Oquvchilar, 2)?;
+    me.need(Area::Telefon, 1)?;
+    let name = clean(&form.name, 60, "Kimi ekanini yozing")?;
+    let phone = parse_phone(&form.phone)?;
+    let txn = groups::lock(&s.db).await?;
+    let kid = live(&txn, &me, id).await?;
+    let own = relative::Entity::find()
+        .filter(relative::Column::StudentId.eq(id))
+        .all(&txn)
+        .await?;
+    let main = [&kid.phone, &kid.parent_phone];
+    if main.contains(&&Some(phone.clone())) || own.iter().any(|r| r.phone == phone) {
+        return Err(ApiError::Conflict("Bu raqam shu o'quvchida bor"));
+    }
+    if own.len() >= 6 {
+        return Err(ApiError::Conflict("Ko'pi bilan 6 ta yaqini yoziladi"));
+    }
+    let changes = vec![format!("Yaqini qo'shildi: {name}")];
+    relative::Entity::insert(relative::ActiveModel {
+        student_id: Set(id),
+        name: Set(name),
+        phone: Set(phone),
+        ..Default::default()
+    })
+    .exec(&txn)
+    .await?;
+    let what = format!("O'quvchi: {}", kid.name);
+    audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
+    Ok(txn.commit().await?)
+}
+/// Shu zahoti xabar olmaydi va kabinetda bu o'quvchini ko'rmaydi.
+#[utoipa::path(post, path = "/api/relatives/{id}/remove", params(("id" = i64, Path)), responses((status = 200, description = "Bajarildi"), (status = 404, description = "Xato", body = ErrorBody)))]
+pub async fn remove_relative(
+    State(s): State<AppState>,
+    me: Me,
+    Path(id): Path<i64>,
+) -> Result<(), ApiError> {
+    me.need(Area::Oquvchilar, 2)?;
+    me.need(Area::Telefon, 1)?;
+    let txn = groups::lock(&s.db).await?;
+    let row = relative::Entity::find_by_id(id).one(&txn).await?;
+    let row = row.ok_or(ApiError::NotFound)?;
+    let kid = live(&txn, &me, row.student_id).await?;
+    relative::Entity::delete_by_id(id).exec(&txn).await?;
+    let what = format!("O'quvchi: {}", kid.name);
+    let changes = vec![format!("Yaqini olib tashlandi: {}", row.name)];
+    audit::write(&txn, Some(&me), Kind::Edit, what, changes).await?;
     Ok(txn.commit().await?)
 }
 

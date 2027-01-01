@@ -147,7 +147,7 @@ Umumiy nginx sozlamasi: `deploy/demo/host.conf`.
 Buyruqlar `backend/` ichida, Rust 1.100 bilan:
 
 ```bash
-export DATABASE_URL='sqlite://dev.db?mode=rwc' TELEGRAM_WEBHOOK_SECRET=dev
+export DATABASE_URL='sqlite://dev.db?mode=rwc' TELEGRAM_WEBHOOK_SECRET=mashq-mashq-mashq-mashq-mashq
 cargo run -- migrate
 echo 'parol' | cargo run -- owner "Ism Familiya" 901234567   # birinchi rahbar
 cargo run -- api                          # 127.0.0.1:8080

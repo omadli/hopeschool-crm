@@ -75,3 +75,22 @@ test('xodim o\'z farzandini ham ko\'radi', async ({ page, browser }) => {
   await expect(t.getByText(`Farzand ${s.t}`).first()).toBeVisible();
   await done();
 });
+
+test("o'quvchining yaqinini qo'shish va olib tashlash", async ({ page, browser }) => {
+  const s = await school(page); const [kid] = s.pupils; const phone = `88${s.t}9`;
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/oquvchilar/${kid.id}`);
+  await page.getByRole('button', { name: "Yaqinini qo'shish" }).click(); const box = page.getByRole('dialog');
+  await box.getByText('Buvisi', { exact: true }).click(); await box.getByLabel('Telefon raqami').fill(phone); await fits(page);
+  await box.getByRole('button', { name: "Qo'shish", exact: true }).click(); await expect(box).toHaveCount(0);
+  // Kabinet paroli buvisiga ham beriladi, u ota-ona ko'radigan hamma narsani ko'radi
+  await page.getByRole('button', { name: 'Kabinetga kirish' }).click();
+  await box.getByLabel('Kimga').click(); await page.getByRole('option', { name: 'Buvisi' }).click();
+  await box.getByRole('button', { name: 'Parol berish' }).click();
+  const password = (await box.locator('.note').innerText()).match(/Parol:\s*(\S+)/)![1];
+  const granny = await person(browser, 360, true); await firstSignIn(granny.page, phone, password);
+  await expect(granny.page.getByRole('heading', { name: 'Farzandim' })).toBeVisible();
+  // Olib tashlansa, ochiq turgan kabineti ham yopiladi
+  await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Buvisi: olib tashlash' }).click();
+  await expect(page.getByText('Buvisi', { exact: true })).toHaveCount(0);
+  expect((await call(granny.page, 'GET', `/api/family/${kid.id}`)).status).not.toBe(200);
+});

@@ -48,6 +48,14 @@ fn bot() -> Result<Option<Arc<Bot>>, Error> {
 }
 
 /// Sayt bilan umumiy kalit, ixtiyoriy. Kiritish: scripts/sayt.sh
+/// Telegram so'rovini soxtasidan shu kalit ajratadi: topib bo'lmaydigan uzunlikda bo'lsin.
+fn webhook_secret() -> Result<Arc<str>, Error> {
+    let key = env("TELEGRAM_WEBHOOK_SECRET")?;
+    if key.len() < 24 {
+        return Err("TELEGRAM_WEBHOOK_SECRET kamida 24 belgi bo'lsin".into());
+    }
+    Ok(key.into())
+}
 fn site_key() -> Result<Option<Arc<str>>, Error> {
     match env("SITE_KEY") {
         Ok(key) if key.len() < 32 => Err("SITE_KEY kamida 32 belgi bo'lsin".into()),
@@ -64,7 +72,7 @@ async fn api() -> Result<(), Error> {
     }));
     let state = AppState {
         db: connect(&env("DATABASE_URL")?).await?,
-        webhook_secret: env("TELEGRAM_WEBHOOK_SECRET")?.into(),
+        webhook_secret: webhook_secret()?,
         behind_proxy: std::env::var("BEHIND_PROXY").is_ok_and(|v| v == "1"),
         bot: bot()?,
         site_key: site_key()?,
