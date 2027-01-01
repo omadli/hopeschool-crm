@@ -4,6 +4,7 @@ pub mod bell;
 pub mod bot;
 mod dump;
 pub mod entity;
+pub mod erase;
 pub mod family;
 pub mod form;
 pub mod groups;
@@ -133,6 +134,7 @@ fn private() -> OpenApiRouter<AppState> {
         .routes(routes!(students::students, students::create_student))
         .routes(routes!(students::student_one, students::update_student))
         .routes(routes!(students::archive_student))
+        .routes(routes!(erase::erase))
         .routes(routes!(students::lookup))
         .routes(routes!(students::import_students))
         .routes(routes!(students::add_note))

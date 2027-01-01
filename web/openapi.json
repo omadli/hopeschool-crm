@@ -177,7 +177,8 @@
                     "add",
                     "edit",
                     "archive",
-                    "restore"
+                    "restore",
+                    "erase"
                   ]
                 },
                 {
@@ -1062,6 +1063,57 @@
             }
           },
           "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/erase": {
+      "post": {
+        "summary": "Arxivdagi yozuvni butunlay o'chiradi. Qaytarib bo'lmaydi.",
+        "operationId": "erase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "403": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "Xato",
             "content": {
               "application/json": {
@@ -8458,6 +8510,22 @@
           }
         }
       },
+      "EraseForm": {
+        "type": "object",
+        "required": [
+          "what",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "what": {
+            "$ref": "#/components/schemas/Thing"
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "required": [
@@ -9633,7 +9701,8 @@
           "add",
           "edit",
           "archive",
-          "restore"
+          "restore",
+          "erase"
         ]
       },
       "KindMoney": {
@@ -12959,6 +13028,20 @@
             "description": "Telegram bergan imzoli ma'lumot, o'zgartirilmagan"
           }
         }
+      },
+      "Thing": {
+        "type": "string",
+        "enum": [
+          "oquvchi",
+          "lid",
+          "guruh",
+          "kurs",
+          "bayram",
+          "xodim",
+          "rol",
+          "filial",
+          "royxat"
+        ]
       },
       "Till": {
         "type": "object",

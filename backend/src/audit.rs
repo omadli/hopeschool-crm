@@ -31,6 +31,7 @@ pub enum Kind {
     Edit,
     Archive,
     Restore,
+    Erase,
 }
 impl Kind {
     fn as_str(self) -> &'static str {
@@ -39,6 +40,7 @@ impl Kind {
             Self::Edit => "edit",
             Self::Archive => "archive",
             Self::Restore => "restore",
+            Self::Erase => "erase",
         }
     }
     pub fn archived(yes: bool) -> Self {

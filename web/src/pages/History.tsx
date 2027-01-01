@@ -1,13 +1,13 @@
 // Amallar va kirishlar tarixi. Yozuvlarni hech kim, rahbar ham o'zgartira olmaydi.
 import { Badge, Box, Button, Group as Row, Select, Tabs, Text, ThemeIcon } from '@mantine/core';
 import { keepPreviousData } from '@tanstack/react-query';
-import { IconArchive, IconArrowBackUp, IconDeviceDesktop, IconDeviceMobile, IconEdit, IconListDetails, IconLogin2, IconPlus } from '@tabler/icons-react';
+import { IconArchive, IconArrowBackUp, IconDeviceDesktop, IconDeviceMobile, IconEdit, IconListDetails, IconLogin2, IconPlus, IconTrash } from '@tabler/icons-react';
 import { endSession, type Kind, type LoginRow, type LoginsGadget, type LoginsHow, type LoginsState, useActions, useLogins } from '../api.gen';
 import { deviceName, phoneText, useMine, useSave, when } from '../lib';
 import { Day } from '../study';
 import { Card, Empty, Fail, Head, Line, Load, Pages, Search, useQuery } from '../ui';
 
-const KIND: Record<Kind, [string, string, typeof IconPlus]> = { add: ["Qo'shildi", 'green', IconPlus], edit: ["O'zgardi", 'brand', IconEdit], archive: ['Arxivlandi', 'gray', IconArchive], restore: ['Qaytarildi', 'violet', IconArrowBackUp] };
+const KIND: Record<Kind, [string, string, typeof IconPlus]> = { add: ["Qo'shildi", 'green', IconPlus], edit: ["O'zgardi", 'brand', IconEdit], archive: ['Arxivlandi', 'gray', IconArchive], restore: ['Qaytarildi', 'violet', IconArrowBackUp], erase: ["O'chirildi", 'red', IconTrash] };
 const F = { flex: '1 1 110px', maw: { sm: 190 } } as const;
 function Filter({ label, name, data }: { label: string; name: string; data: string[] | { value: string; label: string }[] }) {
   const q = useQuery();
