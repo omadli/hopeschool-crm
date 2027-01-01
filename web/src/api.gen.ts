@@ -88,6 +88,7 @@ export const Kind = {
   edit: 'edit',
   archive: 'archive',
   restore: 'restore',
+  erase: 'erase',
 } as const;
 
 export interface AuditRow {
@@ -488,6 +489,26 @@ export interface EnrollRow {
      */
   to?: string | null;
   trial: boolean;
+}
+
+export type Thing = typeof Thing[keyof typeof Thing];
+
+
+export const Thing = {
+  oquvchi: 'oquvchi',
+  lid: 'lid',
+  guruh: 'guruh',
+  kurs: 'kurs',
+  bayram: 'bayram',
+  xodim: 'xodim',
+  rol: 'rol',
+  filial: 'filial',
+  royxat: 'royxat',
+} as const;
+
+export interface EraseForm {
+  id: number;
+  what: Thing;
 }
 
 export interface ErrorBody {
@@ -2154,6 +2175,7 @@ export const ActionsKind = {
   edit: 'edit',
   archive: 'archive',
   restore: 'restore',
+  erase: 'erase',
 } as const;
 
 export type DebtorsParams = {
@@ -4225,6 +4247,78 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreatePauseMutationOptions(options), queryClient);
+    }
+
+export const getEraseUrl = () => {
+
+
+
+
+  return `/api/erase`
+}
+
+/**
+ * @summary Arxivdagi yozuvni butunlay o'chiradi. Qaytarib bo'lmaydi.
+ */
+export const erase = async (eraseForm: EraseForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getEraseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(eraseForm)
+  }
+);}
+
+
+
+
+
+export const getEraseMutationKey = () => ['erase'] as const;
+
+export const getEraseMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof erase>>, TError,EraseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof erase>>, TError,EraseMutationVariables, TContext> => {
+
+const mutationKey = getEraseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof erase>>, EraseMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  erase(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EraseMutationResult = NonNullable<Awaited<ReturnType<typeof erase>>>
+    export type EraseMutationBody = EraseForm
+    export type EraseMutationError = ErrorType<ErrorBody>
+    export type EraseMutationVariables = {data: EraseForm}
+
+    /** @summary Arxivdagi yozuvni butunlay o'chiradi. Qaytarib bo'lmaydi. */
+export const useErase = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof erase>>, TError,EraseMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof erase>>,
+        TError,
+        EraseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEraseMutationOptions(options), queryClient);
     }
 
 export const getExpensesUrl = (params?: ExpensesParams,) => {

@@ -50,6 +50,7 @@ fn face(what: &str, kind: &str) -> (Topic, &'static str, String) {
         "add" => "➕",
         "archive" => "🗂",
         "restore" => "🔄",
+        "erase" => "❌",
         _ => "✏️",
     };
     // Narsaning nomi bo'lsa, unga nima bo'lgani aytiladi. Qolganlari o'zi gap: "Kassa yopildi".
@@ -57,6 +58,7 @@ fn face(what: &str, kind: &str) -> (Topic, &'static str, String) {
         "add" => format!("Yangi {}", name.to_lowercase()),
         "archive" => format!("{name} arxivga solindi"),
         "restore" => format!("{name} arxivdan qaytarildi"),
+        "erase" => format!("{name} butunlay o'chirildi"),
         _ => format!("{name} ma'lumoti o'zgardi"),
     };
     let person = if new { PEOPLE } else { STUDY };
@@ -803,6 +805,7 @@ fn every_event_has_its_topic() {
     assert_eq!(whole("O'quvchilar Excel'dan ko'chirildi", "add"), PEOPLE.0);
     assert_eq!(of("Lid", "add").1, "Yangi lid");
     assert_eq!(of("Guruh", "archive").1, "Guruh arxivga solindi");
+    assert_eq!(of("Xodim", "erase").1, "Xodim butunlay o'chirildi");
 }
 /// Ochiq qo'llanmadagi namuna, haqiqiy bot emas: docs.telegram-mini-apps.com/platform/init-data
 #[test]

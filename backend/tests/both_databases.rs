@@ -161,6 +161,7 @@ async fn works_the_same_on_both_databases() {
     leads(&db, &apps, &mut owner, &study).await;
     forms(&apps, &mut owner, &study).await;
     site(&apps, &mut owner).await;
+    erasing(&db, &mut owner, &study).await;
     webhook(&db, &apps).await;
 }
 
@@ -4605,6 +4606,89 @@ async fn till(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
     let journal = format!("/api/groups/{group}/journal?from={now}&to={now}");
     assert_eq!(desk.get(&journal).await.0, NO);
     assert_eq!(owner.send("POST", &undo, body).await.0, OK);
+}
+
+/// Arxivdan butunlay o'chirish: faqat rahbar, faqat tarixi yo'q yozuv.
+async fn erasing(db: &DatabaseConnection, owner: &mut Browser, s: &Study) {
+    use crm::entity::{lesson, receipt};
+    let uri = "/api/erase";
+    let it = |what: &str, id: &Value| json!({"what": what, "id": id});
+    let shut = json!({"archived": true});
+    let (_, roles) = owner.get("/api/roles").await;
+    let role = |key: &str| {
+        let mut all = roles.as_array().unwrap().iter();
+        all.find(|r| r["key"] == key).unwrap()["id"].clone()
+    };
+    let hire = json!({"name": "Xato Xodim", "phone": "978000001", "role_id": role("teacher"), "branch_id": s.here, "password": PASSWORD, "shares": false});
+    let (_, person) = owner.send("POST", "/api/staff", hire.clone()).await;
+    let mut plan = s.group("Xato guruh", &person, "06:00", "06:30", &s.rooms[0]);
+    plan["plan"]["days"] = json!([7]);
+    let (status, group) = owner.send("POST", "/api/groups", plan).await;
+    assert_eq!(status, OK, "{group}");
+    let kid = json!({"name": "Xato Bola", "phone": "978000002", "parent_name": "", "parent_phone": "", "group_id": group, "trial": false});
+    let (status, kid) = owner.send("POST", "/api/students", kid).await;
+    assert_eq!(status, OK, "{kid}");
+    let note = format!("/api/students/{kid}/notes");
+    owner.send("POST", &note, json!({"text": "izoh"})).await;
+    let kin = format!("/api/students/{kid}/relatives");
+    let body = json!({"name": "Buvisi", "phone": "978000003"});
+    assert_eq!(owner.send("POST", &kin, body).await.0, OK);
+    // Arxivga solinmagani o'chmaydi, o'chirish faqat rahbarning ishi.
+    assert_eq!(
+        owner.send("POST", uri, it("oquvchi", &kid)).await.0,
+        MISSING
+    );
+    for who in [&s.admin, &s.teacher] {
+        assert_eq!(
+            who.clone().send("POST", uri, it("oquvchi", &kid)).await.0,
+            NO
+        );
+    }
+    for (what, path, id) in [
+        ("oquvchi", "students", &kid),
+        ("guruh", "groups", &group),
+        ("xodim", "staff", &person),
+    ] {
+        let to = format!("/api/{path}/{id}/archive");
+        let got = owner.send("POST", &to, shut.clone()).await;
+        assert_eq!(got.0, OK, "{what} {}", got.1);
+        if what == "guruh" {
+            // Nomida guruhi bor xodim turadi.
+            let sql =
+                format!("UPDATE staff SET archived_at = CURRENT_TIMESTAMP WHERE id = {person}");
+            db.execute_unprepared(&sql).await.unwrap();
+            let got = owner.send("POST", uri, it("xodim", &person)).await;
+            assert_eq!(got.0, CONFLICT, "{}", got.1);
+        }
+        let got = owner.send("POST", uri, it(what, id)).await;
+        assert_eq!(got.0, OK, "{what} {}", got.1);
+        assert_eq!(owner.send("POST", uri, it(what, id)).await.0, MISSING);
+    }
+    // Raqami bo'shadi: shu odam qaytadan olinadi.
+    assert_eq!(owner.send("POST", "/api/staff", hire).await.0, OK);
+    let (_, log) = owner.get("/api/audit?q=Xato%20Bola").await;
+    assert_eq!(log["rows"][0]["kind"], "erase", "{log}");
+
+    // Puli yoki darsi bori arxivda qoladi, hech bir yozuvi yo'qolmaydi.
+    let paid = receipt::Entity::find().one(db).await.unwrap().unwrap();
+    let held = lesson::Entity::find().one(db).await.unwrap().unwrap();
+    for (what, table, id) in [
+        ("oquvchi", "student", paid.student_id),
+        ("guruh", "study_group", held.group_id),
+        ("filial", "branch", paid.branch_id),
+    ] {
+        let set = async |value: &str| {
+            let sql = format!("UPDATE {table} SET archived_at = {value} WHERE id = {id}");
+            db.execute_unprepared(&sql).await.unwrap();
+        };
+        set("CURRENT_TIMESTAMP").await;
+        let got = owner.send("POST", uri, it(what, &json!(id))).await;
+        assert_eq!(got.0, CONFLICT, "{what} {}", got.1);
+        assert!(got.1.to_string().contains("arxivda qoladi"), "{}", got.1);
+        set("NULL").await;
+    }
+    let owner_role = it("rol", &role("owner"));
+    assert_eq!(owner.send("POST", uri, owner_role).await.0, MISSING);
 }
 
 async fn student_id(db: &DatabaseConnection, name: &str) -> i64 {

@@ -30,6 +30,15 @@ test.describe('rad javoblar', () => {
   });
 });
 
+test("arxivdan butunlay o'chirish", async ({ page }) => {
+  const s = await school(page); const name = `Xato ${s.t}`; await page.setViewportSize({ width: 390, height: 844 });
+  const id = await must(page, 'POST', '/api/students', { name, phone: `97${s.t}3`, parent_name: '', parent_phone: '', group_id: null, trial: false });
+  await must(page, 'POST', `/api/students/${id}/archive`, { archived: true });
+  await page.goto('/arxiv'); const bin = page.getByRole('button', { name: `${name}: butunlay o'chirish` }); await bin.click();
+  const box = page.getByRole('dialog'); await expect(box).toContainText("Qaytarib bo'lmaydi"); await fits(page);
+  await box.getByRole('button', { name: "O'chirish", exact: true }).click(); await expect(box).toHaveCount(0); await expect(bin).toHaveCount(0);
+});
+
 test("bitta darsni ko'chirish va qaytarish", async ({ page }) => {
   // Kamida bir hafta keyin: dars hali boshlanmagan. Bayramda dars bo'lmaydi, undan keyingi kun olinadi.
   const s = await school(page); const off: { from: string; to: string; archived: boolean }[] = await must(page, 'GET', '/api/holidays');
