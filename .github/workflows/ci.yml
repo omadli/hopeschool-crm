@@ -68,7 +68,7 @@ jobs:
       BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
       HTTP_PORT: "8092"
       DB_PASSWORD: sinov
-      TELEGRAM_WEBHOOK_SECRET: sinov
+      TELEGRAM_WEBHOOK_SECRET: sinov-sinov-sinov-sinov-sinov
     steps:
       - uses: actions/checkout@v7.0.1
         with: { fetch-depth: 0 }

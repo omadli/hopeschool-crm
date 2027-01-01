@@ -24,6 +24,7 @@ use crate::{
         account, album, branch, chat, enroll, lesson, letter_to, mark, mark::Came, message, photo,
         reminder, staff, student, study_group, todo,
     },
+    family::Parents,
     groups,
     journal::{self, Score},
     letter,
@@ -76,9 +77,10 @@ pub async fn queue<C: ConnectionTrait>(
         .into_iter()
         .map(|s| (s.id, s))
         .collect();
-    let phones = kids.values().flat_map(|s| [&s.phone, &s.parent_phone]);
+    let parents = Parents::of(db, kids.values()).await?;
+    let phones = kids.values().filter_map(|s| s.phone.as_ref());
     let chats = chat::Entity::find()
-        .filter(chat::Column::Phone.is_in(phones.flatten()))
+        .filter(chat::Column::Phone.is_in(phones.chain(parents.phones())))
         .filter(chat::Column::OffAt.is_null())
         .all(db)
         .await?;
@@ -88,7 +90,7 @@ pub async fn queue<C: ConnectionTrait>(
         let Some(kid) = kids.get(&e.student_id) else {
             continue;
         };
-        for c in chats.iter().filter(|c| reads(kid, c, kind)) {
+        for c in chats.iter().filter(|c| reads(&parents, kid, c, kind)) {
             rows.push(message::ActiveModel {
                 telegram_id: Set(c.telegram_id),
                 kind: Set(kind.key().into()),
@@ -119,11 +121,8 @@ pub(crate) async fn teacher<C: ConnectionTrait>(db: &C, id: i64) -> Result<Strin
     let who = staff::Entity::find_by_id(id).one(db).await?;
     Ok(who.map_or(String::new(), |w| format!("\n👤 O'qituvchi: {}", w.name)))
 }
-fn is_parent(kid: &student::Model, c: &chat::Model) -> bool {
-    kid.parent_phone.as_ref() == Some(&c.phone)
-}
-fn reads(kid: &student::Model, c: &chat::Model, kind: Kind) -> bool {
-    is_parent(kid, c) || (kind == Kind::Dars && kid.phone.as_ref() == Some(&c.phone))
+fn reads(parents: &Parents, kid: &student::Model, c: &chat::Model, kind: Kind) -> bool {
+    parents.has(kid.id, &c.phone) || (kind == Kind::Dars && kid.phone.as_ref() == Some(&c.phone))
 }
 
 enum Letter {
@@ -163,15 +162,17 @@ async fn compose(
         return Ok(Letter::Nothing);
     };
     let kid = student::Entity::find_by_id(e.student_id).one(db).await?;
+    let parents = Parents::of(db, kid.iter()).await?;
     // Navbatda turganda raqam almashgan yoki o'quvchi arxivga tushgan bo'lishi mumkin.
     let Some(kid) = kid.filter(|k| {
         c.off_at.is_none()
             && k.archived_at.is_none()
-            && reads(k, &c, kind)
+            && reads(&parents, k, &c, kind)
             && crate::family::inside(&e, l.day)
     }) else {
         return Ok(Letter::Nothing);
     };
+    let parent = parents.has(kid.id, &c.phone);
     let group = study_group::Entity::find_by_id(l.group_id).one(db).await?;
     let Some(group) = group else {
         return Ok(Letter::Nothing);
@@ -227,7 +228,7 @@ async fn compose(
             };
             parts.push(format!("⭐ Baho: {grade}{word}"));
         }
-        if !mark.remark.is_empty() && is_parent(&kid, &c) {
+        if !mark.remark.is_empty() && parent {
             parts.push(format!("💬 O'qituvchi izohi:\n{}", quote(&mark.remark)));
         }
     }
@@ -261,11 +262,7 @@ async fn compose(
             m,
             format!(
                 "{BOLD}🔄 {}{}: oldingi baho va vazifani hisobga olmang\n{place}",
-                if is_parent(&kid, &c) {
-                    "Farzandingiz "
-                } else {
-                    ""
-                },
+                if parent { "Farzandingiz " } else { "" },
                 kid.name
             ),
         ));
@@ -273,7 +270,7 @@ async fn compose(
     Ok(Letter::Ready {
         text: format!(
             "{BOLD}{}\n{place}{}\n\n{}",
-            whose(&kid.name, is_parent(&kid, &c)),
+            whose(&kid.name, parent),
             teacher(db, l.teacher_id).await?,
             parts.join("\n\n")
         ),
@@ -483,9 +480,10 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
         .order_by_asc(student::Column::Name)
         .all(db)
         .await?;
-    let phones = kids.iter().flat_map(|s| [&s.phone, &s.parent_phone]);
+    let parents = Parents::of(db, kids.iter()).await?;
+    let phones = kids.iter().filter_map(|s| s.phone.as_ref());
     let chats = chat::Entity::find()
-        .filter(chat::Column::Phone.is_in(phones.flatten()))
+        .filter(chat::Column::Phone.is_in(phones.chain(parents.phones())))
         .filter(chat::Column::OffAt.is_null())
         .all(db)
         .await?;
@@ -509,7 +507,7 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
         for c in &chats {
             let here = |k: &&student::Model| {
                 let mut own = enrolls.iter().filter(|e| e.group_id == class.id);
-                own.any(|e| e.student_id == k.id) && reads(k, c, Kind::Dars)
+                own.any(|e| e.student_id == k.id) && reads(&parents, k, c, Kind::Dars)
             };
             let own: Vec<_> = kids.iter().filter(here).collect();
             let names: Vec<&str> = own.iter().map(|k| k.name.as_str()).collect();
@@ -533,7 +531,10 @@ pub async fn remind(db: &DatabaseConnection, bot: &Bot, now: DateTime<Utc>) -> R
             let mut text = format!(
                 "{BOLD}🔔 Bugun soat {} da dars bor\n{}\n📚 {}\n📍 {}, {}",
                 slot.start,
-                whose(&names.join(", "), own.iter().any(|k| is_parent(k, c))),
+                whose(
+                    &names.join(", "),
+                    own.iter().any(|k| parents.has(k.id, &c.phone))
+                ),
                 class.name,
                 branch.map_or("", |b| &b.name),
                 rooms.get(&slot.room_id).map_or("", String::as_str),

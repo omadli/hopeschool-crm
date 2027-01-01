@@ -1,9 +1,9 @@
-import { ActionIcon, Alert, Badge, Button, Collapse, CopyButton, FileButton, Grid, Group as Row, Menu, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
-import { IconArchive, IconArrowBackUp, IconBrandTelegram, IconChecklist, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconMessage2, IconFileSpreadsheet, IconKey, IconNote, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus } from '@tabler/icons-react';
+import { ActionIcon, Alert, Badge, Button, Chip, Collapse, CopyButton, FileButton, Grid, Group as Row, Menu, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput } from '@mantine/core';
+import { IconArchive, IconArrowBackUp, IconBrandTelegram, IconChecklist, IconChevronDown, IconCopy, IconDots, IconDownload, IconEdit, IconMessage2, IconFileSpreadsheet, IconKey, IconNote, IconPhone, IconPlus, IconUpload, IconUserCheck, IconUserPlus, IconX } from '@tabler/icons-react';
 import { keepPreviousData, useQuery as useRequest } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { acceptTrial, addNote, archiveStudent, type Cabinet, createStudent, enrollStudent, type ImportCheck, importStudents, leaveGroup, lookup, openCabinet, Status, students, type StudentRow, type StudentsParams, updateStudent, useStudentMarks, useStudentOne, useStudents, useTeachers } from '../api.gen';
+import { acceptTrial, addNote, addRelative, archiveStudent, type Cabinet, createStudent, enrollStudent, type ImportCheck, importStudents, leaveGroup, lookup, openCabinet, removeRelative, Status, students, type StudentFull, type StudentRow, type StudentsParams, updateStudent, useStudentMarks, useStudentOne, useStudents, useTeachers } from '../api.gen';
 import type { Row as FileRow } from '../excel';
 import { dayText, phoneText, share, today, useMine, useMyGroups, useSave, when } from '../lib';
 import { Grade, GroupTag, MarkIcon, STATUS, StatusBadge } from '../study';
@@ -191,9 +191,27 @@ function Marks({ id }: { id: number }) {
   );
 }
 
-/** Ota-onaga yoki o'quvchining o'ziga kabinet paroli. */
-function CabinetSheet({ s, onClose }: { s: StudentRow; onClose: () => void }) {
-  const save = useSave(); const [who, setWho] = useState(s.parent_phone ? 'parent' : 'self'); const [got, setGot] = useState<Cabinet>(); const tel = who === 'parent' ? s.parent_phone : s.phone;
+/** Yana bir yaqini. Ota-ona bilan bir xil xabar oladi. */
+const KIN = ['Otasi', 'Onasi', 'Bobosi', 'Buvisi', 'Akasi', 'Opasi'];
+function RelativeSheet({ s, onClose }: { s: StudentRow; onClose: () => void }) {
+  const save = useSave(); const [name, setName] = useState(''); const [phone, setPhone] = useState('');
+  return (
+    <Sheet opened onClose={onClose} title="Yaqinini qo'shish">
+      <Form save={save} label="Qo'shish" submit={() => (!name.trim() ? save.setError('Kimi ekanini yozing') : phone.length < 9 ? save.setError("Telefon raqamini to'liq yozing") : save.run(() => addRelative(s.id, { name, phone }), `${name} qo'shildi`, onClose))}>
+        <div>
+          <Text size="sm" fw={500} mb={6}>O'quvchining kimi</Text>
+          <Chip.Group value={name} onChange={(v) => setName(v as string)}><Row gap={6} mb="xs">{KIN.map((k) => <Chip key={k} value={k} size="sm">{k}</Chip>)}</Row></Chip.Group>
+          <TextInput aria-label="Kimi" placeholder="Masalan: Buvisi Nodira" maxLength={60} value={name} onChange={(e) => setName(e.currentTarget.value)} />
+        </div>
+        <Phone label="Telefon raqami" value={phone} onChange={setPhone} />
+        <Text size="sm" c="dimmed">Ota-onaga boradigan hamma xabar unga ham boradi, kabinetda to'lovni ham ko'radi. Buning uchun botda raqamini yuborsin.</Text>
+      </Form>
+    </Sheet>
+  );
+}
+/** Ota-onaga, yaqiniga yoki o'quvchining o'ziga kabinet paroli. */
+function CabinetSheet({ s, onClose }: { s: StudentFull; onClose: () => void }) {
+  const save = useSave(); const [who, setWho] = useState(s.parent_phone ? 'parent' : 'self'); const [got, setGot] = useState<Cabinet>(); const kin = s.relatives.find((r) => String(r.id) === who); const tel = kin ? kin.phone : who === 'parent' ? s.parent_phone : s.phone;
   const text = got && `${location.origin}\nTelefon: ${phoneText(got.phone)}\nParol: ${got.password}`;
   return (
     <Sheet opened onClose={onClose} title="Kabinetga kirish">
@@ -204,8 +222,9 @@ function CabinetSheet({ s, onClose }: { s: StudentRow; onClose: () => void }) {
           <CopyButton value={text!}>{({ copied, copy }) => <Button leftSection={<IconCopy size={17} />} onClick={copy}>{copied ? 'Nusxalandi' : 'Nusxa olish'}</Button>}</CopyButton>
         </Stack>
       ) : (
-        <Form save={save} label="Parol berish" hide={!tel} submit={() => save.run(async () => setGot(await openCabinet(s.id, { parent: who === 'parent' })))}>
-          <SegmentedControl fullWidth aria-label="Kimga" data={[{ value: 'parent', label: 'Ota-onasiga' }, { value: 'self', label: "O'quvchining o'ziga" }]} value={who} onChange={setWho} />
+        <Form save={save} label="Parol berish" hide={!tel} submit={() => save.run(async () => setGot(await openCabinet(s.id, { parent: who === 'parent', relative: kin?.id })))}>
+          {s.relatives.length ? <Select label="Kimga" allowDeselect={false} data={[{ value: 'parent', label: s.parent_name || 'Ota-onasi' }, ...s.relatives.map((r) => ({ value: String(r.id), label: r.name })), { value: 'self', label: "O'quvchining o'zi" }]} value={who} onChange={(v) => setWho(v!)} />
+            : <SegmentedControl fullWidth aria-label="Kimga" data={[{ value: 'parent', label: 'Ota-onasiga' }, { value: 'self', label: "O'quvchining o'ziga" }]} value={who} onChange={setWho} />}
           {tel ? <Text size="sm">{phoneText(tel)} raqami bilan kiradi: davomat, baho, uyga vazifa va jadvalni ko'radi. Oldin parol berilgan bo'lsa, eskisi ishlamay qoladi.</Text> : <Text size="sm">Avval telefon raqamini kiriting: o'quvchini tahrirlash oynasida.</Text>}
         </Form>
       )}
@@ -215,8 +234,8 @@ function CabinetSheet({ s, onClose }: { s: StudentRow; onClose: () => void }) {
 
 export function StudentPage() {
   const id = Number(useParams().id); const one = useStudentOne(id); const { me, can } = useMine(); const { of } = useMyGroups(); const save = useSave(); const go = useNavigate();
-  const [open, setOpen] = useState<'edit' | 'join' | 'away' | 'cabinet' | 'letter'>(); const [note, setNote] = useState(''); const close = () => setOpen(undefined); const phones = can('telefon');
-  const contact = (who: string, tel: string | null | undefined, bot: boolean) => <Row justify="space-between" wrap="nowrap"><div style={{ minWidth: 0 }}><Text size="xs" c="dimmed">{who}</Text>{tel ? <Text component="a" href={`tel:+998${tel}`} fw={600} style={{ whiteSpace: 'nowrap' }}>{phoneText(tel)}</Text> : <Text size="sm">Kiritilmagan</Text>}{tel && <Text size="xs" c={bot ? undefined : 'dimmed'}>{bot ? <>Botga ulangan<InBot /></> : 'Botga ulanmagan'}</Text>}</div>{tel && <ActionIcon component="a" href={`tel:+998${tel}`} variant="default" size={38} aria-label={`${who}: qo'ng'iroq`}><IconPhone size={18} /></ActionIcon>}</Row>;
+  const [open, setOpen] = useState<'edit' | 'join' | 'away' | 'cabinet' | 'letter' | 'kin'>(); const [note, setNote] = useState(''); const close = () => setOpen(undefined); const phones = can('telefon');
+  const contact = (who: string, tel: string | null | undefined, bot: boolean, drop?: () => void) => <Row justify="space-between" wrap="nowrap"><div style={{ minWidth: 0 }}><Text size="xs" c="dimmed">{who}</Text>{tel ? <Text component="a" href={`tel:+998${tel}`} fw={600} style={{ whiteSpace: 'nowrap' }}>{phoneText(tel)}</Text> : <Text size="sm">Kiritilmagan</Text>}{tel && <Text size="xs" c={bot ? undefined : 'dimmed'}>{bot ? <>Botga ulangan<InBot /></> : 'Botga ulanmagan'}</Text>}</div><Row gap={6} wrap="nowrap">{drop && <ActionIcon variant="default" size={38} aria-label={`${who}: olib tashlash`} disabled={save.busy} onClick={drop}><IconX size={18} /></ActionIcon>}{tel && <ActionIcon component="a" href={`tel:+998${tel}`} variant="default" size={38} aria-label={`${who}: qo'ng'iroq`}><IconPhone size={18} /></ActionIcon>}</Row></Row>;
   return (
     <Load of={one}>{(s) => {
       const edits = can('oquvchilar', 2) && !s.archived; const files = can('oquvchilar', 2) && can('arxiv');
@@ -258,8 +277,9 @@ export function StudentPage() {
             </Stack></Grid.Col>
             <Grid.Col span={{ base: 12, md: 5, lg: 4 }}><Stack>
               <Card icon={IconPhone} title="Aloqa"><Stack gap="md">
-                {phones ? <>{contact("O'quvchi", s.phone, s.bot)}{contact(s.parent_name || 'Ota-onasi', s.parent_phone, s.parent_bot)}</> : <><Text size="sm">{s.parent_name ? `Ota-onasi: ${s.parent_name}` : 'Ota-onasi kiritilmagan'}</Text><Text size="sm" c="dimmed">Raqamlarni ko'rishga ruxsat yo'q</Text></>}
-                {can('xabarlar') && !s.archived && (s.bot || s.parent_bot) && <Button variant="default" leftSection={<IconMessage2 size={17} />} onClick={() => setOpen('letter')}>Xabar yuborish</Button>}
+                {phones ? <>{contact("O'quvchi", s.phone, s.bot)}{contact(s.parent_name || 'Ota-onasi', s.parent_phone, s.parent_bot)}{s.relatives.map((r) => <div key={r.id}>{contact(r.name, r.phone, r.bot, edits ? () => save.run(() => removeRelative(r.id), `${r.name} olib tashlandi`) : undefined)}</div>)}</> : <><Text size="sm">{s.parent_name ? `Ota-onasi: ${s.parent_name}` : 'Ota-onasi kiritilmagan'}</Text><Text size="sm" c="dimmed">Raqamlarni ko'rishga ruxsat yo'q</Text></>}
+                {edits && phones && <Button variant="default" leftSection={<IconUserPlus size={17} />} onClick={() => setOpen('kin')}>Yaqinini qo'shish</Button>}
+                {can('xabarlar') && !s.archived && (s.bot || s.parent_bot || s.relatives.some((r) => r.bot)) && <Button variant="default" leftSection={<IconMessage2 size={17} />} onClick={() => setOpen('letter')}>Xabar yuborish</Button>}
                 {edits && phones && !me.teacher && <Button variant="default" leftSection={<IconKey size={17} />} onClick={() => setOpen('cabinet')}>Kabinetga kirish</Button>}
               </Stack></Card>
               <Card icon={IconNote} title="Izohlar"><Stack gap="sm">
@@ -272,6 +292,7 @@ export function StudentPage() {
           {open === 'edit' && <StudentEdit s={s} onClose={close} />}
           {open === 'letter' && <LetterSheet to={{ scope: 'oquvchilar', ids: [s.id], name: s.name }} onClose={close} />}
           {open === 'join' && <Join s={s} onClose={close} />}
+          {open === 'kin' && <RelativeSheet s={s} onClose={close} />}
           {open === 'cabinet' && <CabinetSheet s={s} onClose={close} />}
           {open === 'away' && <Ask name={s.name} text="Guruhlaridan bugundan chiqadi, tarixi saqlanadi. Xohlagan payt arxivdan qaytarasiz." run={() => archiveStudent(s.id, { archived: true })} onClose={close} onDone={() => go('/oquvchilar')} />}
         </>

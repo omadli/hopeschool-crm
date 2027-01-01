@@ -16,6 +16,7 @@ use crate::{
     auth::{Area, Me, Signed},
     bot::{Bot, Fail},
     entity::{album, chat, enroll, lesson, letter, letter_to, shot, staff, student, study_group},
+    family::Parents,
     groups,
     look::{BOLD, whose},
     notice, settings, students,
@@ -113,9 +114,10 @@ async fn find<C: ConnectionTrait>(db: &C, me: &Me, to: &Target) -> Result<Found,
             many => format!("{} ta o'quvchi", many.len()),
         };
     }
-    let phones = kids.iter().flat_map(|s| [&s.phone, &s.parent_phone]);
+    let parents = Parents::of(db, kids.iter()).await?;
+    let phones = kids.iter().filter_map(|s| s.phone.as_ref());
     let known = chat::Entity::find()
-        .filter(chat::Column::Phone.is_in(phones.flatten()))
+        .filter(chat::Column::Phone.is_in(phones.chain(parents.phones())))
         .filter(chat::Column::OffAt.is_null())
         .all(db)
         .await?;
@@ -123,7 +125,7 @@ async fn find<C: ConnectionTrait>(db: &C, me: &Me, to: &Target) -> Result<Found,
     for kid in kids {
         let mut got = false;
         for c in &known {
-            let parent = to.side != Side::Oquvchi && kid.parent_phone.as_ref() == Some(&c.phone);
+            let parent = to.side != Side::Oquvchi && parents.has(kid.id, &c.phone);
             let own = to.side != Side::Ota && kid.phone.as_ref() == Some(&c.phone);
             if parent || own {
                 got = true;

@@ -339,6 +339,21 @@ pub mod student {
     no_relations!();
 }
 
+/// Asosiy ota-ona raqamidan tashqari yaqinlari: bobo, buvi, aka, opa. Ota-ona bilan bir xil huquqda.
+pub mod relative {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "relative")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub student_id: i64,
+        /// Kimi: "Buvisi", "Akasi Jasur"
+        pub name: String,
+        pub phone: String,
+    }
+    no_relations!();
+}
 pub mod student_note {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]

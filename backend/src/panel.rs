@@ -126,10 +126,12 @@ impl Person {
         if alone.is_empty() {
             return Ok(());
         }
+        let own = self.kids.iter().filter(|k| k.alone);
         student::Entity::update_many()
             .col_expr(student::Column::ParentPhone, Expr::value(phone))
             .filter(student::Column::Phone.eq(phone))
             .filter(student::Column::ParentPhone.is_null())
+            .filter(student::Column::Id.is_in(own.map(|k| k.id)))
             .filter(student::Column::ArchivedAt.is_null())
             .exec(db)
             .await?;
