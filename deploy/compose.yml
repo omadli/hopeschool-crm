@@ -71,6 +71,8 @@ services:
 
   backup:
     image: ${IMAGE}-backup
+    # Busiz sh to'xtash buyrug'ini eshitmaydi va har yangilash 10 soniya kutadi.
+    init: true
     environment:
       PGHOST: db
       PGUSER: crm
