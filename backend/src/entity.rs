@@ -275,6 +275,30 @@ pub mod group_plan {
 }
 
 /// Bitta ko'chirilgan dars: `from_day` dagi dars `to_day` kuni o'tadi.
+/// Bekor qilingan yoki jadvaldan tashqari qo'yilgan bitta dars.
+pub mod lesson_change {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "lesson_change")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub group_id: i64,
+        pub day: Date,
+        /// Qo'shimcha dars. Aks holda shu kungi dars bekor qilingan
+        pub extra: bool,
+        /// Bekor qilinganda: darsning o'sha paytdagi vaqti va xonasi
+        pub start: String,
+        pub end: String,
+        pub room_id: i64,
+        pub reason: String,
+        pub who: String,
+        pub at: DateTimeUtc,
+        /// Dars tiklangan yoki qo'shimcha dars olib tashlangan
+        pub cancelled_at: Option<DateTimeUtc>,
+    }
+    no_relations!();
+}
 pub mod lesson_move {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]

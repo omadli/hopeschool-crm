@@ -31,6 +31,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0020),
             Box::new(M0021),
             Box::new(M0022),
+            Box::new(M0023),
         ]
     }
 }
@@ -944,6 +945,42 @@ impl MigrationTrait for M0013 {
         ] {
             m.get_connection().execute_unprepared(sql).await?;
         }
+        Ok(())
+    }
+}
+
+struct M0023;
+
+impl MigrationName for M0023 {
+    fn name(&self) -> &str {
+        "m0023_bekor_va_qoshimcha_dars"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for M0023 {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.create_table(
+            Table::create()
+                .table("lesson_change")
+                .col(id())
+                .col(big_integer("group_id"))
+                .col(date("day"))
+                .col(boolean("extra"))
+                .col(string("start"))
+                .col(string("end"))
+                .col(big_integer("room_id"))
+                .col(text("reason"))
+                .col(string("who"))
+                .col(timestamp_with_time_zone("at"))
+                .col(timestamp_with_time_zone_null("cancelled_at"))
+                .foreign_key(&mut link("group_id", "study_group"))
+                .foreign_key(&mut link("room_id", "room"))
+                .to_owned(),
+        )
+        .await?;
+        let sql = "CREATE UNIQUE INDEX ux_change_day ON lesson_change (group_id, day, extra) WHERE cancelled_at IS NULL";
+        m.get_connection().execute_unprepared(sql).await?;
         Ok(())
     }
 }

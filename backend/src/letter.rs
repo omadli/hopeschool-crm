@@ -451,6 +451,9 @@ fn letter_text(center: &str, l: &letter::Model, t: &letter_to::Model) -> String 
     let news = [
         ("🔄", "Dars ko'chirildi:"),
         ("✅", "Dars o'z vaqtiga qaytdi:"),
+        ("❌", "Dars bekor qilindi:"),
+        ("✅", "Dars tiklandi:"),
+        ("📆", "Qo'shimcha dars:"),
         ("📆", "Dars jadvali o'zgardi:"),
     ];
     let found = news.iter().find(|(_, x)| text.starts_with(x));

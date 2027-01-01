@@ -181,6 +181,36 @@ export interface CancelForm {
   reason: string;
 }
 
+/**
+ * Bir darsning vaqti va xonasi.
+ */
+export interface Slot {
+  day: string;
+  end: string;
+  room_id: number;
+  /** "09:00" */
+  start: string;
+}
+
+export interface Why {
+  reason: string;
+  who: string;
+}
+
+/**
+ * Bekor qilingan dars.
+ */
+export type Cancelled = Slot & Why & ({
+  group_id: number;
+  id: number;
+  room: string;
+  /**
+     * Tiklashga nima xalaqit beradi
+     * @nullable
+     */
+  stuck?: string | null;
+});
+
 export interface Center {
   channel?: string;
   /** blue | teal | violet | pink */
@@ -520,6 +550,12 @@ export interface ExpensePage {
   /** @minimum 0 */
   total: number;
 }
+
+export type ExtraForm = Slot & {
+  /** Faqat tekshiradi, saqlamaydi */
+  dry: boolean;
+  reason: string;
+};
 
 export interface FamilyGroup {
   color: string;
@@ -1282,17 +1318,6 @@ export interface LeaveForm {
   left: boolean;
 }
 
-/**
- * Bir darsning vaqti va xonasi.
- */
-export interface Slot {
-  day: string;
-  end: string;
-  room_id: number;
-  /** "09:00" */
-  start: string;
-}
-
 export interface Moved {
   from: string;
   id: number;
@@ -1307,6 +1332,7 @@ export interface Moved {
 
 export type Lesson = Slot & ({
   can_move: boolean;
+  extra?: Why | null;
   group_id: number;
   /** Davomat kiritilgan */
   marked: boolean;
@@ -1528,6 +1554,12 @@ export interface NoteRow {
   id: number;
   text: string;
   who: string;
+}
+
+export interface OffForm {
+  /** Bekor bo'ladigan dars kunlari */
+  days: string[];
+  reason: string;
 }
 
 export interface OpenForm {
@@ -1752,6 +1784,7 @@ export interface ScaleForm {
 }
 
 export interface Schedule {
+  cancelled: Cancelled[];
   gone: Gone[];
   holidays: HolidayRow[];
   lessons: Lesson[];
@@ -2172,8 +2205,11 @@ export type FinanceParams = {
 };
 
 export type FreeDaysParams = {
-  /** Ko'chadigan dars kuni */
-  day: string;
+  /**
+   * Ko'chadigan dars kuni. Qo'shimcha dars uchun berilmaydi
+   * @nullable
+   */
+  day?: string | null;
   start: string;
   end: string;
   room_id: number;
@@ -5512,6 +5548,79 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getArchiveGroupMutationOptions(options), queryClient);
     }
 
+export const getAddLessonUrl = (id: number,) => {
+
+
+
+
+  return `/api/groups/${id}/extra`
+}
+
+/**
+ * @summary Jadvaldan tashqari bitta dars.
+ */
+export const addLesson = async (id: number,
+    extraForm: ExtraForm, options?: Parameters<typeof http>[1]): Promise<MoveCheck> => {
+
+  return http<MoveCheck>(getAddLessonUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(extraForm)
+  }
+);}
+
+
+
+
+
+export const getAddLessonMutationKey = () => ['addLesson'] as const;
+
+export const getAddLessonMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addLesson>>, TError,AddLessonMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof addLesson>>, TError,AddLessonMutationVariables, TContext> => {
+
+const mutationKey = getAddLessonMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addLesson>>, AddLessonMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addLesson(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddLessonMutationResult = NonNullable<Awaited<ReturnType<typeof addLesson>>>
+    export type AddLessonMutationBody = ExtraForm
+    export type AddLessonMutationError = ErrorType<ErrorBody>
+    export type AddLessonMutationVariables = {id: number;data: ExtraForm}
+
+    /** @summary Jadvaldan tashqari bitta dars. */
+export const useAddLesson = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addLesson>>, TError,AddLessonMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addLesson>>,
+        TError,
+        AddLessonMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddLessonMutationOptions(options), queryClient);
+    }
+
 export const getFreeDaysUrl = (id: number,
     params: FreeDaysParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -6013,6 +6122,79 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getMoveLessonsMutationOptions(options), queryClient);
+    }
+
+export const getCancelLessonsUrl = (id: number,) => {
+
+
+
+
+  return `/api/groups/${id}/off`
+}
+
+/**
+ * @summary Darslarni bekor qiladi. Qo'shimcha dars bo'lsa, u olib tashlanadi. Oylik to'lov o'zgarmaydi.
+ */
+export const cancelLessons = async (id: number,
+    offForm: OffForm, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getCancelLessonsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(offForm)
+  }
+);}
+
+
+
+
+
+export const getCancelLessonsMutationKey = () => ['cancelLessons'] as const;
+
+export const getCancelLessonsMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelLessons>>, TError,CancelLessonsMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelLessons>>, TError,CancelLessonsMutationVariables, TContext> => {
+
+const mutationKey = getCancelLessonsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelLessons>>, CancelLessonsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  cancelLessons(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelLessonsMutationResult = NonNullable<Awaited<ReturnType<typeof cancelLessons>>>
+    export type CancelLessonsMutationBody = OffForm
+    export type CancelLessonsMutationError = ErrorType<ErrorBody>
+    export type CancelLessonsMutationVariables = {id: number;data: OffForm}
+
+    /** @summary Darslarni bekor qiladi. Qo'shimcha dars bo'lsa, u olib tashlanadi. Oylik to'lov o'zgarmaydi. */
+export const useCancelLessons = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelLessons>>, TError,CancelLessonsMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelLessons>>,
+        TError,
+        CancelLessonsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelLessonsMutationOptions(options), queryClient);
     }
 
 export const getAddPhotoUrl = (id: number,
@@ -9443,6 +9625,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUndoMoveMutationOptions(options), queryClient);
+    }
+
+export const getRestoreLessonUrl = (id: number,) => {
+
+
+
+
+  return `/api/offs/${id}/undo`
+}
+
+export const restoreLesson = async (id: number, options?: Parameters<typeof http>[1]): Promise<void> => {
+
+  return http<void>(getRestoreLessonUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRestoreLessonMutationKey = () => ['restoreLesson'] as const;
+
+export const getRestoreLessonMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreLesson>>, TError,RestoreLessonMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreLesson>>, TError,RestoreLessonMutationVariables, TContext> => {
+
+const mutationKey = getRestoreLessonMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreLesson>>, RestoreLessonMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  restoreLesson(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreLessonMutationResult = NonNullable<Awaited<ReturnType<typeof restoreLesson>>>
+
+    export type RestoreLessonMutationError = ErrorType<ErrorBody>
+    export type RestoreLessonMutationVariables = {id: number}
+
+    export const useRestoreLesson = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreLesson>>, TError,RestoreLessonMutationVariables, TContext>, request?: SecondParameter<typeof http>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof restoreLesson>>,
+        TError,
+        RestoreLessonMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRestoreLessonMutationOptions(options), queryClient);
     }
 
 export const getSendFormUrl = () => {

@@ -1865,6 +1865,65 @@
         }
       }
     },
+    "/api/groups/{id}/extra": {
+      "post": {
+        "summary": "Jadvaldan tashqari bitta dars.",
+        "operationId": "add_lesson",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtraForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveCheck"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/groups/{id}/free": {
       "get": {
         "summary": "O'qituvchi ham, xona ham bo'sh yaqin kunlar.",
@@ -1882,10 +1941,13 @@
           {
             "name": "day",
             "in": "query",
-            "description": "Ko'chadigan dars kuni",
-            "required": true,
+            "description": "Ko'chadigan dars kuni. Qo'shimcha dars uchun berilmaydi",
+            "required": false,
             "schema": {
-              "type": "string",
+              "type": [
+                "string",
+                "null"
+              ],
               "format": "date"
             }
           },
@@ -2212,6 +2274,58 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}/off": {
+      "post": {
+        "summary": "Darslarni bekor qiladi. Qo'shimcha dars bo'lsa, u olib tashlanadi. Oylik to'lov o'zgarmaydi.",
+        "operationId": "cancel_lessons",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
           },
           "409": {
             "description": "Xato",
@@ -4483,6 +4597,47 @@
     "/api/moves/{id}/undo": {
       "post": {
         "operationId": "undo_move",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bajarildi"
+          },
+          "404": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xato",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/offs/{id}/undo": {
+      "post": {
+        "operationId": "restore_lesson",
         "parameters": [
           {
             "name": "id",
@@ -7386,6 +7541,45 @@
           }
         }
       },
+      "Cancelled": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Slot"
+          },
+          {
+            "$ref": "#/components/schemas/Why"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "group_id",
+              "room"
+            ],
+            "properties": {
+              "group_id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "room": {
+                "type": "string"
+              },
+              "stuck": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Tiklashga nima xalaqit beradi"
+              }
+            }
+          }
+        ],
+        "description": "Bekor qilingan dars."
+      },
       "Center": {
         "type": "object",
         "properties": {
@@ -8357,6 +8551,29 @@
             "type": "string"
           }
         }
+      },
+      "ExtraForm": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Slot"
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "dry"
+            ],
+            "properties": {
+              "dry": {
+                "type": "boolean",
+                "description": "Faqat tekshiradi, saqlamaydi"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "Family": {
         "type": "object",
@@ -9872,6 +10089,17 @@
               "can_move": {
                 "type": "boolean"
               },
+              "extra": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Why",
+                    "description": "Jadvaldan tashqari qo'yilgan"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "group_id": {
                 "type": "integer",
                 "format": "int64"
@@ -10581,6 +10809,26 @@
           "to": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "OffForm": {
+        "type": "object",
+        "required": [
+          "days",
+          "reason"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Bekor bo'ladigan dars kunlari"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -11696,9 +11944,16 @@
           "today",
           "lessons",
           "gone",
+          "cancelled",
           "holidays"
         ],
         "properties": {
+          "cancelled": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cancelled"
+            }
+          },
           "gone": {
             "type": "array",
             "items": {
@@ -13078,6 +13333,21 @@
           "id": {
             "type": "string",
             "description": "Tepadagi qaysi savolga"
+          }
+        }
+      },
+      "Why": {
+        "type": "object",
+        "required": [
+          "reason",
+          "who"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
           }
         }
       }

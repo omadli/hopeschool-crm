@@ -56,6 +56,28 @@ test("bitta darsni ko'chirish va qaytarish", async ({ page }) => {
   for (const text of ["Dars o'z vaqtiga qaytdi", "Dars ko'chirildi", "Dars jadvali o'zgardi"]) await expect(page.locator('.card').filter({ hasText: `${text}: ${s.group.name}` })).toContainText('Hech kimga yetmadi');
 });
 
+test("darsni bekor qilish, tiklash va qo'shimcha dars", async ({ page }) => {
+  // Har kuni darsi bor guruhda qo'shimcha darsga bo'sh kun qolmaydi: haftada uch kunlik qilinadi
+  const s = await school(page); await must(page, 'PUT', `/api/groups/${s.group.id}`, { ...s.body, plan: { ...s.body.plan, days: [1, 3, 5], start: '10:00', end: '11:00' } }); await page.setViewportSize({ width: 390, height: 844 });
+  const until = new Date(Date.parse(today()) + 45 * 864e5).toISOString().slice(0, 10); const view = () => must(page, 'GET', `/api/schedule?from=${today()}&to=${until}&group=${s.group.id}`);
+  const l = (await view()).lessons.find((x: any) => x.day > today());
+  await page.goto(`/jadval?kun=${l.day}`); const slot = page.locator('button.slot', { hasText: s.group.name }); const box = page.getByRole('dialog');
+  await slot.click(); await page.getByRole('button', { name: 'Bekor qilish', exact: true }).click();
+  await box.getByLabel('Sababi').fill('kasal'); await fits(page);
+  await box.getByRole('button', { name: 'Darsni bekor qilish' }).click(); await expect(box).toHaveCount(0);
+  await expect(slot).toContainText('Bekor qilingan');
+  // O'rniga boshqa kun dars qo'yiladi, keyin bekor qilingani tiklanadi
+  await slot.click(); await page.getByRole('button', { name: "O'rniga boshqa kun dars qo'yish" }).click();
+  await box.locator('.mantine-Chip-label').first().click(); await fits(page);
+  await box.getByRole('button', { name: "Dars qo'yish", exact: true }).click(); await expect(box).toHaveCount(0);
+  const now = await view(); expect(now.cancelled).toHaveLength(1); expect(now.lessons.filter((x: any) => x.extra)).toHaveLength(1);
+  await slot.first().click(); await page.getByRole('button', { name: 'Darsni tiklash' }).click(); await expect(box).toHaveCount(0);
+  await expect(slot.first()).not.toContainText('Bekor qilingan');
+  await page.goto(`/guruhlar/${s.group.id}`); await expect(page.getByText("Qo'shimcha dars:")).toBeVisible();
+  await page.goto('/xabarlar');
+  for (const text of ['Dars bekor qilindi', "Qo'shimcha dars", 'Dars tiklandi']) await expect(page.locator('.card').filter({ hasText: `${text}: ${s.group.name}` })).toBeVisible();
+});
+
 test("Excel'dan ko'chirish", async ({ page }) => {
   const s = await school(page);
   const file = async (rows: (string | number | null)[][]) => ({ name: 'royxat.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: await writeXlsx([['Ism-familiya', 'Telefon', 'Ota-onasi', 'Ota-ona telefoni', 'Guruh', "Eski qarz, so'm"], ...rows].map((r) => r.map((v) => (v === null ? null : typeof v === 'number' ? { value: v, type: Number } : { value: v, type: String })))).toBuffer() });

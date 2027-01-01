@@ -862,6 +862,7 @@ async fn timetable(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
         owner.send("POST", &uri, json!({"archived": true})).await.0,
         OK
     );
+    off_and_extra(owner, s, (english, chemistry)).await;
     let (_, all) = owner.get("/api/branches").await;
     let mut form = all
         .as_array()
@@ -957,6 +958,106 @@ async fn timetable(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
         .unwrap();
     assert_eq!(row["plan"]["days"], json!([1, 3, 5]));
     assert_eq!(row["next"]["days"], json!([2, 4]));
+}
+
+/// Darsni bekor qilish, tiklash va jadvaldan tashqari dars.
+async fn off_and_extra(owner: &mut Browser, s: &Study, (group, other): (i64, i64)) {
+    let (mut teacher, mut admin) = (s.teacher.clone(), s.admin.clone());
+    let week = format!("/api/schedule?from={}&to={}", s.day(0), s.day(6));
+    let count = |v: &Value, key: &str| v[key].as_array().unwrap().len();
+    let off = format!("/api/groups/{group}/off");
+    let days = |n: &[u64]| {
+        let days: Vec<_> = n.iter().map(|n| s.day(*n)).collect();
+        json!({"days": days, "reason": "o'qituvchi kasal"})
+    };
+    let extra = |n: u64, start: &str, end: &str, dry: bool| {
+        let mut body = slot(s.day(n), start, end, &s.rooms[1]);
+        body["reason"] = json!("");
+        body["dry"] = json!(dry);
+        body
+    };
+    let add = format!("/api/groups/{group}/extra");
+    for (uri, body) in [
+        (&off, days(&[0])),
+        (&add, extra(1, "15:00", "16:00", false)),
+    ] {
+        assert_eq!(teacher.send("POST", uri, body.clone()).await.0, NO);
+        assert_eq!(admin.send("POST", uri, body).await.0, MISSING);
+    }
+    let (_, before) = owner.get(&week).await;
+    // Bittasi bo'lmaydigan kun bo'lsa, hech biri bekor bo'lmaydi.
+    for (want, n) in [
+        (BAD, &[][..]),
+        (CONFLICT, &[0, 1]),
+        (OK, &[0, 2]),
+        (CONFLICT, &[0]),
+    ] {
+        let got = owner.send("POST", &off, days(n)).await;
+        assert_eq!(got.0, want, "{n:?} {}", got.1);
+    }
+    let (_, view) = owner.get(&week).await;
+    assert_eq!(count(&view, "lessons"), count(&before, "lessons") - 2);
+    assert_eq!(count(&view, "cancelled"), 2, "{view}");
+    let one = view["cancelled"][0].clone();
+    assert_eq!(
+        (&one["reason"], &one["start"], &one["stuck"]),
+        (&json!("o'qituvchi kasal"), &json!("09:00"), &Value::Null)
+    );
+    // Bekor qilingan kunga dars qo'yilmaydi, tekshiruvning o'zi hech narsa yozmaydi.
+    let (_, dry) = owner
+        .send("POST", &add, extra(0, "15:00", "16:00", true))
+        .await;
+    assert!(dry["error"].as_str().unwrap().contains("bekor"), "{dry}");
+    for dry in [true, false] {
+        let got = owner
+            .send("POST", &add, extra(1, "15:00", "16:00", dry))
+            .await;
+        assert_eq!((got.0, &got.1["error"]), (OK, &Value::Null));
+    }
+    let again = extra(1, "17:00", "18:00", false);
+    assert_eq!(owner.send("POST", &add, again).await.0, CONFLICT);
+    let there = format!("/api/groups/{other}/extra");
+    let busy = extra(1, "15:30", "16:30", false);
+    assert_eq!(owner.send("POST", &there, busy).await.0, CONFLICT);
+    let free = format!(
+        "/api/groups/{group}/free?start=15:00&end=16:00&room_id={}",
+        s.rooms[1]
+    );
+    let (_, open) = owner.get(&free).await;
+    let open = open.as_array().unwrap();
+    assert!(
+        !open.is_empty() && !open.contains(&json!(s.day(1))),
+        "{open:?}"
+    );
+    // Qo'shimcha dars ko'chirilsa ham qo'shimcha, bekor qilinsa izsiz ketadi.
+    let holiday = |n| json!({"name": "Bayram", "from": s.day(n), "to": s.day(n)});
+    let got = owner.send("POST", "/api/holidays", holiday(1)).await;
+    assert_eq!(got.0, CONFLICT);
+    let to = moving(
+        s.day(1),
+        slot(s.day(3), "15:00", "16:00", &s.rooms[1]),
+        false,
+    );
+    let uri = format!("/api/groups/{group}/moves");
+    assert_eq!(owner.send("POST", &uri, to).await.0, OK);
+    let (_, view) = owner.get(&week).await;
+    let lessons = view["lessons"].as_array().unwrap();
+    let own: Vec<_> = lessons.iter().filter(|l| !l["extra"].is_null()).collect();
+    assert_eq!(own.len(), 1, "{view}");
+    assert_eq!(
+        (&own[0]["day"], &own[0]["moved"]),
+        (&json!(s.day(3)), &Value::Null)
+    );
+    assert_eq!(owner.send("POST", &off, days(&[3])).await.0, OK);
+    // Tiklash
+    for x in view["cancelled"].as_array().unwrap() {
+        let undo = format!("/api/offs/{}/undo", x["id"]);
+        assert_eq!(teacher.send("POST", &undo, json!({})).await.0, NO);
+        assert_eq!(admin.send("POST", &undo, json!({})).await.0, MISSING);
+        assert_eq!(owner.send("POST", &undo, json!({})).await.0, OK);
+        assert_eq!(owner.send("POST", &undo, json!({})).await.0, MISSING);
+    }
+    assert_eq!(owner.get(&week).await.1, before);
 }
 
 async fn students(apps: &[Router; 2], owner: &mut Browser, s: &Study) {
