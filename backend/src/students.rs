@@ -401,7 +401,7 @@ pub async fn student_one(
         id: r.id,
         name: r.name,
         bot: linked.contains(&r.phone),
-        phone: Some(r.phone).filter(|_| phones),
+        phone: phones.then_some(r.phone),
     });
     Ok(Json(StudentFull {
         relatives: kin.collect(),
